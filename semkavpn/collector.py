@@ -5,9 +5,9 @@ import json
 import os
 import re
 import socket
-from datetime import UTC, datetime
 import urllib.error
 import urllib.request
+from datetime import UTC, datetime
 from pathlib import Path
 from urllib.parse import urlparse
 
