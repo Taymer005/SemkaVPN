@@ -1,0 +1,183 @@
+from __future__ import annotations
+
+import base64
+import json
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from datetime import datetime
+from pathlib import Path
+
+import yaml
+
+from .checker import SingBoxChecker
+from .collector import fetch_source, load_sources
+from .models import ProbeResult
+from .state import (
+    active_records, candidate_keys, iso, load_state, merge_discovered,
+    prune_state, record_probe, save_state, utc_now,
+)
+
+
+def _atomic_write(path: Path, content: str) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temp = path.with_suffix(path.suffix + ".tmp")
+    temp.write_text(content, encoding="utf-8")
+    temp.replace(path)
+
+
+def _load_yaml(path: str | Path) -> dict:
+    data = yaml.safe_load(Path(path).read_text(encoding="utf-8")) or {}
+    if not isinstance(data, dict):
+        raise ValueError(f"{path} must contain a YAML object")
+    return data
+
+
+def run_pipeline(
+    sources_path: str | Path = "config/sources.yaml",
+    settings_path: str | Path = "config/settings.yaml",
+    state_path: str | Path = "state/nodes.json",
+    output_dir: str | Path = "public",
+    checker: SingBoxChecker | None = None,
+    now: datetime | None = None,
+) -> dict:
+    now = now or utc_now()
+    settings = _load_yaml(settings_path)
+    collector_cfg = settings.get("collector", {})
+    probe_cfg = settings.get("probe", {})
+    publisher_cfg = settings.get("publisher", {})
+
+    sources = load_sources(sources_path, int(collector_cfg.get("max_sources", 25)))
+    state = load_state(state_path)
+    state["nodes"] = {
+        key: record for key, record in state.get("nodes", {}).items()
+        if record.get("protocol") == "vless" and str(record.get("uri", "")).lower().startswith("vless://")
+    }
+
+    source_results: list[dict] = []
+    discovered_by_key = {}
+    for source in sources:
+        nodes, error = fetch_source(
+            source,
+            timeout=int(collector_cfg.get("request_timeout_seconds", 18)),
+            max_bytes=int(collector_cfg.get("max_source_bytes", 3_000_000)),
+            user_agent=str(collector_cfg.get("user_agent", "SemkaVPN/0.3")),
+        )
+        source_results.append({
+            "name": str(source.get("name", "unnamed")),
+            "url": str(source.get("url", "")),
+            "found": len(nodes),
+            "error": error,
+        })
+        for node in nodes:
+            if node.protocol != "vless" or not node.uri.lower().startswith("vless://"):
+                continue
+            existing = discovered_by_key.get(node.key)
+            if existing:
+                from .models import ParsedNode
+                discovered_by_key[node.key] = ParsedNode(
+                    key=node.key, uri=existing.uri, protocol=node.protocol,
+                    host=node.host, port=node.port, name=existing.name or node.name,
+                    sources=tuple(sorted(set(existing.sources + node.sources))),
+                )
+            else:
+                discovered_by_key[node.key] = node
+
+    merge_discovered(state, list(discovered_by_key.values()), now=now)
+    probe_timeout = int(probe_cfg.get("node_timeout_seconds", 12))
+    checker = checker or SingBoxChecker(timeout_seconds=probe_timeout)
+    check_limit = int(probe_cfg.get("max_checks_per_run", 360))
+    concurrency = max(1, min(12, int(probe_cfg.get("concurrency", 8))))
+    keys = candidate_keys(state, check_limit, int(probe_cfg.get("new_nodes_per_run", 240)))
+    results: dict[str, ProbeResult] = {}
+
+    with ThreadPoolExecutor(max_workers=concurrency) as executor:
+        futures = {
+            executor.submit(checker.check, _node_from_record(state["nodes"][key])): key
+            for key in keys
+        }
+        for future in as_completed(futures):
+            key = futures[future]
+            try:
+                results[key] = future.result()
+            except Exception as exc:
+                results[key] = ProbeResult("unknown", message=f"checker exception: {exc}"[:180])
+
+    for key, result in results.items():
+        record_probe(state, key, result, int(probe_cfg.get("failure_threshold", 3)), now=now)
+
+    max_output = min(90, max(1, int(publisher_cfg.get("max_output_nodes", 90))))
+    prune_state(state, max_nodes=max(2000, max_output * 2))
+    save_state(state_path, state)
+
+    grace_hours = int(probe_cfg.get("active_grace_hours", 36))
+    active = [
+        record for record in active_records(state, grace_hours=grace_hours, now=now)
+        if record.get("protocol") == "vless" and str(record.get("uri", "")).lower().startswith("vless://")
+    ][:max_output]
+
+    output_dir = Path(output_dir)
+    subscriptions_dir = output_dir / "subscriptions"
+    previous_feed = subscriptions_dir / "all.txt"
+    published = False
+    if len(active) >= int(publisher_cfg.get("min_active_nodes_to_replace", 1)):
+        uris = [str(record["uri"]) for record in active]
+        if uris:
+            plain = "\n".join(uris) + "\n"
+            encoded = base64.b64encode(plain.encode("utf-8")).decode("ascii") + "\n"
+            _atomic_write(previous_feed, plain)
+            _atomic_write(subscriptions_dir / "base64.txt", encoded)
+            _atomic_write(subscriptions_dir / "vless.txt", plain)
+            _atomic_write(subscriptions_dir / "vless.b64", encoded)
+            published = True
+
+    existing_count = _count_vless(previous_feed)
+    all_active = active_records(state, grace_hours=grace_hours, now=now)
+    counts = {
+        "active": sum(1 for r in all_active if r.get("status") == "active"),
+        "suspect": sum(1 for r in all_active if r.get("status") == "suspect"),
+        "dead": sum(1 for r in state["nodes"].values() if r.get("status") == "dead"),
+        "unverified": sum(1 for r in state["nodes"].values() if r.get("status") == "unverified"),
+    }
+    published_count = len(active) if published else existing_count
+    status = {
+        "project": "SemkaVPN",
+        "schema_version": 1,
+        "generated_at": iso(now),
+        "schedule": "hourly (GitHub Actions may delay scheduled runs)",
+        "nodes": counts,
+        "published_nodes": min(published_count, 90),
+        "target_nodes": 90,
+        "target_reached": published_count >= 90,
+        "checked_this_run": len(results),
+        "sources_configured": len(sources),
+        "sources": source_results,
+        "publication": "updated" if published else "preserved_previous_feed",
+        "probe": {
+            "engine": "sing-box",
+            "target": "https://www.gstatic.com/generate_204",
+            "meaning": "connectivity only; not a security or anonymity audit",
+        },
+        "protocol_policy": "VLESS only; every non-VLESS scheme is rejected.",
+        "safety_notice": "Only use nodes you own or are explicitly authorized to monitor and republish. Third-party node operators may observe connection metadata.",
+    }
+    _atomic_write(output_dir / "status.json", json.dumps(status, ensure_ascii=False, indent=2) + "\n")
+    _atomic_write(output_dir / "_headers", "/*\n  X-Content-Type-Options: nosniff\n  Referrer-Policy: no-referrer\n  X-Frame-Options: DENY\n")
+    return status
+
+
+def _node_from_record(record: dict):
+    from .models import ParsedNode
+    return ParsedNode(
+        key=record["key"], uri=record["uri"], protocol=record["protocol"],
+        host=record["host"], port=int(record["port"]), name=record.get("name", ""),
+        sources=tuple(record.get("sources", [])),
+    )
+
+
+def _count_vless(path: Path) -> int:
+    try:
+        return sum(
+            1 for line in path.read_text(encoding="utf-8").splitlines()
+            if line.strip().lower().startswith("vless://")
+        )
+    except OSError:
+        return 0
