@@ -14,7 +14,8 @@ permissions:
 
 concurrency:
   group: semkavpn-hourly-refresh
-  cancel-in-progress: true
+  # Never cancel a refresh that is already collecting and publishing a snapshot.
+  cancel-in-progress: false
 
 jobs:
   refresh:
@@ -74,6 +75,9 @@ jobs:
           fi
 
       - name: Collect, verify, reconcile and publish
+        env:
+          # Keep feed URLs out of the public repository and inject them only at runtime.
+          SEMKAVPN_SOURCES_JSON: ${{ secrets.SEMKAVPN_SOURCES_JSON }}
         run: |
           python -m semkavpn run \
             --sources config/sources.yaml \
