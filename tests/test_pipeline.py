@@ -197,6 +197,83 @@ def test_pipeline_marks_health_degraded_when_some_nodes_fail(tmp_path, monkeypat
     assert status["nodes"]["suspect"] == 1
 
 
+def test_confirmed_failure_removes_previously_working_node_and_clears_stale_feed(tmp_path, monkeypatch):
+    import json
+    from semkavpn import pipeline
+
+    sources_file = tmp_path / "sources.yaml"
+    sources_file.write_text("sources: []\\n", encoding="utf-8")
+    settings_file = tmp_path / "settings.yaml"
+    settings_file.write_text(
+        "collector:\\n  max_sources: 5\\n"
+        "probe:\\n  max_checks_per_run: 10\\n  new_nodes_per_run: 10\\n"
+        "  concurrency: 2\\n  node_timeout_seconds: 4\\n"
+        "  failure_threshold: 3\\n  active_grace_hours: 2\\n"
+        "publisher:\\n  min_active_nodes_to_replace: 1\\n  max_output_nodes: 90\\n",
+        encoding="utf-8",
+    )
+    node = ParsedNode(
+        key="c" * 64,
+        uri="vless://33333333-3333-4333-8333-333333333333@node.example:443?security=tls",
+        protocol="vless",
+        host="node.example",
+        port=443,
+        name="DE test",
+        sources=("authorized-feed",),
+    )
+    monkeypatch.setattr(pipeline, "load_sources", lambda *_args, **_kwargs: [{
+        "name": "authorized-feed", "url": "https://feed.example/list",
+        "authorized": True, "max_nodes": 10,
+    }])
+    monkeypatch.setattr(pipeline, "fetch_source", lambda *_args, **_kwargs: ([node], None))
+
+    state_path = tmp_path / "state" / "nodes.json"
+    state_path.parent.mkdir(parents=True)
+    state_path.write_text(json.dumps({
+        "schema_version": 1,
+        "nodes": {
+            node.key: {
+                "status": "active",
+                "failure_streak": 0,
+                "success_checks": 2,
+                "failure_checks": 0,
+                "latency_ema_ms": 42.5,
+                "last_checked_at": "2026-12-10T00:45:00Z",
+                "last_success_at": "2026-12-10T00:45:00Z",
+            }
+        },
+    }), encoding="utf-8")
+
+    output = tmp_path / "public"
+    subscriptions = output / "subscriptions"
+    subscriptions.mkdir(parents=True)
+    stale_feed = "#profile-title: SemkaVPN - Free\\n" + node.uri + "\\n"
+    for filename in ("all.txt", "vless.txt"):
+        (subscriptions / filename).write_text(stale_feed, encoding="utf-8")
+    for filename in ("base64.txt", "vless.b64"):
+        (subscriptions / filename).write_text("stale-base64", encoding="utf-8")
+
+    class FailingChecker:
+        def check(self, _node):
+            return ProbeResult("failure", message="probe failed")
+
+    status = pipeline.run_pipeline(
+        sources_file,
+        settings_file,
+        state_path,
+        output,
+        checker=FailingChecker(),
+        now=datetime(2026, 12, 10, 1, 0, tzinfo=UTC),
+    )
+
+    assert status["nodes"]["suspect"] == 1
+    assert status["published_nodes"] == 0
+    assert status["publication"] == "updated"
+    assert "vless://" not in (subscriptions / "vless.txt").read_text(encoding="utf-8")
+    assert (subscriptions / "vless.b64").read_text(encoding="utf-8") == ""
+    assert "vless://" not in (subscriptions / "all.txt").read_text(encoding="utf-8")
+
+
 def test_subscription_labels_use_country_and_independent_numbering():
     from urllib.parse import unquote, urlsplit
 

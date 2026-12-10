@@ -63,7 +63,7 @@ The probe engine is pinned Xray-core. The generated Xray profile mirrors the VLE
 - The collector validates HTTPS source URLs, rejects private/local source addresses, and applies request-size and timeout limits.
 - Up to 360 nodes are checked per run: the budget is shared between suspect nodes, recently active nodes, and up to 180 new candidates; Xray-core tests each selected node by making a bounded HTTPS connectivity request.
 - Nodes are ranked using recent success history and measured latency.
-- A node remains eligible for publication for up to 36 hours after its last successful check, including the suspect state. It is removed after three consecutive confirmed failures; inconclusive infrastructure failures do not count as node failures.
+- A node remains eligible for publication for up to the configured freshness window after its last successful check, but only while its state is `active`. A confirmed failure marks it `suspect` and removes it from the published subscription immediately; a later successful probe can restore it. Inconclusive infrastructure failures do not count as node failures.
 - The output is capped at 90 entries.
 - A failed or incomplete upstream refresh must not erase the last known-good entries. The retained SemkaVPN feed may be rechecked and republished while primary sources are unavailable.
 - Stable TXT and Base64 subscription URLs are published through GitHub Pages.

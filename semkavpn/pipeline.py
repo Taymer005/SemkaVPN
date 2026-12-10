@@ -331,14 +331,15 @@ def run_pipeline(
     if max_latency_ms <= 0:
         raise ValueError("publisher.max_latency_ms must be positive")
     grace_hours = int(probe_cfg.get("active_grace_hours", 36))
-    # Keep recently verified nodes in the subscription even when the current
-    # run did not reach them. Suspect nodes remain during the failure hysteresis
-    # window; a node is removed after the configured consecutive-failure threshold
-    # or when its last successful check ages beyond active_grace_hours.
+    # Retain recently successful nodes between probe rotations, but never
+    # publish a node after a confirmed failure. Unknown probe outcomes do not
+    # change an active node's status; a later successful probe can restore a
+    # suspect node to the published set.
     active = [
         dict(record)
         for record in active_records(state, grace_hours, now=now)
-        if record.get("key") in discovered_by_key
+        if record.get("status") == "active"
+        and record.get("key") in discovered_by_key
         and discovered_by_key[record["key"]].protocol == "vless"
         and discovered_by_key[record["key"]].uri.lower().startswith("vless://")
         and isinstance(record.get("latency_ema_ms"), (int, float))
@@ -388,15 +389,25 @@ def run_pipeline(
         _atomic_write(subscriptions_dir / "vless.txt", inactive_notice)
         _atomic_write(subscriptions_dir / "vless.b64", "")
         _atomic_write(subscriptions_dir / "base64.txt", "")
-    elif source_set_complete and len(active) >= int(publisher_cfg.get("min_active_nodes_to_replace", 1)):
-        uris = _subscription_uris(active, discovered_by_key)
-        if uris:
-            plain = _subscription_preamble() + "\n".join(uris) + "\n"
-            encoded = base64.b64encode(plain.encode("utf-8")).decode("ascii") + "\n"
-            _atomic_write(previous_feed, plain)
-            _atomic_write(subscriptions_dir / "base64.txt", encoded)
-            _atomic_write(subscriptions_dir / "vless.txt", plain)
-            _atomic_write(subscriptions_dir / "vless.b64", encoded)
+    elif source_set_complete:
+        if len(active) >= int(publisher_cfg.get("min_active_nodes_to_replace", 1)):
+            uris = _subscription_uris(active, discovered_by_key)
+            if uris:
+                plain = _subscription_preamble() + "\n".join(uris) + "\n"
+                encoded = base64.b64encode(plain.encode("utf-8")).decode("ascii") + "\n"
+                _atomic_write(previous_feed, plain)
+                _atomic_write(subscriptions_dir / "base64.txt", encoded)
+                _atomic_write(subscriptions_dir / "vless.txt", plain)
+                _atomic_write(subscriptions_dir / "vless.b64", encoded)
+                published = True
+        if not published:
+            # All primary sources were refreshed, but no node passed the
+            # current publication policy. Do not leave a stale broken feed live.
+            inactive_notice = "# SemkaVPN has no currently verified VLESS nodes.\\n"
+            _atomic_write(previous_feed, inactive_notice)
+            _atomic_write(subscriptions_dir / "base64.txt", "")
+            _atomic_write(subscriptions_dir / "vless.txt", inactive_notice)
+            _atomic_write(subscriptions_dir / "vless.b64", "")
             published = True
 
     existing_count = _count_vless(previous_feed)

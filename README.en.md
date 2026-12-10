@@ -13,7 +13,7 @@ Scan the QR code with Keeper or open the link. No amount is prefilled; choose th
 
 ## Current mode
 
-The public dashboard is deployed through GitHub Pages. The project collects from two text feeds and the dynamic JSON results of **[tiagorrg/vless-checker](https://github.com/tiagorrg/vless-checker)**, which refreshes every 30 minutes. SemkaVPN imports only its ordinary full-tunnel country groups, checks VLESS nodes through Xray-core, and refreshes the subscription every 30 minutes. The last published SemkaVPN feed is also reused as a retention source. Recently verified nodes remain available across upstream rotations and are rechecked over time; three consecutive confirmed failures remove a node. Output is capped at 90 nodes.
+The public dashboard is deployed through GitHub Pages. The project collects from two text feeds and the dynamic JSON results of **[tiagorrg/vless-checker](https://github.com/tiagorrg/vless-checker)**, which refreshes every 30 minutes. SemkaVPN imports only its ordinary full-tunnel country groups, checks VLESS nodes through Xray-core, and refreshes the subscription every 30 minutes. The last published SemkaVPN feed is also reused as a retention source. Recently verified nodes remain available across upstream rotations and are rechecked over time; a confirmed failure immediately removes a node from the published subscription; a later successful probe can restore it. Output is capped at 90 nodes.
 
 - Status dashboard: https://taymer005.github.io/SemkaVPN/
 - Status JSON: https://taymer005.github.io/SemkaVPN/status.json
@@ -26,7 +26,7 @@ The public dashboard is deployed through GitHub Pages. The project collects from
 - Checks connectivity through Xray-core, matching Happ's runtime.
 - Retains recently verified nodes between refreshes, even if they are omitted from the latest upstream snapshot.
 - Rotates a 30-minute probe budget across suspect, active, and new nodes; up to 300 new candidates are checked per run, within a 1000-check limit.
-- Removes a node after three consecutive confirmed failures; inconclusive infrastructure errors do not count as node failures.
+- Removes a node from the published subscription immediately after a confirmed failure; a later successful probe can restore it. Inconclusive infrastructure errors do not count as node failures.
 - Selects up to 90 recently verified nodes and orders them by measured latency.
 - Publishes TXT and Base64 subscriptions at stable URLs.
 - Runs the refresh pipeline every 30 minutes.
