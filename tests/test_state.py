@@ -11,6 +11,7 @@ from semkavpn.state import (
     parse_time,
     prune_state,
     record_probe,
+    candidate_keys,
 )
 
 
@@ -125,3 +126,25 @@ def test_pruning_preserves_active_nodes_before_unverified_nodes():
     prune_state(state, max_nodes=2, now=now)
 
     assert set(state["nodes"]) == {"0", "1"}
+
+
+
+def test_candidate_rotation_does_not_starve_active_and_new_nodes():
+    state = empty_state()
+    for index in range(120):
+        state["nodes"][f"suspect-{index:03d}"] = {
+            "status": "suspect", "last_checked_at": "2026-12-10T00:00:00Z"
+        }
+        state["nodes"][f"active-{index:03d}"] = {
+            "status": "active", "last_checked_at": "2026-12-10T00:00:00Z"
+        }
+        state["nodes"][f"new-{index:03d}"] = {
+            "status": "unverified", "last_checked_at": None
+        }
+
+    selected = candidate_keys(state, limit=90, new_node_budget=30)
+
+    assert len(selected) == 90
+    assert any(key.startswith("suspect-") for key in selected)
+    assert any(key.startswith("active-") for key in selected)
+    assert any(key.startswith("new-") for key in selected)
