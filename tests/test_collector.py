@@ -86,7 +86,7 @@ def test_live_repository_uses_refreshed_checker_and_retention_feed(monkeypatch):
     assert sources[2]["url"] == "https://raw.githubusercontent.com/tiagorrg/vless-checker/main/docs/keys.json"
     assert sources[2]["format"] == "json"
     assert sources[2]["authorized"] is True
-    assert sources[2]["max_age_hours"] == 4
+    assert sources[2]["max_age_hours"] == 72
     assert sources[2]["json_sections"] == [
         "baltics", "finland", "germany", "sweden", "netherlands", "poland", "other_countries"
     ]

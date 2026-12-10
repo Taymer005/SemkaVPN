@@ -28,9 +28,9 @@ sources:
       - poland
       - other_countries
     updated_at_field: updated_at
-    max_age_hours: 4
+    max_age_hours: 72
     max_nodes: 250
-    permission_basis: "Publicly published full-tunnel country result feed intended for end-user VPN imports; SemkaVPN keeps attribution to tiagorrg/vless-checker and its stated upstream igareck/vpn-configs-for-russia. Only ordinary country groups are ingested; white-list routing groups are excluded. Individual server operators remain third parties."
+    permission_basis: "Publicly published full-tunnel country result feed intended for end-user VPN imports; SemkaVPN keeps attribution to tiagorrg/vless-checker and its stated upstream igareck/vpn-configs-for-russia. Only ordinary country groups are ingested; white-list routing groups are excluded. Snapshots up to 72 hours old are accepted as candidates because every node is independently rechecked by Xray before publication. Individual server operators remain third parties."
 
   - name: "SemkaVPN previous verified subscription (retention feed)"
     url: "https://taymer005.github.io/SemkaVPN/subscriptions/vless.txt"

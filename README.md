@@ -42,7 +42,7 @@
 | tiagorrg/vless-checker | https://raw.githubusercontent.com/tiagorrg/vless-checker/main/docs/keys.json | 250 | динамический JSON-результат, обновляемый каждые 30 минут |
 | SemkaVPN previous subscription | https://taymer005.github.io/SemkaVPN/subscriptions/vless.txt | 90 | удержание и повторная проверка ранее опубликованных узлов |
 
-Из JSON-фида берутся только обычные страновые группы полного туннеля: Baltics, Finland, Germany, Sweden, Netherlands, Poland и Other countries. Режимы white-list routing не импортируются. Для предотвращения использования устаревших результатов проверяется поле `updated_at`; данные старше четырёх часов не принимаются.
+Из JSON-фида берутся только обычные страновые группы полного туннеля: Baltics, Finland, Germany, Sweden, Netherlands, Poland и Other countries. Режимы white-list routing не импортируются. Поле `updated_at` ограничивает возраст входного снимка 72 часами, чтобы кратковременные паузы upstream не обнуляли источник. Снимок используется только как список кандидатов: SemkaVPN повторно проверяет каждую конфигурацию через Xray-core, и в публичную подписку попадают только узлы, прошедшие эту проверку. Снимки старше 72 часов отклоняются.
 
 Код проекта tiagorrg/vless-checker опубликован под MIT; его README указывает исходный набор [igareck/vpn-configs-for-russia](https://github.com/igareck/vpn-configs-for-russia), который распространяется с GPL-3.0. SemkaVPN сохраняет атрибуцию обоих проектов. Эти лицензии не являются аудитом отдельных VPN-серверов и не доказывают, что каждый оператор сервера связан с агрегатором. Все узлы принадлежат сторонним операторам; проверка SemkaVPN подтверждает только прохождение тестового HTTPS-запроса из GitHub Actions.
 
