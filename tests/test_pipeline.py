@@ -537,14 +537,14 @@ def test_pipeline_publishes_up_to_200_verified_nodes(tmp_path, monkeypatch):
         for index in range(205)
     ]
     sources_file = tmp_path / "sources.yaml"
-    sources_file.write_text("sources: []\\n", encoding="utf-8")
+    sources_file.write_text("sources: []\n", encoding="utf-8")
     settings_file = tmp_path / "settings.yaml"
     settings_file.write_text(
-        "collector:\\n  max_sources: 5\\n"
-        "probe:\\n  max_checks_per_run: 300\\n  new_nodes_per_run: 300\\n"
-        "  concurrency: 12\\n  node_timeout_seconds: 14\\n"
-        "  failure_threshold: 3\\n  active_grace_hours: 1\\n"
-        "publisher:\\n  min_active_nodes_to_replace: 1\\n  max_output_nodes: 200\\n  max_latency_ms: 2000\\n",
+        "collector:\n  max_sources: 5\n"
+        "probe:\n  max_checks_per_run: 300\n  new_nodes_per_run: 300\n"
+        "  concurrency: 12\n  node_timeout_seconds: 14\n"
+        "  failure_threshold: 3\n  active_grace_hours: 1\n"
+        "publisher:\n  min_active_nodes_to_replace: 1\n  max_output_nodes: 200\n  max_latency_ms: 2000\n",
         encoding="utf-8",
     )
     monkeypatch.setattr(pipeline, "load_sources", lambda *_args, **_kwargs: [{
@@ -599,14 +599,14 @@ def test_latest_inconclusive_probe_is_not_published(tmp_path, monkeypatch):
     save_state(state_path, state)
 
     sources_file = tmp_path / "sources.yaml"
-    sources_file.write_text("sources: []\\n", encoding="utf-8")
+    sources_file.write_text("sources: []\n", encoding="utf-8")
     settings_file = tmp_path / "settings.yaml"
     settings_file.write_text(
-        "collector:\\n  max_sources: 5\\n"
-        "probe:\\n  max_checks_per_run: 10\\n  new_nodes_per_run: 0\\n"
-        "  concurrency: 2\\n  node_timeout_seconds: 14\\n"
-        "  failure_threshold: 3\\n  active_grace_hours: 1\\n"
-        "publisher:\\n  min_active_nodes_to_replace: 1\\n  max_output_nodes: 200\\n",
+        "collector:\n  max_sources: 5\n"
+        "probe:\n  max_checks_per_run: 10\n  new_nodes_per_run: 0\n"
+        "  concurrency: 2\n  node_timeout_seconds: 14\n"
+        "  failure_threshold: 3\n  active_grace_hours: 1\n"
+        "publisher:\n  min_active_nodes_to_replace: 1\n  max_output_nodes: 200\n",
         encoding="utf-8",
     )
     monkeypatch.setattr(pipeline, "load_sources", lambda *_args, **_kwargs: [{
