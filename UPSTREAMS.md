@@ -1,17 +1,21 @@
 # Upstream policy and setup
 
-SemkaVPN currently uses three enabled public feeds:
+SemkaVPN uses three primary external feeds plus its own last-published subscription as a retention feed:
 
 | Publisher | Feed | License / attribution | Input cap |
 |---|---|---|---:|
 | [735754647/Free-Nodes](https://github.com/735754647/Free-Nodes) | https://735754647.github.io/Free-Nodes/v2ray-raw.txt | Upstream repository MIT license; publisher attribution retained | 1000 |
-| [indelingDanil/MyAppVPN-subs](https://github.com/indelingDanil/MyAppVPN-subs) | https://raw.githubusercontent.com/indelingDanil/MyAppVPN-subs/output/vless.txt | Upstream repository MIT license; publisher attribution retained | 500 |\n| [morpheusadam/v2ray-config](https://github.com/morpheusadam/v2ray-config) | https://raw.githubusercontent.com/morpheusadam/v2ray-config/main/subs/bundles/reality.txt | Repository MIT license; publisher attribution retained | 10000 |
+| [indelingDanil/MyAppVPN-subs](https://github.com/indelingDanil/MyAppVPN-subs) | https://raw.githubusercontent.com/indelingDanil/MyAppVPN-subs/output/vless.txt | Upstream repository MIT license; publisher attribution retained | 500 |
+| [tiagorrg/vless-checker](https://github.com/tiagorrg/vless-checker) | https://raw.githubusercontent.com/tiagorrg/vless-checker/main/docs/keys.json | Checker code MIT; source data attribution also points to [igareck/vpn-configs-for-russia](https://github.com/igareck/vpn-configs-for-russia), GPL-3.0 | 250 |
+| SemkaVPN retention feed | https://taymer005.github.io/SemkaVPN/subscriptions/vless.txt | SemkaVPN's own last-published subscription | 90 |
 
-The first feed contains multiple protocols; SemkaVPN accepts VLESS only. The second feed is a VLESS-only output from the upstream project's `output` branch. The third feed is the upstream REALITY bundle; SemkaVPN accepts VLESS entries and ignores all other schemes. Its raw file was 3,431,920 bytes and contained 11,252 VLESS lines when checked on 2026-12-10; SemkaVPN caps this source at 10,000 parsed entries and checks up to 360 candidates per run. All three sources are fetched over HTTPS. Individual server operators remain third parties and are not necessarily the aggregator owners.
+The first feed contains multiple protocols; SemkaVPN accepts VLESS only. The second feed is a VLESS-only output from the upstream project's `output` branch. The third is a JSON result feed refreshed every 30 minutes. SemkaVPN extracts only ordinary full-tunnel country groups (`baltics`, `finland`, `germany`, `sweden`, `netherlands`, `poland`, and `other_countries`). White-list routing groups are excluded. The JSON `updated_at` field is checked, and data older than four hours is rejected. All sources are fetched over HTTPS.
+
+The checker project is MIT-licensed, while its README names the GPL-3.0-licensed IGARECK dataset as its key source. SemkaVPN preserves both attributions. Neither license is a security audit or proof that every remote server operator is affiliated with the feed publisher. Individual server operators remain third parties.
 
 ## What SemkaVPN can and cannot generate
 
-SemkaVPN collects existing VLESS subscription entries, validates their syntax, checks connectivity through Xray-core, matching Happ's runtime, ranks the successful nodes, and republishes a refreshed subscription. It cannot create a working remote VPN server from a random string. A new VLESS entry must point to a real server that already exists.
+SemkaVPN collects existing VLESS entries from refreshed feeds, validates their syntax, checks connectivity through Xray-core, and republishes a ranked subscription. It cannot create a working remote VPN server from a random string. A new VLESS entry must point to a real server that already exists. The last published SemkaVPN subscription is also fetched on each run, so working nodes can remain discoverable after upstream rotation.
 
 The public output is capped at 90 verified VLESS nodes. This is a maximum, not a promise that 90 nodes will be available. Each published URI receives a display name in the format `SemkaVPN - Country #N`. Country names are read from upstream country labels/flags; numbering restarts independently for each country. Nodes without a reliable country label are marked `Неизвестно` rather than having a country guessed.
 
@@ -57,11 +61,11 @@ The probe engine is pinned Xray-core. The generated Xray profile mirrors the VLE
 
 - Only VLESS entries are accepted.
 - The collector validates HTTPS source URLs, rejects private/local source addresses, and applies request-size and timeout limits.
-- Up to 360 new candidates are eligible for checking per run; Xray-core tests each selected node by making a bounded HTTPS connectivity request.
+- Up to 360 nodes are checked per run: the budget is shared between suspect nodes, recently active nodes, and up to 180 new candidates; Xray-core tests each selected node by making a bounded HTTPS connectivity request.
 - Nodes are ranked using recent success history and measured latency.
-- A node is removed after three confirmed failures; inconclusive infrastructure failures do not count as node failures.
+- A node remains eligible for publication for up to 36 hours after its last successful check, including the suspect state. It is removed after three consecutive confirmed failures; inconclusive infrastructure failures do not count as node failures.
 - The output is capped at 90 entries.
-- A failed or incomplete refresh must not replace the last known-good subscription.
+- A failed or incomplete upstream refresh must not erase the last known-good entries. The retained SemkaVPN feed may be rechecked and republished while primary sources are unavailable.
 - Stable TXT and Base64 subscription URLs are published through GitHub Pages.
 
 The probe proves only that one test request succeeded through Xray-core from the GitHub Actions runner at that moment. It does not guarantee speed, availability from every country/network, server integrity, or privacy.
