@@ -261,6 +261,6 @@ def test_subscription_orders_fastest_first_and_adds_happ_metadata():
         "🇩🇪 SemkaVPN - Германия #2",
     ]
     assert _subscription_preamble() == (
-        "#profile-title: SemkaVPN - Free\\n"
-        "#profile-update-interval: 1\\n"
+        "#profile-title: SemkaVPN - Free\n"
+        "#profile-update-interval: 1\n"
     )
