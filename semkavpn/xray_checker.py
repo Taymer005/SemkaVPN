@@ -205,7 +205,7 @@ def build_xray_outbound(node: ParsedNode) -> dict | None:
 class XrayChecker:
     def __init__(
         self,
-        timeout_seconds: int = 12,
+        timeout_seconds: int = 14,
         test_url: str | None = None,
         binary: str = "xray",
     ):
@@ -272,7 +272,7 @@ class XrayChecker:
                         stderr=log_file,
                         stdin=subprocess.DEVNULL,
                     )
-                    deadline = time.monotonic() + 4
+                    deadline = time.monotonic() + 6
                     ready = False
                     while time.monotonic() < deadline:
                         if process.poll() is not None:
@@ -296,7 +296,7 @@ class XrayChecker:
                                 [
                                     self.curl, "--disable", "--silent", "--show-error",
                                     "--output", os.devnull, "--write-out", "%{http_code}",
-                                    "--connect-timeout", "5", "--max-time", str(self.timeout_seconds),
+                                    "--connect-timeout", "7", "--max-time", str(self.timeout_seconds),
                                     "--proxy", f"socks5h://127.0.0.1:{socks_port}", target,
                                 ],
                                 capture_output=True,
