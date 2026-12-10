@@ -205,6 +205,7 @@ def fetch_source(source: dict, timeout: int, max_bytes: int, user_agent: str) ->
                 )
                 if updated_at is None:
                     return [], f"JSON source has no valid {updated_field} timestamp"
+                source["upstream_updated_at"] = updated_at.isoformat().replace("+00:00", "Z")
                 age_seconds = (datetime.now(UTC) - updated_at).total_seconds()
                 if age_seconds < -300:
                     return [], "JSON source timestamp is unexpectedly in the future"
