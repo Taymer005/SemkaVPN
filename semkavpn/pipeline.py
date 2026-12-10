@@ -94,6 +94,11 @@ def run_pipeline(
             else:
                 discovered_by_key[node.key] = node
 
+    if not sources:
+        # Without an approved feed, historical node counters must not be
+        # presented as live inventory and no old endpoint can remain published.
+        state["nodes"] = {}
+
     merge_discovered(state, list(discovered_by_key.values()), now=now)
     probe_timeout = int(probe_cfg.get("node_timeout_seconds", 12))
     checker = checker or SingBoxChecker(timeout_seconds=probe_timeout)
@@ -194,7 +199,17 @@ def run_pipeline(
     published = False
     source_errors = sum(1 for source in source_results if not source["ok"])
     source_set_complete = bool(sources) and source_errors == 0
-    if source_set_complete and len(active) >= int(publisher_cfg.get("min_active_nodes_to_replace", 1)):
+    if not sources:
+        # Explicitly clear any feed left by an older deployment.
+        inactive_notice = (
+            "# SemkaVPN subscription is inactive. "
+            "No approved sources are configured.\\n"
+        )
+        _atomic_write(previous_feed, inactive_notice)
+        _atomic_write(subscriptions_dir / "vless.txt", inactive_notice)
+        _atomic_write(subscriptions_dir / "vless.b64", "")
+        _atomic_write(subscriptions_dir / "base64.txt", "")
+    elif source_set_complete and len(active) >= int(publisher_cfg.get("min_active_nodes_to_replace", 1)):
         uris = [discovered_by_key[record["key"]].uri for record in active]
         if uris:
             plain = "\n".join(uris) + "\n"
@@ -226,7 +241,11 @@ def run_pipeline(
         if result.status == "success" and result.latency_ms is not None
     )
     published_count = len(active) if published else existing_count
-    published_bytes = previous_feed.stat().st_size if previous_feed.exists() else 0
+    published_bytes = (
+        previous_feed.stat().st_size
+        if sources and previous_feed.exists()
+        else 0
+    )
     last_success_values = [
         record.get("last_success_at") for record in state["nodes"].values()
         if record.get("last_success_at")
@@ -264,7 +283,11 @@ def run_pipeline(
         "sources_ok": len(sources) - source_errors,
         "sources_failed": source_errors,
         "sources": source_results,
-        "publication": "updated" if published else "preserved_previous_feed",
+        "publication": (
+            "disabled_no_sources"
+            if not sources
+            else "updated" if published else "preserved_previous_feed"
+        ),
         "subscription_bytes": published_bytes,
         "state_reconciliation": {
             "active_recent": counts["active"],
