@@ -59,6 +59,8 @@ def test_pipeline_publishes_only_verified_vless_and_redacts_source_url(tmp_path,
     assert status["published_nodes"] == 1
     assert status["probe_results"]["success"] == 1
     assert status["latency_ms"]["average"] == 42.5
+    assert status["state_reconciliation"]["active_recent"] == 1
+    assert status["state_reconciliation"]["published_feed_vless_lines"] == 1
     assert "private-feed" in public_status
     assert "feed.example" not in public_status
     assert "token=secret" not in public_status
@@ -82,4 +84,6 @@ def test_pipeline_publishes_only_verified_vless_and_redacts_source_url(tmp_path,
     from semkavpn.state import load_state
     restored = load_state(state_path)
     assert second_status["nodes"]["active"] == 1
+    assert second_status["state_reconciliation"]["active_recent"] == 1
+    assert (output / "subscriptions" / "vless.txt").read_text(encoding="utf-8").count("vless://") == 1
     assert restored["nodes"]["a" * 64]["success_checks"] == 2
