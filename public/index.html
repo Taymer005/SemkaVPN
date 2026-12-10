@@ -81,7 +81,7 @@
   <section class="hero">
     <div class="eyebrow"><span class="dot"></span> Open source · VLESS network</div>
     <h1>Подписка.<br><span>Под контролем.</span></h1>
-    <p class="lead">SemkaVPN собирает VLESS-конфигурации из разрешённых источников, проверяет их через sing-box и обновляет список автоматически. Случайный сбой не выбрасывает узел из подписки.</p>
+    <p class="lead">SemkaVPN — открытый проект со статус-панелью и автоматическими проверками качества кода. Публичная раздача VLESS сейчас отключена: подключённых одобренных источников нет.</p>
     <div class="statusline">
       <span id="health" class="badge warn">Загрузка статуса</span>
       <span id="updated" class="subtle">Получаем данные последней проверки…</span>
@@ -103,10 +103,10 @@
 
   <div class="subgrid">
     <section class="panel block">
-      <div class="row"><h2 class="section-title">Подключение</h2><span class="muted">VLESS only</span></div>
+      <div class="row"><h2 class="section-title">Подписки</h2><span class="muted">публикация отключена</span></div>
       <div class="actions">
-        <a class="action" href="subscriptions/vless.txt"><span><b>VLESS · TXT</b><small>Открытый текстовый список</small></span><span class="arrow">↗</span></a>
-        <a class="action" href="subscriptions/vless.b64"><span><b>VLESS · Base64</b><small>Для совместимых VPN-клиентов</small></span><span class="arrow">↗</span></a>
+        <a class="action" href="subscriptions/vless.txt"><span><b>VLESS · TXT</b><small>Неактивно: источники не подключены</small></span><span class="arrow">↗</span></a>
+        <a class="action" href="subscriptions/vless.b64"><span><b>VLESS · Base64</b><small>Неактивно: список пуст</small></span><span class="arrow">↗</span></a>
       </div>
       <div class="copyrow"><div id="txt-url" class="copyurl">subscriptions/vless.txt</div><button class="copy" data-copy="txt">Копировать URL</button></div>
       <div class="copyrow"><div id="b64-url" class="copyurl">subscriptions/vless.b64</div><button class="copy" data-copy="b64">Копировать URL</button></div>
@@ -220,9 +220,11 @@ fetch("status.json", {cache:"no-store"})
     const target = Number(s.target_nodes) || 90;
     $("progress").style.width = Math.min(100, count / target * 100) + "%";
     $("progress-label").textContent = fmt(count) + " / " + fmt(target);
-    $("progress-note").textContent = s.target_reached
-      ? "Цель достигнута: опубликовано 90 подтверждённых конфигураций."
-      : "До цели не хватает " + fmt(Math.max(0, target - count)) + " подтверждённых узлов. Фиктивные записи не добавляются.";
+    $("progress-note").textContent = s.health === "setup_required"
+      ? "Публичная раздача отключена: одобренные источники не подключены."
+      : s.target_reached
+        ? "Цель достигнута: опубликовано 90 подтверждённых конфигураций."
+        : "До цели не хватает " + fmt(Math.max(0, target - count)) + " подтверждённых узлов. Фиктивные записи не добавляются.";
     $("source-count").textContent = fmt(s.sources_configured ?? 0) + " подключено";
     renderSources(s.sources);
     $("txt-url").textContent = new URL("subscriptions/vless.txt", location.href).href;
