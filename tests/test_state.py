@@ -9,6 +9,7 @@ from semkavpn.state import (
     load_state,
     merge_discovered,
     parse_time,
+    prune_state,
     record_probe,
 )
 
@@ -101,3 +102,26 @@ def test_load_state_repairs_legacy_records_missing_embedded_key(tmp_path):
     assert loaded["nodes"]["opaque-key"]["failure_streak"] == 0
     assert loaded["nodes"]["opaque-key"]["status"] == "active"
 
+
+
+
+def test_pruning_preserves_active_nodes_before_unverified_nodes():
+    state = empty_state()
+    now = datetime(2026, 12, 10, 12, tzinfo=UTC)
+    for index in range(3):
+        node = ParsedNode(
+            str(index),
+            f"vless://11111111-1111-4111-8111-11111111111{index}@node{index}.example:443",
+            "vless",
+            f"node{index}.example",
+            443,
+        )
+        merge_discovered(state, [node], now=now)
+    state["nodes"]["0"]["status"] = "active"
+    state["nodes"]["0"]["last_success_at"] = iso(now)
+    state["nodes"]["1"]["status"] = "suspect"
+    state["nodes"]["1"]["last_success_at"] = iso(now)
+
+    prune_state(state, max_nodes=2, now=now)
+
+    assert set(state["nodes"]) == {"0", "1"}
