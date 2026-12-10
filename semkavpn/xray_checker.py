@@ -120,10 +120,10 @@ def build_xray_outbound(node: ParsedNode) -> dict | None:
         }
         spider_x = _first(query, "spx", "spiderX")
         if spider_x:
-            reality["spiderX"] = unquote(spider_x)
+            reality["spiderX"] = spider_x
         stream_security = {"security": "reality", "realitySettings": reality}
     elif security == "tls":
-        if network == "raw" or network in {"ws", "grpc", "xhttp", "httpupgrade"}:
+        if network in {"raw", "ws", "grpc", "xhttp", "httpupgrade"}:
             tls = {
                 "serverName": _first(query, "sni", "serverName", default=node.host),
                 "allowInsecure": False,
@@ -178,7 +178,7 @@ def build_xray_outbound(node: ParsedNode) -> dict | None:
             xhttp_settings["extra"] = decoded_extra
         stream_settings["xhttpSettings"] = xhttp_settings
     elif network == "httpupgrade":
-        httpupgrade_settings = {"path": unquote(query.get("path", ""))}
+        httpupgrade_settings = {"path": query.get("path", "")}
         host_header = _first(query, "host")
         if host_header:
             httpupgrade_settings["host"] = host_header
