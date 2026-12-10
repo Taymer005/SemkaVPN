@@ -108,3 +108,68 @@ def test_json_feed_extraction_uses_only_selected_full_tunnel_sections():
     }
 
     assert _extract_json_uris(data, ["germany"]) == [first, second]
+
+
+
+def test_fetch_json_source_parses_multiple_vless_entries(tmp_path, monkeypatch):
+    from semkavpn import collector
+
+    first = (
+        "vless://11111111-1111-4111-8111-111111111111"
+        "@one.example:443?security=tls#One"
+    )
+    second = (
+        "vless://22222222-2222-4222-8222-222222222222"
+        "@two.example:443?security=tls#Two"
+    )
+    payload = json.dumps({
+        "updated_at": "2026-12-10 20:04 UTC",
+        "germany": {
+            "best": first,
+            "top10": [{"key": first}, {"key": second}],
+        },
+        "w_germany": {
+            "best": "vless://33333333-3333-4333-8333-333333333333@excluded.example:443",
+        },
+    }).encode("utf-8")
+
+    class FakeResponse:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return None
+
+        def geturl(self):
+            return "https://feed.example/keys.json"
+
+        def read(self, _limit):
+            return payload
+
+    class FakeOpener:
+        def open(self, _request, timeout):
+            assert timeout == 5
+            return FakeResponse()
+
+    monkeypatch.setattr(collector, "_validate_public_host", lambda _host: None)
+    monkeypatch.setattr(
+        collector.urllib.request,
+        "build_opener",
+        lambda *_handlers: FakeOpener(),
+    )
+
+    nodes, error = collector.fetch_source(
+        {
+            "name": "json-feed",
+            "url": "https://feed.example/keys.json",
+            "format": "json",
+            "json_sections": ["germany"],
+            "max_nodes": 10,
+        },
+        timeout=5,
+        max_bytes=100_000,
+        user_agent="SemkaVPN/test",
+    )
+
+    assert error is None
+    assert {node.host for node in nodes} == {"one.example", "two.example"}
