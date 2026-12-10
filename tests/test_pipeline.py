@@ -202,14 +202,14 @@ def test_confirmed_failure_removes_previously_working_node_and_clears_stale_feed
     from semkavpn import pipeline
 
     sources_file = tmp_path / "sources.yaml"
-    sources_file.write_text("sources: []\\n", encoding="utf-8")
+    sources_file.write_text("sources: []\n", encoding="utf-8")
     settings_file = tmp_path / "settings.yaml"
     settings_file.write_text(
-        "collector:\\n  max_sources: 5\\n"
-        "probe:\\n  max_checks_per_run: 10\\n  new_nodes_per_run: 10\\n"
-        "  concurrency: 2\\n  node_timeout_seconds: 4\\n"
-        "  failure_threshold: 3\\n  active_grace_hours: 2\\n"
-        "publisher:\\n  min_active_nodes_to_replace: 1\\n  max_output_nodes: 90\\n",
+        "collector:\n  max_sources: 5\n"
+        "probe:\n  max_checks_per_run: 10\n  new_nodes_per_run: 10\n"
+        "  concurrency: 2\n  node_timeout_seconds: 4\n"
+        "  failure_threshold: 3\n  active_grace_hours: 2\n"
+        "publisher:\n  min_active_nodes_to_replace: 1\n  max_output_nodes: 90\n",
         encoding="utf-8",
     )
     node = ParsedNode(
@@ -247,7 +247,7 @@ def test_confirmed_failure_removes_previously_working_node_and_clears_stale_feed
     output = tmp_path / "public"
     subscriptions = output / "subscriptions"
     subscriptions.mkdir(parents=True)
-    stale_feed = "#profile-title: SemkaVPN - Free\\n" + node.uri + "\\n"
+    stale_feed = "#profile-title: SemkaVPN - Free\n" + node.uri + "\n"
     for filename in ("all.txt", "vless.txt"):
         (subscriptions / filename).write_text(stale_feed, encoding="utf-8")
     for filename in ("base64.txt", "vless.b64"):
