@@ -1,15 +1,16 @@
 # Upstream policy and setup
 
-SemkaVPN uses three primary external feeds plus its own last-published subscription as a retention feed:
+SemkaVPN uses several primary external feeds plus its own last-published subscription as a retention feed:
 
 | Publisher | Feed | License / attribution | Input cap |
 |---|---|---|---:|
+| [OutlineKeys VLESS catalog](https://outlinekeys.com/protocols/vless/) | First public listing page; up to 40 key detail pages per refresh | Public end-user catalog; attribution retained; no explicit automated republication permission located, so collection is rate-limited and must stop on operator objection | 40 |
 | [735754647/Free-Nodes](https://github.com/735754647/Free-Nodes) | https://735754647.github.io/Free-Nodes/v2ray-raw.txt | Upstream repository MIT license; publisher attribution retained | 1000 |
 | [indelingDanil/MyAppVPN-subs](https://github.com/indelingDanil/MyAppVPN-subs) | https://raw.githubusercontent.com/indelingDanil/MyAppVPN-subs/output/vless.txt | Upstream repository MIT license; publisher attribution retained | 500 |
 | [tiagorrg/vless-checker](https://github.com/tiagorrg/vless-checker) | https://raw.githubusercontent.com/tiagorrg/vless-checker/main/docs/keys.json | Checker code MIT; source data attribution also points to [igareck/vpn-configs-for-russia](https://github.com/igareck/vpn-configs-for-russia), GPL-3.0 | 250 |
 | SemkaVPN retention feed | https://taymer005.github.io/SemkaVPN/subscriptions/vless.txt | SemkaVPN's own last-published subscription | 90 |
 
-The first feed contains multiple protocols; SemkaVPN accepts VLESS only. The second feed is a VLESS-only output from the upstream project's `output` branch. The third is a JSON result feed refreshed every 30 minutes. SemkaVPN extracts only ordinary full-tunnel country groups (`baltics`, `finland`, `germany`, `sweden`, `netherlands`, `poland`, and `other_countries`). White-list routing groups are excluded. The JSON `updated_at` field is checked, and data older than four hours is rejected. All sources are fetched over HTTPS.
+OutlineKeys is collected from its public VLESS listing page only. SemkaVPN fetches at most 40 detail pages sequentially with a 150 ms pause, accepts only cards marked Online and checked within the last two hours, and then independently probes each candidate through Xray. The website states that its public keys are re-tested hourly and that the catalog is refreshed every 15 minutes. It does not expose a documented public API or clearly state a downstream automated-republication license; this source is rate-limited and must be disabled if the operator objects. The first feed contains multiple protocols; SemkaVPN accepts VLESS only. The second feed is a VLESS-only output from the upstream project's `output` branch. The third is a JSON result feed refreshed every 30 minutes. SemkaVPN extracts only ordinary full-tunnel country groups (`baltics`, `finland`, `germany`, `sweden`, `netherlands`, `poland`, and `other_countries`). White-list routing groups are excluded. The JSON `updated_at` field is checked, and data older than four hours is rejected. All sources are fetched over HTTPS.
 
 The checker project is MIT-licensed, while its README names the GPL-3.0-licensed IGARECK dataset as its key source. SemkaVPN preserves both attributions. Neither license is a security audit or proof that every remote server operator is affiliated with the feed publisher. Individual server operators remain third parties.
 
