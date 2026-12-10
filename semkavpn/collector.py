@@ -54,17 +54,17 @@ def _load_secret_sources() -> list[dict]:
     except json.JSONDecodeError as exc:
         raise ValueError("SEMKAVPN_SOURCES_JSON must contain a valid JSON array") from exc
     if not isinstance(data, list) or any(not isinstance(item, dict) for item in data):
-        raise ValueError("SEMKAVPN_SOURCES_JSON must contain an array of source objects")
+        raise TypeError("SEMKAVPN_SOURCES_JSON must contain an array of source objects")
     return data
 
 
 def load_sources(path: str | Path, max_sources: int = 25) -> list[dict]:
     data = yaml.safe_load(Path(path).read_text(encoding="utf-8")) or {}
     if not isinstance(data, dict):
-        raise ValueError("sources.yaml must contain a YAML object")
+        raise TypeError("sources.yaml must contain a YAML object")
     file_sources = data.get("sources", [])
     if not isinstance(file_sources, list):
-        raise ValueError("sources.yaml must contain a list named 'sources'")
+        raise TypeError("sources.yaml must contain a list named sources")
 
     combined = file_sources + _load_secret_sources()
     enabled = [dict(source) for source in combined
@@ -135,5 +135,5 @@ def fetch_source(source: dict, timeout: int, max_bytes: int, user_agent: str) ->
         text = raw.decode("utf-8-sig", errors="replace")
         nodes = parse_subscription(text, source=str(source.get("name", host)))
         return nodes[:int(source.get("max_nodes", 2000))], None
-    except Exception as exc:
+    except (urllib.error.URLError, TimeoutError, OSError, ValueError, TypeError, UnicodeError) as exc:
         return [], _safe_error(exc, url)
