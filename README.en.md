@@ -13,7 +13,7 @@ Scan the QR code with Keeper or open the link. No amount is prefilled; choose th
 
 ## Current mode
 
-The public dashboard is deployed through GitHub Pages. The project collects from **735754647/Free-Nodes** and **indelingDanil/MyAppVPN-subs**. The collector keeps VLESS entries only, checks them through sing-box, and publishes up to 90 successful configurations. Node labels use `SemkaVPN - Germany #1`, `SemkaVPN - Germany #2`, and so on, with independent numbering for each country.
+The public dashboard is deployed through GitHub Pages. The project collects from **735754647/Free-Nodes** and **indelingDanil/MyAppVPN-subs**. The collector keeps VLESS entries only, checks them through Xray-core, the engine used by Happ, and publishes up to 90 successful configurations. Node labels use `SemkaVPN - Germany #1`, `SemkaVPN - Germany #2`, and so on, with independent numbering for each country.
 
 - Status dashboard: https://taymer005.github.io/SemkaVPN/
 - Status JSON: https://taymer005.github.io/SemkaVPN/status.json
@@ -23,8 +23,8 @@ The public dashboard is deployed through GitHub Pages. The project collects from
 
 - Collects VLESS entries from configured feeds.
 - Parses VLESS URIs and Base64 subscriptions.
-- Checks connectivity through sing-box. Only nodes that pass a successful probe in the current run are published.
-- Selects up to 90 nodes using probe results and latency, ordered from lowest measured latency to highest.
+- Checks connectivity through Xray-core, matching Happ's runtime. Only nodes that pass a successful probe in the current run are published.
+- Selects up to 90 nodes using successful Xray-core probe results and latency, ordered from lowest measured latency to highest.
 - Publishes TXT and Base64 subscriptions at stable URLs.
 - Runs the refresh pipeline hourly.
 - Stores only anonymized health metadata in Actions Cache; raw URIs, UUIDs, server hosts, and feed URLs are not cached.
@@ -92,7 +92,7 @@ python -m pytest
 
 - `semkavpn/parser.py` — VLESS URI and text/Base64 subscription parsing.
 - `semkavpn/collector.py` — HTTPS source retrieval and validation.
-- `semkavpn/checker.py` — sing-box outbound adapter and connectivity probes.
+- `semkavpn/xray_checker.py` — Xray-core VLESS profile builder and connectivity probes.
 - `semkavpn/state.py` — health metadata and reliability history.
 - `semkavpn/pipeline.py` — collection, checking, selection, and subscription/status output.
 - `public/` — static GitHub Pages assets.
@@ -100,7 +100,7 @@ python -m pytest
 
 ## Security
 
-A successful probe only confirms that one test HTTPS request succeeded from the GitHub Actions runner at that moment. It is not a security audit and does not guarantee anonymity. A public proxy operator may observe a client's IP address and connection metadata. Do not use unknown public servers for passwords, payments, banking apps, or other sensitive activity.
+A successful probe only confirms that one test HTTPS request succeeded through Xray-core from the GitHub Actions runner at that moment. It is not a security audit and does not guarantee anonymity. A public proxy operator may observe a client's IP address and connection metadata. Do not use unknown public servers for passwords, payments, banking apps, or other sensitive activity.
 
 
 ## License
