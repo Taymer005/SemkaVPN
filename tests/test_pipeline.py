@@ -62,3 +62,24 @@ def test_pipeline_publishes_only_verified_vless_and_redacts_source_url(tmp_path,
     assert "private-feed" in public_status
     assert "feed.example" not in public_status
     assert "token=secret" not in public_status
+
+    # The cache snapshot contains health metrics only, never raw endpoint data.
+    cached_state = state_path.read_text(encoding="utf-8")
+    assert "vless://" not in cached_state
+    assert "example.com" not in cached_state
+    assert "11111111-1111-4111-8111-111111111111" not in cached_state
+
+    # A later run must restore the metrics, rematerialize the URI from the
+    # source feed, and continue the node's reliability history.
+    second_status = run_pipeline(
+        sources_file,
+        settings_file,
+        state_path,
+        output,
+        checker=PassingChecker(),
+        now=datetime(2026, 12, 10, tzinfo=UTC),
+    )
+    from semkavpn.state import load_state
+    restored = load_state(state_path)
+    assert second_status["nodes"]["active"] == 1
+    assert restored["nodes"]["a" * 64]["success_checks"] == 2
