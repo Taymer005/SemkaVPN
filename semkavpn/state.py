@@ -54,16 +54,33 @@ def load_state(path: str | Path) -> dict:
     for key, record in data["nodes"].items():
         if not isinstance(key, str) or not isinstance(record, dict):
             raise TypeError("runtime state contains an invalid node record")
-        if record.get("protocol") != "vless" or not str(record.get("uri", "")).lower().startswith("vless://"):
+        protocol = record.get("protocol")
+        uri = record.get("uri")
+        if protocol is not None and protocol != "vless":
             raise ValueError("runtime state contains a non-VLESS record")
+        if uri is not None and not str(uri).lower().startswith("vless://"):
+            raise ValueError("runtime state contains a non-VLESS URI")
     return data
 
 
 def save_state(path: str | Path, state: dict) -> None:
+    # GitHub Actions caches are readable by people who can open PRs against
+    # the repository. Persist only non-reversible health metadata, never
+    # VLESS URIs, UUIDs, server hosts, source URLs, or raw probe errors.
+    safe_fields = {
+        "key", "status", "failure_streak", "success_checks", "failure_checks",
+        "latency_ema_ms", "first_seen_at", "last_seen_at",
+        "last_checked_at", "last_success_at",
+    }
+    safe_nodes = {
+        key: {field: value for field, value in record.items() if field in safe_fields}
+        for key, record in state.get("nodes", {}).items()
+    }
+    safe_state = {"schema_version": STATE_SCHEMA_VERSION, "nodes": safe_nodes}
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     temp = path.with_suffix(path.suffix + ".tmp")
-    temp.write_text(json.dumps(state, ensure_ascii=False, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    temp.write_text(json.dumps(safe_state, ensure_ascii=False, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     temp.replace(path)
 
 
