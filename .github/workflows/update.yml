@@ -1,0 +1,95 @@
+name: SemkaVPN hourly refresh
+
+on:
+  schedule:
+    - cron: "17 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: semkavpn-hourly-refresh
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install Python dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install .
+
+      - name: Install pinned sing-box CLI
+        run: |
+          set -euo pipefail
+          SING_BOX_VERSION="$(python -c 'import json; print(json.load(open("config/tool-versions.json"))["sing_box"])')"
+          curl --fail --location --silent --show-error \
+            "https://github.com/SagerNet/sing-box/releases/download/v${SING_BOX_VERSION}/sing-box-${SING_BOX_VERSION}-linux-amd64.tar.gz" \
+            --output /tmp/sing-box.tar.gz
+          mkdir -p /tmp/sing-box-unpack
+          tar -xzf /tmp/sing-box.tar.gz -C /tmp/sing-box-unpack
+          binary="$(find /tmp/sing-box-unpack -type f -name sing-box -perm -u+x | head -n 1)"
+          test -n "$binary"
+          sudo install "$binary" /usr/local/bin/sing-box
+          sing-box version
+
+      - name: Restore persistent runtime state
+        run: |
+          mkdir -p state
+          if git fetch origin +refs/heads/semkavpn-state:refs/remotes/origin/semkavpn-state; then
+            git show refs/remotes/origin/semkavpn-state:state.json > state/nodes.json
+          else
+            printf '{"schema_version":1,"nodes":{}}\n' > state/nodes.json
+          fi
+
+      - name: Collect, verify, reconcile and publish
+        run: |
+          python -m semkavpn run \
+            --sources config/sources.yaml \
+            --settings config/settings.yaml \
+            --state state/nodes.json \
+            --output public
+
+      - name: Save runtime-state snapshot
+        env:
+          GIT_AUTHOR_NAME: github-actions[bot]
+          GIT_AUTHOR_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
+          GIT_COMMITTER_NAME: github-actions[bot]
+          GIT_COMMITTER_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
+        run: |
+          set -euo pipefail
+          blob="$(git hash-object -w state/nodes.json)"
+          tree="$(printf '100644 blob %s\tstate.json\n' "$blob" | git mktree)"
+          commit="$(printf 'SemkaVPN runtime state snapshot\n' | git commit-tree "$tree")"
+          git push origin "$commit:refs/heads/semkavpn-state" --force
+
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload GitHub Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: public
+
+      - name: Deploy GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
