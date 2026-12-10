@@ -1,15 +1,5 @@
-# Public upstream feeds. Both upstream repositories publish MIT licenses.
-# SemkaVPN parses VLESS only, then independently checks each candidate.
-# These are third-party public endpoints, not servers operated by SemkaVPN.
-sources:
-  - name: "0xRadikal verified public feed"
-    url: "https://raw.githubusercontent.com/0xRadikal/Free-v2ray-Configs/main/verified/configs_base64.txt"
-    enabled: true
-    authorized: true
-    max_nodes: 1000
-
-  - name: "Barry-Far VLESS public feed"
-    url: "https://raw.githubusercontent.com/barry-far/V2ray-Config/main/Splitted-By-Protocol/vless.txt"
-    enabled: true
-    authorized: true
-    max_nodes: 2000
+# Live deployment intentionally has no upstream feeds configured.
+# Use the project as a status dashboard and CI example only.
+# Do not add third-party public proxy lists or republish endpoints without
+# explicit permission from both the feed publisher and server operator.
+sources: []
