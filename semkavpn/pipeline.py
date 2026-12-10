@@ -12,8 +12,8 @@ from urllib.parse import quote, urlsplit, urlunsplit
 
 import yaml
 
-from .xray_checker import XrayChecker
 from .collector import fetch_source, load_sources
+from .xray_checker import XrayChecker
 from .models import ProbeResult
 from .state import (
     candidate_keys,
