@@ -12,14 +12,20 @@ def utc_now() -> datetime:
 
 
 def iso(dt: datetime | None = None) -> str:
-    return (dt or utc_now()).replace(microsecond=0).isoformat().replace("+00:00", "Z")
+    value = dt or utc_now()
+    if value.tzinfo is None:
+        value = value.replace(tzinfo=timezone.utc)
+    return value.astimezone(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
 
 
 def parse_time(value: str | None) -> datetime | None:
     if not value:
         return None
     try:
-        return datetime.fromisoformat(value.replace("Z", "+00:00"))
+        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+        if parsed.tzinfo is None:
+            parsed = parsed.replace(tzinfo=timezone.utc)
+        return parsed.astimezone(timezone.utc)
     except (ValueError, TypeError):
         return None
 
@@ -34,10 +40,22 @@ def load_state(path: str | Path) -> dict:
         return empty_state()
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
-        return empty_state()
-    if data.get("schema_version") != STATE_SCHEMA_VERSION or not isinstance(data.get("nodes"), dict):
+    except json.JSONDecodeError as exc:
+        raise ValueError(f"runtime state is not valid JSON: {path}") from exc
+    except OSError as exc:
+        raise ValueError(f"runtime state cannot be read: {path}") from exc
+
+    if not isinstance(data, dict):
+        raise ValueError("runtime state root must be a JSON object")
+    if data.get("schema_version") != STATE_SCHEMA_VERSION:
         raise ValueError("unsupported state schema; add a migration instead of silently resetting state")
+    if not isinstance(data.get("nodes"), dict):
+        raise ValueError("runtime state must contain a 'nodes' object")
+    for key, record in data["nodes"].items():
+        if not isinstance(key, str) or not isinstance(record, dict):
+            raise ValueError("runtime state contains an invalid node record")
+        if record.get("protocol") != "vless" or not str(record.get("uri", "")).lower().startswith("vless://"):
+            raise ValueError("runtime state contains a non-VLESS record")
     return data
 
 
@@ -54,17 +72,21 @@ def merge_discovered(state: dict, discovered: list, now: datetime | None = None)
     stamp = iso(now)
     nodes = state.setdefault("nodes", {})
     for node in discovered:
+        if node.protocol != "vless" or not node.uri.lower().startswith("vless://"):
+            continue
         current = nodes.get(node.key)
         if current:
             current["sources"] = sorted(set(current.get("sources", []) + list(node.sources)))
-            current.setdefault("name", node.name)
+            if node.name and not current.get("name"):
+                current["name"] = node.name
             current["last_seen_at"] = stamp
-            current["protocol"] = node.protocol
+            current["protocol"] = "vless"
             current["host"] = node.host
             current["port"] = node.port
+            current["uri"] = node.uri
         else:
             nodes[node.key] = {
-                "key": node.key, "uri": node.uri, "protocol": node.protocol,
+                "key": node.key, "uri": node.uri, "protocol": "vless",
                 "host": node.host, "port": node.port, "name": node.name,
                 "sources": list(node.sources), "status": "unverified",
                 "failure_streak": 0, "success_checks": 0, "failure_checks": 0,
@@ -74,6 +96,8 @@ def merge_discovered(state: dict, discovered: list, now: datetime | None = None)
 
 
 def record_probe(state: dict, key: str, result, failure_threshold: int, now: datetime | None = None) -> None:
+    if result.status not in {"success", "failure", "unknown"}:
+        raise ValueError(f"unsupported probe status: {result.status}")
     now = now or utc_now()
     stamp = iso(now)
     record = state["nodes"][key]
@@ -95,6 +119,7 @@ def record_probe(state: dict, key: str, result, failure_threshold: int, now: dat
         record["last_error"] = (result.message or "probe failed")[:180]
         record["status"] = "dead" if record["failure_streak"] >= failure_threshold else "suspect"
     else:
+        # Infrastructure and inconclusive results must never count as node failures.
         record["failure_streak"] = 0
         if record.get("status") in {"active", "suspect"}:
             record["status"] = "active"
