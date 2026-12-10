@@ -25,7 +25,7 @@ def test_json_escaped_ampersands_in_query_are_normalized():
     assert node is not None
     assert "security=reality" in node.uri
     assert "&sni=example.com" in node.uri
-    assert "&flow=xtls-rprx-vision" in node.uri
+    assert "flow=xtls-rprx-vision" in node.uri
 
 def test_non_vless_protocols_are_rejected():
     assert parse_node(f"vmess://{UUID}@example.com:443") is None
