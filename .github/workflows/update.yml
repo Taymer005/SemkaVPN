@@ -65,9 +65,11 @@ jobs:
           restore-keys: |
             semkavpn-state-
 
-      - name: Initialize runtime state
-        if: steps.state-cache.outputs.cache-hit != 'true'
-        run: printf '{"schema_version":1,"nodes":{}}\n' > state/nodes.json
+      - name: Initialize runtime state when no cache exists
+        run: |
+          if [ ! -s state/nodes.json ]; then
+            printf '{"schema_version":1,"nodes":{}}\n' > state/nodes.json
+          fi
 
       - name: Collect, verify, reconcile and publish
         env:
