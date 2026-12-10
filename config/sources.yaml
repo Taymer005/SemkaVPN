@@ -14,6 +14,13 @@ sources:
     max_nodes: 500
     permission_basis: "The upstream repository includes an MIT license and publishes this VLESS output branch; SemkaVPN retains attribution and independently checks nodes. Individual server operators remain third parties."
 
+  - name: "morpheusadam/v2ray-config REALITY bundle (MIT attribution)"
+    url: "https://raw.githubusercontent.com/morpheusadam/v2ray-config/main/subs/bundles/reality.txt"
+    enabled: true
+    authorized: true
+    max_nodes: 10000
+    permission_basis: "The upstream repository publishes the bundle under its repository MIT license; SemkaVPN retains publisher attribution and only publishes VLESS entries that pass its own Xray probe. Individual server operators remain third parties."
+
   # HiddenIO offers a public VLESS subscription feed and permits automated
   # access with attribution, but the endpoint refused connections from Actions
   # on 2026-12-10. Disabled until its feed endpoint becomes reachable again.
@@ -23,10 +30,22 @@ sources:
     authorized: false
     max_nodes: 100
 
-  # Public feeds below remain disabled because clear redistribution permission
-  # for the underlying node entries could not be established.
-  - name: "mehrtat/vless-collector (pending permission)"
+  # These active public aggregators have no repository license or explicit
+  # downstream republication terms. Keep disabled until permission is clear.
+  - name: "mehrtat/vless-collector (permission review)"
     url: "https://raw.githubusercontent.com/mehrtat/vless-collector/main/vless.txt"
+    enabled: false
+    authorized: false
+    max_nodes: 100
+
+  - name: "dfantomasd/MyVPN-subscription (permission review)"
+    url: "https://raw.githubusercontent.com/dfantomasd/MyVPN-subscription/main/public/happ.txt"
+    enabled: false
+    authorized: false
+    max_nodes: 100
+
+  - name: "splatedk-web/vless-splate-configs-country (permission review)"
+    url: "https://raw.githubusercontent.com/splatedk-web/vless-splate-configs-country/main/subscriptions/only_vless.txt"
     enabled: false
     authorized: false
     max_nodes: 100
