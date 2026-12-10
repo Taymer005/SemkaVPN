@@ -127,6 +127,7 @@ def run_pipeline(
         previous_failures = int(record.get("failure_checks", 0))
         previous_streak = int(record.get("failure_streak", 0))
         record_probe(state, key, result, failure_threshold, now=now)
+        record["last_checked_at"] = iso(now)
 
         # Keep the transition deterministic even for records restored from
         # metadata-only Actions Cache snapshots created by older releases.
