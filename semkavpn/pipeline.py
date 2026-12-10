@@ -95,7 +95,13 @@ def run_pipeline(
     checker = checker or SingBoxChecker(timeout_seconds=probe_timeout)
     check_limit = int(probe_cfg.get("max_checks_per_run", 360))
     concurrency = max(1, min(12, int(probe_cfg.get("concurrency", 8))))
-    keys = candidate_keys(state, check_limit, int(probe_cfg.get("new_nodes_per_run", 240)))
+    # Only nodes rediscovered from a currently configured source have their
+    # URI materialized in memory. Persisted state intentionally contains no URI.
+    current_nodes = {
+        key: state["nodes"][key] for key in discovered_by_key if key in state["nodes"]
+    }
+    probe_state = {"schema_version": state.get("schema_version", 1), "nodes": current_nodes}
+    keys = candidate_keys(probe_state, check_limit, int(probe_cfg.get("new_nodes_per_run", 240)))
     results: dict[str, ProbeResult] = {}
 
     with ThreadPoolExecutor(max_workers=concurrency) as executor:
@@ -120,16 +126,19 @@ def run_pipeline(
     grace_hours = int(probe_cfg.get("active_grace_hours", 36))
     active = [
         record for record in active_records(state, grace_hours=grace_hours, now=now)
-        if record.get("protocol") == "vless"
-        and str(record.get("uri", "")).lower().startswith("vless://")
+        if record.get("key") in discovered_by_key
+        and discovered_by_key[record["key"]].protocol == "vless"
+        and discovered_by_key[record["key"]].uri.lower().startswith("vless://")
     ][:max_output]
 
     output_dir = Path(output_dir)
     subscriptions_dir = output_dir / "subscriptions"
     previous_feed = subscriptions_dir / "all.txt"
     published = False
-    if len(active) >= int(publisher_cfg.get("min_active_nodes_to_replace", 1)):
-        uris = [str(record["uri"]) for record in active]
+    source_errors = sum(1 for source in source_results if not source["ok"])
+    source_set_complete = bool(sources) and source_errors == 0
+    if source_set_complete and len(active) >= int(publisher_cfg.get("min_active_nodes_to_replace", 1)):
+        uris = [discovered_by_key[record["key"]].uri for record in active]
         if uris:
             plain = "\n".join(uris) + "\n"
             encoded = base64.b64encode(plain.encode("utf-8")).decode("ascii") + "\n"
@@ -162,8 +171,6 @@ def run_pipeline(
         if record.get("last_success_at")
     ]
     last_success_at = max(last_success_values) if last_success_values else None
-    source_errors = sum(1 for source in source_results if not source["ok"])
-
     if not sources:
         health = "setup_required"
     elif published_count and source_errors == 0 and probe_counts["unknown"] == 0:
