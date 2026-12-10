@@ -66,7 +66,7 @@ def test_non_https_and_embedded_credentials_are_rejected(tmp_path, monkeypatch):
 
 
 
-def test_live_repository_enables_only_attributed_mit_public_feed(monkeypatch):
+def test_live_repository_uses_refreshed_checker_and_retention_feed(monkeypatch):
     from pathlib import Path
 
     monkeypatch.delenv("SEMKAVPN_SOURCES_JSON", raising=False)
@@ -74,7 +74,7 @@ def test_live_repository_enables_only_attributed_mit_public_feed(monkeypatch):
 
     sources = load_sources(source_file)
 
-    assert len(sources) == 3
+    assert len(sources) == 4
     assert sources[0]["name"] == "735754647/Free-Nodes public feed (MIT attribution)"
     assert sources[0]["url"] == "https://735754647.github.io/Free-Nodes/v2ray-raw.txt"
     assert sources[0]["authorized"] is True
@@ -82,7 +82,29 @@ def test_live_repository_enables_only_attributed_mit_public_feed(monkeypatch):
     assert sources[1]["name"] == "indelingDanil/MyAppVPN-subs VLESS feed (MIT attribution)"
     assert sources[1]["authorized"] is True
     assert sources[1]["max_nodes"] == 500
-    assert sources[2]["name"] == "morpheusadam/v2ray-config REALITY bundle (MIT attribution)"
-    assert sources[2]["url"] == "https://raw.githubusercontent.com/morpheusadam/v2ray-config/main/subs/bundles/reality.txt"
+    assert sources[2]["name"] == "tiagorrg/vless-checker refreshed full-tunnel feed"
+    assert sources[2]["url"] == "https://raw.githubusercontent.com/tiagorrg/vless-checker/main/docs/keys.json"
+    assert sources[2]["format"] == "json"
     assert sources[2]["authorized"] is True
-    assert sources[2]["max_nodes"] == 10000
+    assert sources[2]["max_age_hours"] == 4
+    assert sources[2]["json_sections"] == [
+        "baltics", "finland", "germany", "sweden", "netherlands", "poland", "other_countries"
+    ]
+    assert sources[3]["fallback"] is True
+    assert sources[3]["url"] == "https://taymer005.github.io/SemkaVPN/subscriptions/vless.txt"
+
+
+
+def test_json_feed_extraction_uses_only_selected_full_tunnel_sections():
+    from semkavpn.collector import _extract_json_uris
+
+    first = "vless://11111111-1111-4111-8111-111111111111@one.example:443"
+    second = "vless://22222222-2222-4222-8222-222222222222@two.example:443"
+    excluded = "vless://33333333-3333-4333-8333-333333333333@white.example:443"
+    data = {
+        "updated_at": "2026-12-10 20:04 UTC",
+        "germany": {"best": first, "top10": [{"key": first}, {"key": second}]},
+        "w_germany": {"best": excluded, "top10": [{"key": excluded}]},
+    }
+
+    assert _extract_json_uris(data, ["germany"]) == [first, second]
