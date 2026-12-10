@@ -169,16 +169,33 @@ def candidate_keys(state: dict, limit: int, new_node_budget: int = 20) -> list[s
     suspects = oldest([(k, v) for k, v in entries if v.get("status") == "suspect"])
     active = oldest([(k, v) for k, v in entries if v.get("status") == "active"])
     discovery = oldest([(k, v) for k, v in entries if v.get("status") in {"unverified", "dead"}])
-    selected = suspects[:limit]
-    remaining = limit - len(selected)
-    reserve = min(max(0, new_node_budget), remaining)
-    active_budget = max(0, remaining - reserve)
+    # Reserve capacity for three groups so a large suspect queue cannot
+    # starve recently working nodes or newly discovered candidates indefinitely.
+    new_budget = min(max(0, new_node_budget), limit)
+    maintenance_budget = limit - new_budget
+    suspect_budget = min(len(suspects), maintenance_budget // 2)
+    active_budget = min(len(active), maintenance_budget - suspect_budget)
+    discovery_budget = min(len(discovery), new_budget)
+
+    selected = suspects[:suspect_budget]
     selected.extend(active[:active_budget])
+    selected.extend(discovery[:discovery_budget])
+
+    # Reallocate unused capacity when one group is smaller than its budget.
+    selected_keys = {key for key, _ in selected}
     remaining = limit - len(selected)
-    selected.extend(discovery[:remaining])
-    remaining = limit - len(selected)
-    if remaining:
-        selected.extend(active[active_budget:active_budget + remaining])
+    for pool in (suspects, active, discovery):
+        if remaining <= 0:
+            break
+        for item in pool:
+            if item[0] in selected_keys:
+                continue
+            selected.append(item)
+            selected_keys.add(item[0])
+            remaining -= 1
+            if remaining <= 0:
+                break
+
     return [key for key, _ in selected]
 
 
