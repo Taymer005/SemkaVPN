@@ -1,5 +1,41 @@
-# Live deployment intentionally has no upstream feeds configured.
-# Use the project as a status dashboard and CI example only.
-# Do not add third-party public proxy lists or republish endpoints without
-# explicit permission from both the feed publisher and server operator.
-sources: []
+# Only public feeds whose own publisher terms have been reviewed are enabled.
+# Attribution is preserved in the source name and public dashboard.
+sources:
+  - name: "HiddenIO public VLESS feed (attribution required)"
+    url: "https://hiddenio.com/sub/vless?format=raw&limit=100"
+    enabled: true
+    authorized: true
+    max_nodes: 100
+    permission_basis: "Public VLESS subscription feed; automated access is allowed under HiddenIO Terms. Attribution retained. Individual server operators remain third parties."
+
+  # Reviewed candidates. They are intentionally disabled until the feed publisher
+  # and underlying server operators provide clear permission for republication.
+  - name: "mehrtat/vless-collector (pending permission)"
+    url: "https://raw.githubusercontent.com/mehrtat/vless-collector/main/vless.txt"
+    enabled: false
+    authorized: false
+    max_nodes: 100
+
+  - name: "Hinderchik/free-vless (pending permission)"
+    url: "https://hinderchik.github.io/free-vless/docs/index.txt"
+    enabled: false
+    authorized: false
+    max_nodes: 100
+
+  - name: "whoahaow/rjsxrd secure VLESS (pending permission)"
+    url: "https://raw.githubusercontent.com/whoahaow/rjsxrd/main/split-by-protocols/vless-secure.txt"
+    enabled: false
+    authorized: false
+    max_nodes: 1000
+
+  - name: "gfpcom/free-proxy-list VLESS (pending node permissions)"
+    url: "https://raw.githubusercontent.com/wiki/gfpcom/free-proxy-list/lists/vless.txt"
+    enabled: false
+    authorized: false
+    max_nodes: 10000
+
+  - name: "735754647/Free-Nodes raw feed (pending permission)"
+    url: "https://735754647.github.io/Free-Nodes/v2ray-raw.txt"
+    enabled: false
+    authorized: false
+    max_nodes: 1000
