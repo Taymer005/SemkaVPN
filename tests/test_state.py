@@ -30,7 +30,7 @@ def test_unknown_probe_does_not_increment_failure_streak():
     record_probe(state, "key", ProbeResult("failure", message="timeout"), 3)
     record_probe(state, "key", ProbeResult("unknown", message="control endpoint unavailable"), 3)
 
-    assert state["nodes"]["key"]["status"] == "unverified"
+    assert state["nodes"]["key"]["status"] == "suspect"
     assert state["nodes"]["key"]["failure_streak"] == 0
     assert state["nodes"]["key"]["failure_checks"] == 1
 
