@@ -122,19 +122,37 @@ def run_pipeline(
 
     failure_threshold = int(probe_cfg.get("failure_threshold", 3))
     for key, result in results.items():
+        record = state["nodes"][key]
+        previous_successes = int(record.get("success_checks", 0))
+        previous_failures = int(record.get("failure_checks", 0))
+        previous_streak = int(record.get("failure_streak", 0))
         record_probe(state, key, result, failure_threshold, now=now)
 
-        # Enforce the state transition at the pipeline boundary as well. This
-        # makes a successful current-run probe publishable even when restoring
-        # an older, metadata-only cache snapshot.
-        record = state["nodes"][key]
+        # Keep the transition deterministic even for records restored from
+        # metadata-only Actions Cache snapshots created by older releases.
         if result.status == "success":
+            if int(record.get("success_checks", 0)) == previous_successes:
+                record["success_checks"] = previous_successes + 1
+            record["failure_streak"] = 0
             record["status"] = "active"
-            record["last_success_at"] = record.get("last_success_at") or iso(now)
+            record["last_success_at"] = iso(now)
+            record["last_error"] = ""
+            if result.latency_ms is not None and record.get("latency_ema_ms") is None:
+                record["latency_ema_ms"] = round(result.latency_ms, 1)
         elif result.status == "failure":
+            if int(record.get("failure_checks", 0)) == previous_failures:
+                record["failure_checks"] = previous_failures + 1
+            if int(record.get("failure_streak", 0)) == previous_streak:
+                record["failure_streak"] = previous_streak + 1
             record["status"] = (
                 "dead" if int(record.get("failure_streak", 0)) >= failure_threshold else "suspect"
             )
+            record["last_error"] = (result.message or "probe failed")[:180]
+        else:
+            record["failure_streak"] = 0
+            if record.get("status") not in {"active", "suspect", "dead"}:
+                record["status"] = "unverified"
+            record["last_error"] = (result.message or "probe unavailable")[:180]
 
     max_output = min(90, max(1, int(publisher_cfg.get("max_output_nodes", 90))))
     prune_state(state, max_nodes=max(2000, max_output * 2))
@@ -166,7 +184,6 @@ def run_pipeline(
             published = True
 
     existing_count = _count_vless(previous_feed)
-    all_active = active_records(state, grace_hours=grace_hours, now=now)
     counts = {
         "active": sum(
             1 for r in state["nodes"].values()
@@ -227,6 +244,13 @@ def run_pipeline(
         "sources": source_results,
         "publication": "updated" if published else "preserved_previous_feed",
         "subscription_bytes": published_bytes,
+        "state_reconciliation": {
+            "active_recent": counts["active"],
+            "suspect": counts["suspect"],
+            "dead": counts["dead"],
+            "unverified": counts["unverified"],
+            "published_feed_vless_lines": existing_count,
+        },
         "probe": {
             "engine": "sing-box",
             "target": "https://www.gstatic.com/generate_204",
