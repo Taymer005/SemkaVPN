@@ -1,31 +1,31 @@
 from __future__ import annotations
 
 import json
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 STATE_SCHEMA_VERSION = 1
 
 
 def utc_now() -> datetime:
-    return datetime.now(timezone.utc)
+    return datetime.now(UTC)
 
 
 def iso(dt: datetime | None = None) -> str:
     value = dt or utc_now()
     if value.tzinfo is None:
-        value = value.replace(tzinfo=timezone.utc)
-    return value.astimezone(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
+        value = value.replace(tzinfo=UTC)
+    return value.astimezone(UTC).replace(microsecond=0).isoformat().replace("+00:00", "Z")
 
 
 def parse_time(value: str | None) -> datetime | None:
     if not value:
         return None
     try:
-        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+        parsed = datetime.fromisoformat(value)
         if parsed.tzinfo is None:
-            parsed = parsed.replace(tzinfo=timezone.utc)
-        return parsed.astimezone(timezone.utc)
+            parsed = parsed.replace(tzinfo=UTC)
+        return parsed.astimezone(UTC)
     except (ValueError, TypeError):
         return None
 
@@ -46,14 +46,14 @@ def load_state(path: str | Path) -> dict:
         raise ValueError(f"runtime state cannot be read: {path}") from exc
 
     if not isinstance(data, dict):
-        raise ValueError("runtime state root must be a JSON object")
+        raise TypeError("runtime state root must be a JSON object")
     if data.get("schema_version") != STATE_SCHEMA_VERSION:
         raise ValueError("unsupported state schema; add a migration instead of silently resetting state")
     if not isinstance(data.get("nodes"), dict):
-        raise ValueError("runtime state must contain a 'nodes' object")
+        raise TypeError("runtime state must contain a nodes object")
     for key, record in data["nodes"].items():
         if not isinstance(key, str) or not isinstance(record, dict):
-            raise ValueError("runtime state contains an invalid node record")
+            raise TypeError("runtime state contains an invalid node record")
         if record.get("protocol") != "vless" or not str(record.get("uri", "")).lower().startswith("vless://"):
             raise ValueError("runtime state contains a non-VLESS record")
     return data
@@ -131,7 +131,7 @@ def candidate_keys(state: dict, limit: int, new_node_budget: int = 20) -> list[s
 
     def oldest(items):
         return sorted(items, key=lambda item: (
-            parse_time(item[1].get("last_checked_at")) or datetime.min.replace(tzinfo=timezone.utc),
+            parse_time(item[1].get("last_checked_at")) or datetime.min.replace(tzinfo=UTC),
             item[0],
         ))
 
@@ -194,6 +194,6 @@ def prune_state(state: dict, max_nodes: int = 10000, dead_retention_days: int = 
     if len(nodes) > max_nodes:
         ordered = sorted(nodes.items(), key=lambda item: (
             0 if item[1].get("status") in {"active", "suspect"} else 1,
-            parse_time(item[1].get("last_success_at")) or datetime.min.replace(tzinfo=timezone.utc),
+            parse_time(item[1].get("last_success_at")) or datetime.min.replace(tzinfo=UTC),
         ), reverse=True)
         state["nodes"] = dict(ordered[:max_nodes])
