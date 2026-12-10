@@ -85,7 +85,7 @@
   <section class="hero">
     <div class="eyebrow"><span class="dot"></span> Open source · VLESS network</div>
     <h1>Подписка.<br><span>Под контролем.</span></h1>
-    <p class="lead">SemkaVPN собирает публичные VLESS-записи, проверяет их через sing-box и обновляет подписку каждый час. Сейчас подключён публичный V2Ray/Xray-feed 735754647/Free-Nodes; в подписку попадают только VLESS-записи, прошедшие проверку.</p>
+    <p class="lead">SemkaVPN собирает публичные VLESS-записи, проверяет их через Xray-core и обновляет подписку каждый час. Сейчас подключён публичный V2Ray/Xray-feed 735754647/Free-Nodes; в подписку попадают только VLESS-записи, прошедшие проверку.</p>
     <div class="statusline">
       <span id="health" class="badge warn">Загрузка статуса</span>
       <span id="updated" class="subtle">Получаем данные последней проверки…</span>
@@ -138,8 +138,9 @@
         <div class="detail"><span>Неопределённый результат</span><b id="unknown">—</b></div>
         <div class="detail"><span>Источники работают</span><b id="source-health">—</b></div>
         <div class="detail"><span>Последний успех узла</span><b id="last-success">—</b></div>
+        <div class="detail"><span>Причины отказов</span><b id="probe-diagnostics">—</b></div>
       </div>
-      <p class="muted" id="probe-note">Проверяется HTTPS-запрос через локальный SOCKS-inbound sing-box.</p>
+      <p class="muted" id="probe-note">Проверяется HTTPS-запрос через локальный SOCKS-inbound Xray-core.</p>
     </section>
   </div>
 
@@ -227,6 +228,8 @@ fetch("status.json", {cache:"no-store"})
     $("unknown").textContent = fmt(p.unknown ?? 0);
     $("source-health").textContent = fmt(s.sources_ok ?? 0) + " / " + fmt(s.sources_configured ?? 0);
     $("last-success").textContent = dateFmt(s.last_node_success_at);
+    const diag = s.probe_diagnostics || {};
+    $("probe-diagnostics").textContent = Object.entries(diag).map(([k,v]) => `${k}: ${v}`).join(" · ") || "Нет отказов";
     const count = Math.min(90, Math.max(0, Number(s.published_nodes) || 0));
     const target = Number(s.target_nodes) || 90;
     $("progress").style.width = Math.min(100, count / target * 100) + "%";
