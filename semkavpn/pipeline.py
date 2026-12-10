@@ -13,7 +13,6 @@ from urllib.parse import quote, urlsplit, urlunsplit
 import yaml
 
 from .collector import fetch_source, load_sources
-from .xray_checker import XrayChecker
 from .models import ProbeResult
 from .state import (
     candidate_keys,
@@ -26,6 +25,7 @@ from .state import (
     save_state,
     utc_now,
 )
+from .xray_checker import XrayChecker
 
 
 def _atomic_write(path: Path, content: str) -> None:
