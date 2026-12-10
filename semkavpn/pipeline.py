@@ -170,7 +170,7 @@ def _subscription_uris(active: list[dict], discovered_by_key: dict) -> list[str]
 
 
 def _subscription_preamble() -> str:
-    return "#profile-title: SemkaVPN - Free\\n#profile-update-interval: 1\\n"
+    return "#profile-title: SemkaVPN - Free\n#profile-update-interval: 1\n"
 
 
 def _diagnostic_bucket(result: ProbeResult) -> str:
