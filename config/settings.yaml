@@ -7,13 +7,13 @@ collector:
 probe:
   max_checks_per_run: 1000
   new_nodes_per_run: 300
-  concurrency: 10
-  node_timeout_seconds: 12
+  concurrency: 12
+  node_timeout_seconds: 14
   failure_threshold: 3
-  active_grace_hours: 2
+  active_grace_hours: 1
   test_url: "https://www.gstatic.com/generate_204"
 
 publisher:
   min_active_nodes_to_replace: 1
-  max_output_nodes: 90
+  max_output_nodes: 200
   max_latency_ms: 2000
