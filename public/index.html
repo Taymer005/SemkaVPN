@@ -3,65 +3,240 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="SemkaVPN — VLESS-only open-source subscription monitor with hourly verification.">
-  <title>SemkaVPN · VLESS subscriptions</title>
+  <meta name="theme-color" content="#0a0d13">
+  <meta name="description" content="SemkaVPN — открытая VLESS-подписка с автоматической проверкой узлов каждый час.">
+  <title>SemkaVPN — VLESS Network</title>
   <style>
-    :root{color-scheme:dark;font-family:Inter,system-ui,sans-serif;background:#0b0f16;color:#edf2f8}
-    *{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 70% 0%,#1d293a,transparent 45%),#0b0f16}
-    main{width:min(920px,calc(100% - 32px));margin:auto;padding:54px 0}
-    header{display:flex;justify-content:space-between;align-items:center;margin-bottom:58px}
-    .brand{font-weight:850;font-size:22px;letter-spacing:-.04em}.brand i{font-style:normal;color:#ff5964}
-    a{color:inherit}.gh{color:#9eabba;text-decoration:none;font-size:14px}
-    .eyebrow{color:#ff737b;font-size:12px;letter-spacing:.16em;font-weight:800;text-transform:uppercase}
-    h1{font-size:clamp(38px,7vw,66px);line-height:1;letter-spacing:-.06em;margin:16px 0}
-    .lead{max-width:680px;color:#aab5c5;line-height:1.75;font-size:17px}
-    .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:34px 0}
-    .card{padding:18px;border:1px solid #293648;background:#131c28;border-radius:16px}
-    .card b{display:block;font-size:28px}.card span{color:#96a3b5;font-size:12px}
-    section{margin-top:16px;padding:24px;border:1px solid #293648;background:#131c28;border-radius:16px}
-    .links{display:grid;grid-template-columns:1fr 1fr;gap:12px}
-    .links a{padding:16px;background:#1a2635;border-radius:12px;text-decoration:none}
-    .links small{display:block;color:#9eabba;margin-top:5px}
-    .notice{color:#aab5c5;line-height:1.7;font-size:13px}
-    footer{margin-top:34px;color:#748296;font-size:12px}
-    @media(max-width:640px){.stats{grid-template-columns:1fr 1fr}.links{grid-template-columns:1fr}main{padding-top:30px}}
+    :root{color-scheme:dark;font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;background:#0a0d13;color:#eef2f8;font-synthesis:none;text-rendering:optimizeLegibility}
+    *{box-sizing:border-box}
+    body{margin:0;min-height:100vh;background:radial-gradient(ellipse at 78% -10%,rgba(255,81,94,.14),transparent 36%),radial-gradient(ellipse at 8% 12%,rgba(78,116,170,.12),transparent 34%),#0a0d13}
+    a{color:inherit}
+    button{font:inherit}
+    .wrap{width:min(1080px,calc(100% - 36px));margin:auto;padding:28px 0 42px}
+    .top{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:8px 0 44px}
+    .brand{display:flex;align-items:center;gap:11px;font-size:19px;font-weight:850;letter-spacing:-.04em}
+    .mark{display:grid;place-items:center;width:34px;height:34px;border-radius:11px;background:linear-gradient(145deg,#ff737c,#d83b4b);box-shadow:0 8px 28px rgba(235,70,83,.25);color:#fff;font-size:16px}
+    .toplink{color:#a7b2c2;text-decoration:none;font-size:13px;font-weight:650}
+    .toplink:hover{color:#fff}
+    .hero{padding:10px 0 24px;max-width:760px}
+    .eyebrow{display:flex;align-items:center;gap:9px;color:#ff7780;font-size:11px;font-weight:850;letter-spacing:.17em;text-transform:uppercase}
+    .dot{width:7px;height:7px;border-radius:50%;background:#ff6570;box-shadow:0 0 15px rgba(255,101,112,.7)}
+    h1{margin:17px 0 15px;font-size:clamp(42px,8vw,76px);line-height:.98;letter-spacing:-.075em}
+    h1 span{color:#ff737c}
+    .lead{max-width:700px;color:#aab5c5;font-size:16px;line-height:1.75;margin:0}
+    .statusline{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:24px}
+    .badge{display:inline-flex;align-items:center;gap:8px;padding:8px 12px;border:1px solid #354354;border-radius:999px;background:#121a25;color:#cbd5e3;font-size:12px;font-weight:750}
+    .badge:before{content:"";width:7px;height:7px;border-radius:50%;background:#8995a5}
+    .badge.good{border-color:rgba(67,190,139,.35);color:#91e4bf}.badge.good:before{background:#45c98b}
+    .badge.warn{border-color:rgba(245,182,76,.35);color:#f2ca84}.badge.warn:before{background:#e8ad4c}
+    .badge.bad{border-color:rgba(255,104,115,.35);color:#ff9da4}.badge.bad:before{background:#ff6873}
+    .subtle{font-size:12px;color:#77869a}
+    .panel{border:1px solid #253243;background:linear-gradient(145deg,rgba(20,29,42,.96),rgba(14,20,30,.96));border-radius:20px;box-shadow:0 18px 60px rgba(0,0,0,.18)}
+    .metrics{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:26px 0 14px}
+    .metric{padding:19px 20px;min-height:116px}
+    .metric label{display:block;color:#8f9db0;font-size:12px;font-weight:650}
+    .metric strong{display:block;margin-top:13px;font-size:34px;line-height:1;letter-spacing:-.06em}
+    .metric small{display:block;margin-top:8px;color:#748399;font-size:11px}
+    .progresspanel{padding:20px 22px;margin-bottom:14px}
+    .row{display:flex;align-items:center;justify-content:space-between;gap:12px}
+    .section-title{font-size:15px;font-weight:800;letter-spacing:-.02em;margin:0}
+    .muted{color:#8896a9;font-size:12px}
+    .track{height:8px;margin-top:17px;background:#273345;border-radius:20px;overflow:hidden}
+    .fill{height:100%;width:0;background:linear-gradient(90deg,#ff6470,#ff9a76);border-radius:20px;transition:width .5s ease}
+    .subgrid{display:grid;grid-template-columns:1.1fr .9fr;gap:14px}
+    .block{padding:22px}
+    .actions{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:17px}
+    .action{min-height:57px;display:flex;justify-content:space-between;align-items:center;gap:10px;padding:13px 15px;border:1px solid #344255;border-radius:13px;background:#1a2636;text-decoration:none;transition:border-color .15s,transform .15s}
+    .action:hover{border-color:#ff727c;transform:translateY(-1px)}
+    .action b{font-size:13px}.action small{display:block;color:#91a0b3;font-size:11px;margin-top:4px}
+    .arrow{color:#ff7b83;font-size:20px}
+    .copyrow{display:flex;gap:8px;align-items:center;margin-top:10px}
+    .copyurl{min-width:0;flex:1;padding:11px 12px;border:1px solid #2c394b;border-radius:10px;background:#0d141e;color:#aab6c6;font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    .copy{padding:10px 12px;border:1px solid #3c4b60;border-radius:10px;background:#202d3f;color:#e8edf5;font-size:11px;font-weight:750;cursor:pointer}
+    .copy:hover{border-color:#ff737c}
+    .detailgrid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:16px}
+    .detail{padding:13px;border:1px solid #293648;border-radius:12px;background:rgba(12,18,27,.6)}
+    .detail span{display:block;color:#8795a8;font-size:11px}
+    .detail b{display:block;margin-top:7px;font-size:16px}
+    .sources{margin-top:14px}
+    .source{display:flex;justify-content:space-between;gap:12px;padding:12px 0;border-bottom:1px solid #263243;font-size:12px}
+    .source:last-child{border-bottom:0}
+    .source span{color:#95a2b3;overflow-wrap:anywhere}
+    .notice{margin-top:14px;padding:16px 18px;border:1px solid #4b3b32;background:rgba(58,39,30,.35);border-radius:14px;color:#c5b4a8;font-size:12px;line-height:1.7}
+    .donate{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;margin-top:14px;padding:18px 20px}
+    .wallet{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11px;color:#9eacbd;overflow-wrap:anywhere;max-width:680px;margin-top:8px}
+    footer{display:flex;justify-content:space-between;gap:14px;flex-wrap:wrap;padding:26px 2px 0;color:#69788c;font-size:11px}
+    footer nav{display:flex;gap:16px;flex-wrap:wrap}footer a{color:#8997aa;text-decoration:none}footer a:hover{color:#fff}
+    @media(max-width:760px){.metrics{grid-template-columns:1fr 1fr}.subgrid{grid-template-columns:1fr}.top{padding-bottom:30px}}
+    @media(max-width:460px){.wrap{width:calc(100% - 24px);padding-top:18px}.metric{padding:16px;min-height:103px}.metric strong{font-size:29px}.block{padding:18px}.actions{grid-template-columns:1fr}.lead{font-size:14px}.detailgrid{gap:8px}}
   </style>
 </head>
 <body>
-<main>
-  <header><div class="brand"><i>●</i> SemkaVPN</div><a class="gh" href="https://github.com/Taymer005/SemkaVPN">GitHub ↗</a></header>
-  <div class="eyebrow">Open source · VLESS only</div>
-  <h1>Подписка, которая проверяет себя.</h1>
-  <p class="lead">SemkaVPN собирает VLESS из разрешённых источников, проверяет соединение и бережно обновляет список. Один временный сбой не удаляет узел. Публикация ограничена 90 подтверждёнными конфигурациями.</p>
-  <div class="stats">
-    <div class="card"><b id="active">—</b><span>Активные</span></div>
-    <div class="card"><b id="suspect">—</b><span>На повторной проверке</span></div>
-    <div class="card"><b id="dead">—</b><span>Отключённые</span></div>
-    <div class="card"><b id="sources">—</b><span>Источники</span></div>
-  </div>
-  <section>
-    <h2>VLESS-подписки</h2>
-    <div class="links">
-      <a href="subscriptions/vless.txt"><b>VLESS · TXT</b><small>Обычный список конфигураций</small></a>
-      <a href="subscriptions/vless.b64"><b>VLESS · Base64</b><small>Подписка для совместимых клиентов</small></a>
+<main class="wrap">
+  <header class="top">
+    <div class="brand"><div class="mark">S</div> SemkaVPN</div>
+    <a class="toplink" href="https://github.com/Taymer005/SemkaVPN" target="_blank" rel="noreferrer">Исходный код ↗</a>
+  </header>
+
+  <section class="hero">
+    <div class="eyebrow"><span class="dot"></span> Open source · VLESS network</div>
+    <h1>Подписка.<br><span>Под контролем.</span></h1>
+    <p class="lead">SemkaVPN собирает VLESS-конфигурации из разрешённых источников, проверяет их через sing-box и обновляет список автоматически. Случайный сбой не выбрасывает узел из подписки.</p>
+    <div class="statusline">
+      <span id="health" class="badge warn">Загрузка статуса</span>
+      <span id="updated" class="subtle">Получаем данные последней проверки…</span>
     </div>
-    <p id="updated" class="notice">Проверки ещё не запускались.</p>
   </section>
-  <section>
-    <h2>Прозрачность и безопасность</h2>
-    <p class="notice">В репозиторий добавляются только источники, которые владелец проекта вправе проверять и повторно публиковать. Проверка доступности не является аудитом безопасности. Оператор стороннего узла может видеть IP-адрес клиента и метаданные соединения.</p>
+
+  <section class="metrics" aria-label="Основные показатели">
+    <div class="panel metric"><label>В подписке</label><strong id="published">—</strong><small>из 90 возможных узлов</small></div>
+    <div class="panel metric"><label>Активные</label><strong id="active">—</strong><small>успешная проверка в окне 36 ч</small></div>
+    <div class="panel metric"><label>Повторная проверка</label><strong id="suspect">—</strong><small>временные сбои, не удалены</small></div>
+    <div class="panel metric"><label>Задержка</label><strong id="latency">—</strong><small>медиана успешных проверок</small></div>
   </section>
-  <footer>SemkaVPN · MIT · <a href="status.json">Статистика JSON</a></footer>
+
+  <section class="panel progresspanel">
+    <div class="row"><h2 class="section-title">Заполнение подписки</h2><span id="progress-label" class="muted">0 / 90</span></div>
+    <div class="track"><div id="progress" class="fill"></div></div>
+    <p class="muted" id="progress-note">Публикуются только проверенные VLESS-конфигурации. Фиктивные записи не добавляются.</p>
+  </section>
+
+  <div class="subgrid">
+    <section class="panel block">
+      <div class="row"><h2 class="section-title">Подключение</h2><span class="muted">VLESS only</span></div>
+      <div class="actions">
+        <a class="action" href="subscriptions/vless.txt"><span><b>VLESS · TXT</b><small>Открытый текстовый список</small></span><span class="arrow">↗</span></a>
+        <a class="action" href="subscriptions/vless.b64"><span><b>VLESS · Base64</b><small>Для совместимых VPN-клиентов</small></span><span class="arrow">↗</span></a>
+      </div>
+      <div class="copyrow"><div id="txt-url" class="copyurl">subscriptions/vless.txt</div><button class="copy" data-copy="txt">Копировать URL</button></div>
+      <div class="copyrow"><div id="b64-url" class="copyurl">subscriptions/vless.b64</div><button class="copy" data-copy="b64">Копировать URL</button></div>
+      <p class="muted">Ссылка на подписку постоянная. Содержимое обновляется после успешной публикации.</p>
+    </section>
+
+    <section class="panel block">
+      <h2 class="section-title">Качество проверки</h2>
+      <div class="detailgrid">
+        <div class="detail"><span>Проверено за запуск</span><b id="checked">—</b></div>
+        <div class="detail"><span>Успешно</span><b id="success">—</b></div>
+        <div class="detail"><span>Ошибки узлов</span><b id="failures">—</b></div>
+        <div class="detail"><span>Неопределённый результат</span><b id="unknown">—</b></div>
+        <div class="detail"><span>Источники работают</span><b id="source-health">—</b></div>
+        <div class="detail"><span>Последний успех узла</span><b id="last-success">—</b></div>
+      </div>
+      <p class="muted" id="probe-note">Проверяется HTTPS-запрос через локальный SOCKS-inbound sing-box.</p>
+    </section>
+  </div>
+
+  <section class="panel block sources">
+    <div class="row"><h2 class="section-title">Источники</h2><span id="source-count" class="muted">—</span></div>
+    <div id="source-list" class="muted">Данные пока не загружены.</div>
+  </section>
+
+  <div class="notice">
+    <b>Важно о приватности.</b> Проверка подтверждает только доступность тестового HTTPS-запроса из среды GitHub Actions. Она не является аудитом безопасности и не гарантирует анонимность или работу из любой сети. Оператор стороннего сервера может видеть IP-адрес клиента и метаданные соединения. Используются только узлы, которые владелец проекта вправе тестировать и публиковать.
+  </div>
+
+  <section class="panel donate">
+    <div><h2 class="section-title">Поддержать SemkaVPN</h2><div class="muted">Добровольная поддержка разработки. Не даёт дополнительных прав или гарантий.</div><div class="wallet">TON: UQCS0hP75N7YMTd91tXhPATDMObzFqx0Dz-TBLAEi0iC4KSx</div></div>
+    <button class="copy" id="copy-wallet">Копировать TON</button>
+  </section>
+
+  <footer>
+    <span>SemkaVPN · MIT License · VLESS only</span>
+    <nav><a href="status.json">Статистика JSON</a><a href="https://github.com/Taymer005/SemkaVPN/blob/main/README.md">Документация</a><a href="https://github.com/Taymer005/SemkaVPN">GitHub</a></nav>
+  </footer>
 </main>
 <script>
-fetch("status.json",{cache:"no-store"}).then(r=>r.json()).then(s=>{
-  const n=s.nodes||{};
-  for(const [id,value] of Object.entries({active:n.active??0,suspect:n.suspect??0,dead:n.dead??0,sources:s.sources_configured??0}))
-    document.getElementById(id).textContent=value;
-  document.getElementById("updated").textContent=s.generated_at
-    ? "Последняя проверка: "+new Date(s.generated_at).toLocaleString("ru-RU")
-    : "Проверки ещё не запускались";
-}).catch(()=>{});
+const $ = id => document.getElementById(id);
+const wallet = "UQCS0hP75N7YMTd91tXhPATDMObzFqx0Dz-TBLAEi0iC4KSx";
+const fmt = value => value == null ? "—" : new Intl.NumberFormat("ru-RU").format(value);
+const dateFmt = value => {
+  if (!value) return "—";
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? "—" : date.toLocaleString("ru-RU", {dateStyle:"medium",timeStyle:"short"});
+};
+async function copyText(value, button) {
+  try {
+    await navigator.clipboard.writeText(value);
+    const old = button.textContent;
+    button.textContent = "Скопировано";
+    setTimeout(() => button.textContent = old, 1600);
+  } catch {
+    button.textContent = "Не удалось";
+  }
+}
+function renderSources(items) {
+  const root = $("source-list");
+  root.replaceChildren();
+  if (!items || !items.length) {
+    root.textContent = "Источники ещё не подключены.";
+    return;
+  }
+  for (const item of items) {
+    const row = document.createElement("div");
+    row.className = "source";
+    const name = document.createElement("span");
+    name.textContent = item.name || "Источник";
+    const state = document.createElement("b");
+    state.textContent = item.ok ? (fmt(item.found) + " VLESS") : "Ошибка источника";
+    state.style.color = item.ok ? "#91e4bf" : "#ff9da4";
+    row.append(name, state);
+    root.append(row);
+  }
+}
+fetch("status.json", {cache:"no-store"})
+  .then(response => {
+    if (!response.ok) throw new Error("status unavailable");
+    return response.json();
+  })
+  .then(s => {
+    const n = s.nodes || {}, p = s.probe_results || {}, l = s.latency_ms || {};
+    const health = $("health");
+    const states = {
+      operational:["В рабочем режиме","good"],
+      degraded:["Работает с ограничениями","warn"],
+      setup_required:["Ожидает подключения источников","warn"],
+      no_verified_nodes:["Нет подтверждённых узлов","bad"]
+    };
+    const [label, cls] = states[s.health] || ["Статус неизвестен","warn"];
+    health.textContent = label;
+    health.className = "badge " + cls;
+    $("updated").textContent = "Обновлено: " + dateFmt(s.generated_at);
+    $("published").textContent = fmt(s.published_nodes ?? 0);
+    $("active").textContent = fmt(n.active ?? 0);
+    $("suspect").textContent = fmt(n.suspect ?? 0);
+    $("latency").textContent = l.median == null ? "—" : Math.round(l.median) + " мс";
+    $("checked").textContent = fmt(s.checked_this_run ?? 0);
+    $("success").textContent = fmt(p.success ?? 0);
+    $("failures").textContent = fmt(p.failure ?? 0);
+    $("unknown").textContent = fmt(p.unknown ?? 0);
+    $("source-health").textContent = fmt(s.sources_ok ?? 0) + " / " + fmt(s.sources_configured ?? 0);
+    $("last-success").textContent = dateFmt(s.last_node_success_at);
+    const count = Math.min(90, Math.max(0, Number(s.published_nodes) || 0));
+    const target = Number(s.target_nodes) || 90;
+    $("progress").style.width = Math.min(100, count / target * 100) + "%";
+    $("progress-label").textContent = fmt(count) + " / " + fmt(target);
+    $("progress-note").textContent = s.target_reached
+      ? "Цель достигнута: опубликовано 90 подтверждённых конфигураций."
+      : "До цели не хватает " + fmt(Math.max(0, target - count)) + " подтверждённых узлов. Фиктивные записи не добавляются.";
+    $("source-count").textContent = fmt(s.sources_configured ?? 0) + " подключено";
+    renderSources(s.sources);
+    $("txt-url").textContent = new URL("subscriptions/vless.txt", location.href).href;
+    $("b64-url").textContent = new URL("subscriptions/vless.b64", location.href).href;
+  })
+  .catch(() => {
+    $("health").textContent = "Нет данных статуса";
+    $("health").className = "badge bad";
+    $("updated").textContent = "Не удалось загрузить status.json";
+    $("source-list").textContent = "Статистика временно недоступна.";
+  });
+document.querySelectorAll("[data-copy]").forEach(button => {
+  button.addEventListener("click", () => {
+    const path = button.dataset.copy === "txt" ? "subscriptions/vless.txt" : "subscriptions/vless.b64";
+    copyText(new URL(path, location.href).href, button);
+  });
+});
+$("copy-wallet").addEventListener("click", event => copyText(wallet, event.currentTarget));
 </script>
 </body>
 </html>
