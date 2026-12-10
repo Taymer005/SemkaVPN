@@ -16,3 +16,4 @@ probe:
 publisher:
   min_active_nodes_to_replace: 1
   max_output_nodes: 90
+  max_latency_ms: 2000

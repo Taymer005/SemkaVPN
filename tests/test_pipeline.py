@@ -334,3 +334,64 @@ def test_pipeline_keeps_recently_verified_nodes_not_checked_this_run(tmp_path, m
     assert status["published_nodes"] == 2
     assert "old.example" in feed
     assert "fresh.example" in feed
+
+
+
+class LatencyChecker:
+    def check(self, node):
+        latency = 4200.0 if node.host == "slow.example" else 240.0
+        return ProbeResult("success", latency_ms=latency, message="ok")
+
+
+def test_pipeline_does_not_publish_nodes_over_latency_ceiling(tmp_path, monkeypatch):
+    from semkavpn import pipeline
+
+    sources_file = tmp_path / "sources.yaml"
+    sources_file.write_text("sources: []\n", encoding="utf-8")
+    settings_file = tmp_path / "settings.yaml"
+    settings_file.write_text(
+        "collector:\n  max_sources: 5\n"
+        "probe:\n  max_checks_per_run: 10\n  new_nodes_per_run: 10\n"
+        "  concurrency: 2\n  node_timeout_seconds: 4\n"
+        "  failure_threshold: 3\n  active_grace_hours: 36\n"
+        "publisher:\n  min_active_nodes_to_replace: 1\n"
+        "  max_output_nodes: 90\n  max_latency_ms: 2000\n",
+        encoding="utf-8",
+    )
+    fast = ParsedNode(
+        key="a" * 64,
+        uri="vless://11111111-1111-4111-8111-111111111111@fast.example:443?security=tls",
+        protocol="vless",
+        host="fast.example",
+        port=443,
+        name="fast",
+        sources=("feed",),
+    )
+    slow = ParsedNode(
+        key="b" * 64,
+        uri="vless://22222222-2222-4222-8222-222222222222@slow.example:443?security=tls",
+        protocol="vless",
+        host="slow.example",
+        port=443,
+        name="slow",
+        sources=("feed",),
+    )
+    monkeypatch.setattr(pipeline, "load_sources", lambda *_args, **_kwargs: [{
+        "name": "feed", "url": "https://feed.example/list", "authorized": True, "max_nodes": 10
+    }])
+    monkeypatch.setattr(pipeline, "fetch_source", lambda *_args, **_kwargs: ([fast, slow], None))
+
+    output = tmp_path / "public"
+    status = pipeline.run_pipeline(
+        sources_file,
+        settings_file,
+        tmp_path / "state" / "nodes.json",
+        output,
+        checker=LatencyChecker(),
+        now=datetime(2026, 12, 10, tzinfo=UTC),
+    )
+
+    feed = (output / "subscriptions" / "vless.txt").read_text(encoding="utf-8")
+    assert status["published_nodes"] == 1
+    assert "fast.example" in feed
+    assert "slow.example" not in feed

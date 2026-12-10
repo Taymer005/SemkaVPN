@@ -327,6 +327,9 @@ def run_pipeline(
             record["last_error"] = (result.message or "probe unavailable")[:180]
 
     max_output = min(90, max(1, int(publisher_cfg.get("max_output_nodes", 90))))
+    max_latency_ms = float(publisher_cfg.get("max_latency_ms", 2000))
+    if max_latency_ms <= 0:
+        raise ValueError("publisher.max_latency_ms must be positive")
     grace_hours = int(probe_cfg.get("active_grace_hours", 36))
     # Keep recently verified nodes in the subscription even when the current
     # run did not reach them. Suspect nodes remain during the failure hysteresis
@@ -338,6 +341,8 @@ def run_pipeline(
         if record.get("key") in discovered_by_key
         and discovered_by_key[record["key"]].protocol == "vless"
         and discovered_by_key[record["key"]].uri.lower().startswith("vless://")
+        and isinstance(record.get("latency_ema_ms"), (int, float))
+        and record["latency_ema_ms"] <= max_latency_ms
     ]
     active.sort(key=lambda record: (
         record.get("latency_ema_ms") is None,
