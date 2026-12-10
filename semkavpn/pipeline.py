@@ -176,7 +176,7 @@ def run_pipeline(
 
     active = [
         record for record in active_records(
-            {"nodes": list(eligible_by_key.values())},
+            {"nodes": eligible_by_key},
             grace_hours=grace_hours,
             now=now,
         )
