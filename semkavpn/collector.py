@@ -5,6 +5,7 @@ import json
 import os
 import re
 import socket
+from datetime import UTC, datetime
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -98,11 +99,72 @@ def load_sources(path: str | Path, max_sources: int = 25) -> list[dict]:
         if not isinstance(max_nodes, int) or isinstance(max_nodes, bool) or not 1 <= max_nodes <= 10000:
             raise ValueError(f"source {name} max_nodes must be an integer from 1 to 10000")
 
+        source_format = str(source.get("format", "text")).lower()
+        if source_format not in {"text", "json"}:
+            raise ValueError(f"source {name} format must be text or json")
+        source["format"] = source_format
+        if source_format == "json":
+            sections = source.get("json_sections")
+            if sections is not None and (
+                not isinstance(sections, list)
+                or not sections
+                or any(not isinstance(item, str) or not item for item in sections)
+            ):
+                raise ValueError(f"source {name} json_sections must be a non-empty list of names")
+            max_age = source.get("max_age_hours")
+            if max_age is not None and (
+                not isinstance(max_age, (int, float))
+                or isinstance(max_age, bool)
+                or not 1 <= max_age <= 168
+            ):
+                raise ValueError(f"source {name} max_age_hours must be from 1 to 168")
+
         # Keep the resolved URL only in memory. It is never written to the public status file.
         source["url"] = url_value.strip()
         source.pop("url_env", None)
 
     return enabled
+
+
+def _extract_json_uris(data: object, sections: list[str] | None = None) -> list[str]:
+    """Extract VLESS URIs from selected JSON sections without trusting arbitrary string fields."""
+    roots = [data]
+    if sections is not None:
+        if not isinstance(data, dict):
+            return []
+        roots = [data.get(section) for section in sections]
+
+    found: list[str] = []
+
+    def visit(value: object) -> None:
+        if isinstance(value, dict):
+            for field in ("best", "key"):
+                candidate = value.get(field)
+                if isinstance(candidate, str) and candidate.lstrip().lower().startswith("vless://"):
+                    found.append(candidate.strip())
+            for field, child in value.items():
+                if field not in {"best", "key"}:
+                    visit(child)
+        elif isinstance(value, list):
+            for child in value:
+                visit(child)
+
+    for root in roots:
+        visit(root)
+    return list(dict.fromkeys(found))
+
+
+def _parse_source_timestamp(value: object) -> datetime | None:
+    if not isinstance(value, str) or not value.strip():
+        return None
+    normalized = value.strip().replace(" UTC", "+00:00")
+    try:
+        parsed = datetime.fromisoformat(normalized)
+    except ValueError:
+        return None
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=UTC)
+    return parsed.astimezone(UTC)
 
 
 def _safe_error(exc: Exception, source_url: str) -> str:
@@ -120,7 +182,7 @@ def fetch_source(source: dict, timeout: int, max_bytes: int, user_agent: str) ->
             url,
             headers={
                 "User-Agent": user_agent,
-                "Accept": "text/plain,application/octet-stream;q=0.9,*/*;q=0.5",
+                "Accept": "application/json,text/plain,application/octet-stream;q=0.9,*/*;q=0.5",
             },
         )
         opener = urllib.request.build_opener(SafeRedirectHandler())
@@ -133,6 +195,25 @@ def fetch_source(source: dict, timeout: int, max_bytes: int, user_agent: str) ->
             if len(raw) > max_bytes:
                 return [], f"source exceeded {max_bytes} byte limit"
         text = raw.decode("utf-8-sig", errors="replace")
+        if source.get("format", "text") == "json":
+            data = json.loads(text)
+            max_age_hours = source.get("max_age_hours")
+            if max_age_hours is not None:
+                updated_field = str(source.get("updated_at_field", "updated_at"))
+                updated_at = _parse_source_timestamp(
+                    data.get(updated_field) if isinstance(data, dict) else None
+                )
+                if updated_at is None:
+                    return [], f"JSON source has no valid {updated_field} timestamp"
+                age_seconds = (datetime.now(UTC) - updated_at).total_seconds()
+                if age_seconds < -300:
+                    return [], "JSON source timestamp is unexpectedly in the future"
+                if age_seconds > float(max_age_hours) * 3600:
+                    return [], f"JSON source is older than {max_age_hours} hours"
+            entries = _extract_json_uris(data, source.get("json_sections"))
+            if not entries:
+                return [], "JSON source contained no VLESS entries in selected sections"
+            text = "\\n".join(entries)
         nodes = parse_subscription(text, source=str(source.get("name", host)))
         return nodes[:int(source.get("max_nodes", 2000))], None
     except (urllib.error.URLError, TimeoutError, OSError, ValueError, TypeError, UnicodeError) as exc:
