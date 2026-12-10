@@ -55,6 +55,8 @@ def _normal_uri(uri: str) -> tuple[str, str]:
 
 def parse_node(uri: str, source: str = "") -> ParsedNode | None:
     uri = uri.strip().strip("\"'<> ").rstrip(",;)")
+    # Some upstream feeds JSON-escape query separators inside plain-text URIs.
+    uri = uri.replace(r"\u0026", "&")
     if not uri or not uri.lower().startswith("vless://"):
         return None
     try:
