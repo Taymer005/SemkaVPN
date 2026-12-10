@@ -133,7 +133,7 @@
   </section>
 
   <div class="notice">
-    <b>Важно о приватности.</b> Проверка подтверждает только доступность тестового HTTPS-запроса из среды GitHub Actions. Она не является аудитом безопасности и не гарантирует анонимность или работу из любой сети. Оператор стороннего сервера может видеть IP-адрес клиента и метаданные соединения. Используются только узлы, которые владелец проекта вправе тестировать и публиковать.
+    <b>Важно о приватности.</b> Проверка подтверждает только доступность тестового HTTPS-запроса из среды GitHub Actions. Она не является аудитом безопасности и не гарантирует анонимность или работу из любой сети. Оператор стороннего сервера может видеть IP-адрес клиента и метаданные соединения. Эти серверы не принадлежат SemkaVPN; не используй бесплатные публичные прокси для паролей, платежей и другой чувствительной информации. Подробнее об upstream-источниках: <a href="https://github.com/Taymer005/SemkaVPN/blob/main/UPSTREAMS.md">UPSTREAMS.md</a>.
   </div>
 
   <section class="panel donate">
@@ -143,7 +143,7 @@
 
   <footer>
     <span>SemkaVPN · MIT License · VLESS only</span>
-    <nav><a href="status.json">Статистика JSON</a><a href="https://github.com/Taymer005/SemkaVPN/blob/main/README.md">Документация</a><a href="https://github.com/Taymer005/SemkaVPN">GitHub</a></nav>
+    <nav><a href="status.json">Статистика JSON</a><a href="https://github.com/Taymer005/SemkaVPN/blob/main/UPSTREAMS.md">Источники и лицензии</a><a href="https://github.com/Taymer005/SemkaVPN/blob/main/README.md">Документация</a><a href="https://github.com/Taymer005/SemkaVPN">GitHub</a></nav>
   </footer>
 </main>
 <script>
@@ -178,8 +178,11 @@ function renderSources(items) {
     const name = document.createElement("span");
     name.textContent = item.name || "Источник";
     const state = document.createElement("b");
-    state.textContent = item.ok ? (fmt(item.found) + " VLESS") : "Ошибка источника";
-    state.style.color = item.ok ? "#91e4bf" : "#ff9da4";
+    state.textContent = item.ok === true
+      ? (fmt(item.found) + " VLESS")
+      : item.ok === false ? "Ошибка источника" : "Ожидает проверки";
+    state.style.color = item.ok === true ? "#91e4bf"
+      : item.ok === false ? "#ff9da4" : "#aab5c5";
     row.append(name, state);
     root.append(row);
   }
@@ -196,6 +199,7 @@ fetch("status.json", {cache:"no-store"})
       operational:["В рабочем режиме","good"],
       degraded:["Работает с ограничениями","warn"],
       setup_required:["Ожидает подключения источников","warn"],
+      waiting_for_first_run:["Ожидает первой проверки","warn"],
       no_verified_nodes:["Нет подтверждённых узлов","bad"]
     };
     const [label, cls] = states[s.health] || ["Статус неизвестен","warn"];
