@@ -4,7 +4,7 @@
 
 ## Current mode
 
-The public dashboard is deployed through GitHub Pages. One public VLESS feed from HiddenIO is configured, with attribution preserved. The next real GitHub Actions run must confirm that the feed is reachable from the runner and that it contains nodes which pass sing-box. Until that run succeeds, a working subscription is not verified.
+The public dashboard is deployed through GitHub Pages. The project is connected to the public V2Ray/Xray feed from **735754647/Free-Nodes**. The collector keeps VLESS entries only and checks them through sing-box. The next successful run must confirm how many configurations actually pass verification.
 
 - Status dashboard: https://taymer005.github.io/SemkaVPN/
 - Status JSON: https://taymer005.github.io/SemkaVPN/status.json
@@ -27,11 +27,11 @@ Active source:
 
 | Source | URL | Limit |
 |---|---|---:|
-| HiddenIO public VLESS feed | https://hiddenio.com/sub/vless?format=raw&limit=100 | 100 |
+| 735754647/Free-Nodes | https://735754647.github.io/Free-Nodes/v2ray-raw.txt | 1000 |
 
-HiddenIO's published terms allow automated access to public feeds within its rate limits and prohibit resale without attribution. SemkaVPN retains attribution. HiddenIO also states that it does not operate the servers in its index and does not guarantee that they work or are safe. SemkaVPN does not own these servers either.
+The upstream repository includes an MIT license. Its published raw feed contains multiple protocols; SemkaVPN keeps VLESS only. Source attribution is retained in the dashboard and documentation. The actual servers are operated by third parties, not by SemkaVPN and not necessarily by the aggregator owner.
 
-Other discovered feeds are recorded as disabled candidates in `config/sources.yaml`. They will not be fetched or republished until permission to redistribute the actual configuration entries is clear. See [UPSTREAMS.md](UPSTREAMS.md) for source links and the review notes.
+Other discovered feeds are recorded as disabled candidates in `config/sources.yaml`. For example, HiddenIO was unreachable from GitHub Actions (`Connection refused`), and clear redistribution terms could not be found for some other candidates. See [UPSTREAMS.md](UPSTREAMS.md).
 
 ## Subscription endpoints
 
