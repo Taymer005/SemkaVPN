@@ -7,6 +7,7 @@ services:
     init: true
     environment:
       TZ: UTC
+      SEMKAVPN_SOURCES_JSON: ${SEMKAVPN_SOURCES_JSON:-}
     volumes:
       - ./config:/app/config:ro
       - ./state:/app/state
