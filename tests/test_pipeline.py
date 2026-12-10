@@ -135,3 +135,62 @@ def test_pipeline_clears_previous_subscription_when_no_sources_are_configured(tm
     assert (subscriptions / "vless.b64").read_text(encoding="utf-8") == ""
     assert (subscriptions / "base64.txt").read_text(encoding="utf-8") == ""
 
+
+
+
+class MixedChecker:
+    def check(self, node):
+        if node.key == "a" * 64:
+            return ProbeResult("success", latency_ms=35.0, message="ok")
+        return ProbeResult("failure", message="probe failed")
+
+
+def test_pipeline_marks_health_degraded_when_some_nodes_fail(tmp_path, monkeypatch):
+    from semkavpn import pipeline
+
+    sources_file = tmp_path / "sources.yaml"
+    sources_file.write_text("sources: []\n", encoding="utf-8")
+    settings_file = tmp_path / "settings.yaml"
+    settings_file.write_text(
+        "collector:\n  max_sources: 5\n"
+        "probe:\n  max_checks_per_run: 10\n  new_nodes_per_run: 10\n"
+        "  concurrency: 2\n  node_timeout_seconds: 4\n"
+        "  failure_threshold: 3\n  active_grace_hours: 36\n"
+        "publisher:\n  min_active_nodes_to_replace: 1\n  max_output_nodes: 90\n",
+        encoding="utf-8",
+    )
+    good = ParsedNode(
+        key="a" * 64,
+        uri="vless://11111111-1111-4111-8111-111111111111@good.example:443?security=tls",
+        protocol="vless",
+        host="good.example",
+        port=443,
+        sources=("feed",),
+    )
+    bad = ParsedNode(
+        key="b" * 64,
+        uri="vless://22222222-2222-4222-8222-222222222222@bad.example:443?security=tls",
+        protocol="vless",
+        host="bad.example",
+        port=443,
+        sources=("feed",),
+    )
+    monkeypatch.setattr(pipeline, "load_sources", lambda *_args, **_kwargs: [{
+        "name": "feed", "url": "https://feed.example/list", "authorized": True, "max_nodes": 10
+    }])
+    monkeypatch.setattr(pipeline, "fetch_source", lambda *_args, **_kwargs: ([good, bad], None))
+
+    output = tmp_path / "public"
+    status = pipeline.run_pipeline(
+        sources_file,
+        settings_file,
+        tmp_path / "state" / "nodes.json",
+        output,
+        checker=MixedChecker(),
+        now=datetime(2026, 12, 10, tzinfo=UTC),
+    )
+
+    assert status["health"] == "degraded"
+    assert status["published_nodes"] == 1
+    assert status["nodes"]["active"] == 1
+    assert status["nodes"]["suspect"] == 1
