@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import base64
+import binascii
 import ipaddress
 import json
 import os
@@ -160,7 +161,7 @@ def build_xray_outbound(node: ParsedNode) -> dict | None:
         stream_settings["grpcSettings"] = grpc_settings
     elif network == "xhttp":
         xhttp_settings = {
-            "path": unquote(query.get("path", "")),
+            "path": query.get("path", ""),
             "mode": _first(query, "mode", default="auto"),
         }
         host_header = _first(query, "host")
@@ -263,7 +264,6 @@ class XrayChecker:
             log_path = Path(temp_dir) / "xray.log"
             config_path.write_text(json.dumps(config), encoding="utf-8")
             process = None
-            start = time.monotonic()
             try:
                 with log_path.open("w", encoding="utf-8") as log_file:
                     process = subprocess.Popen(
