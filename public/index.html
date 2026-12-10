@@ -81,7 +81,7 @@
   <section class="hero">
     <div class="eyebrow"><span class="dot"></span> Open source · VLESS network</div>
     <h1>Подписка.<br><span>Под контролем.</span></h1>
-    <p class="lead">SemkaVPN — открытый проект со статус-панелью и автоматическими проверками качества кода. Публичная раздача VLESS сейчас отключена: подключённых одобренных источников нет.</p>
+    <p class="lead">SemkaVPN собирает публичные VLESS-записи, проверяет их через sing-box и обновляет подписку каждый час. Сейчас подключён публичный индекс HiddenIO с указанием источника; доступность узлов подтверждается только после проверки.</p>
     <div class="statusline">
       <span id="health" class="badge warn">Загрузка статуса</span>
       <span id="updated" class="subtle">Получаем данные последней проверки…</span>
@@ -103,10 +103,10 @@
 
   <div class="subgrid">
     <section class="panel block">
-      <div class="row"><h2 class="section-title">Подписки</h2><span class="muted">публикация отключена</span></div>
+      <div class="row"><h2 class="section-title">Подписки</h2><span class="muted">почасовая публикация</span></div>
       <div class="actions">
-        <a class="action" href="subscriptions/vless.txt"><span><b>VLESS · TXT</b><small>Неактивно: источники не подключены</small></span><span class="arrow">↗</span></a>
-        <a class="action" href="subscriptions/vless.b64"><span><b>VLESS · Base64</b><small>Неактивно: список пуст</small></span><span class="arrow">↗</span></a>
+        <a class="action" href="subscriptions/vless.txt"><span><b>VLESS · TXT</b><small>Обновляется после успешной проверки</small></span><span class="arrow">↗</span></a>
+        <a class="action" href="subscriptions/vless.b64"><span><b>VLESS · Base64</b><small>Base64-версия актуального списка</small></span><span class="arrow">↗</span></a>
       </div>
       <div class="copyrow"><div id="txt-url" class="copyurl">subscriptions/vless.txt</div><button class="copy" data-copy="txt">Копировать URL</button></div>
       <div class="copyrow"><div id="b64-url" class="copyurl">subscriptions/vless.b64</div><button class="copy" data-copy="b64">Копировать URL</button></div>
@@ -133,7 +133,7 @@
   </section>
 
   <div class="notice">
-    <b>Важно о приватности.</b> Проверка подтверждает только доступность тестового HTTPS-запроса из среды GitHub Actions. Она не является аудитом безопасности и не гарантирует анонимность или работу из любой сети. Оператор стороннего сервера может видеть IP-адрес клиента и метаданные соединения. Эти серверы не принадлежат SemkaVPN; не используй бесплатные публичные прокси для паролей, платежей и другой чувствительной информации. Подробнее об upstream-источниках: <a href="https://github.com/Taymer005/SemkaVPN/blob/main/UPSTREAMS.md">UPSTREAMS.md</a>.
+    <b>Важно о приватности.</b> Проверка подтверждает только доступность тестового HTTPS-запроса из среды GitHub Actions. Она не является аудитом безопасности и не гарантирует анонимность или работу из любой сети. Оператор стороннего сервера может видеть IP-адрес клиента и метаданные соединения. SemkaVPN не владеет этими серверами. Основной источник: <a href="https://hiddenio.com/">HiddenIO</a>; он агрегирует публичные записи и не управляет отдельными серверами. Не используй неизвестные прокси для паролей, платежей и другой чувствительной информации. Подробнее об источниках: <a href="https://github.com/Taymer005/SemkaVPN/blob/main/UPSTREAMS.md">UPSTREAMS.md</a>.
   </div>
 
   <section class="panel donate">
