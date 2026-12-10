@@ -15,6 +15,7 @@ import yaml
 from .collector import fetch_source, load_sources
 from .models import ProbeResult
 from .state import (
+    active_records,
     candidate_keys,
     iso,
     load_state,
@@ -237,6 +238,7 @@ def run_pipeline(
             "name": str(source.get("name", "unnamed"))[:80],
             "found": len(nodes),
             "ok": error is None,
+            "fallback": bool(source.get("fallback", False)),
             "error": error,
         })
         for node in nodes:
@@ -325,15 +327,16 @@ def run_pipeline(
 
     max_output = min(90, max(1, int(publisher_cfg.get("max_output_nodes", 90))))
     grace_hours = int(probe_cfg.get("active_grace_hours", 36))
-    # Publish only nodes that passed a successful probe in this run.
-    # Historical success and a temporary "suspect" status are not enough.
+    # Keep recently verified nodes in the subscription even when the current
+    # run did not reach them. Suspect nodes remain during the failure hysteresis
+    # window; a node is removed after the configured consecutive-failure threshold
+    # or when its last successful check ages beyond active_grace_hours.
     active = [
-        dict(state["nodes"][key])
-        for key, result in results.items()
-        if result.status == "success"
-        and key in discovered_by_key
-        and discovered_by_key[key].protocol == "vless"
-        and discovered_by_key[key].uri.lower().startswith("vless://")
+        dict(record)
+        for record in active_records(state, grace_hours, now=now)
+        if record.get("key") in discovered_by_key
+        and discovered_by_key[record["key"]].protocol == "vless"
+        and discovered_by_key[record["key"]].uri.lower().startswith("vless://")
     ]
     active.sort(key=lambda record: (
         record.get("latency_ema_ms") is None,
@@ -353,7 +356,22 @@ def run_pipeline(
     previous_feed = subscriptions_dir / "all.txt"
     published = False
     source_errors = sum(1 for source in source_results if not source["ok"])
-    source_set_complete = bool(sources) and source_errors == 0
+    primary_results = [
+        result for source, result in zip(sources, source_results)
+        if not source.get("fallback", False)
+    ]
+    primary_sources_complete = bool(primary_results) and all(
+        result["ok"] for result in primary_results
+    )
+    retained_feed_available = any(
+        source.get("fallback", False) and result["ok"] and result["found"] > 0
+        for source, result in zip(sources, source_results)
+    )
+    # A complete primary refresh may replace the feed. If an upstream is down,
+    # a successfully fetched last-known-good SemkaVPN feed may still be
+    # revalidated and republished without losing nodes just because a source
+    # rotated or temporarily failed.
+    source_set_complete = primary_sources_complete or retained_feed_available
     if not sources:
         # Explicitly clear any feed left by an older deployment.
         inactive_notice = (
