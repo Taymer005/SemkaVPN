@@ -1,11 +1,20 @@
 services:
   semkavpn:
-    build: .
+    build:
+      context: .
     container_name: semkavpn
     restart: unless-stopped
+    init: true
+    environment:
+      TZ: UTC
     volumes:
       - ./config:/app/config:ro
       - ./state:/app/state
       - ./public:/app/public
-    environment:
-      SEMKAVPN_SING_BOX: /usr/local/bin/sing-box
+    entrypoint: ["/bin/sh", "-c"]
+    command: >
+      while true; do
+        python -m semkavpn run --sources config/sources.yaml
+        --settings config/settings.yaml --state state/nodes.json --output public;
+        sleep 3600;
+      done
