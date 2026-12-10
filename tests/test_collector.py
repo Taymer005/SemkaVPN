@@ -66,10 +66,16 @@ def test_non_https_and_embedded_credentials_are_rejected(tmp_path, monkeypatch):
 
 
 
-def test_live_repository_has_no_proxy_sources_configured(monkeypatch):
+def test_live_repository_enables_only_attributed_public_vless_feed(monkeypatch):
     from pathlib import Path
 
     monkeypatch.delenv("SEMKAVPN_SOURCES_JSON", raising=False)
     source_file = Path(__file__).resolve().parents[1] / "config" / "sources.yaml"
 
-    assert load_sources(source_file) == []
+    sources = load_sources(source_file)
+
+    assert len(sources) == 1
+    assert sources[0]["name"] == "HiddenIO public VLESS feed (attribution required)"
+    assert sources[0]["url"] == "https://hiddenio.com/sub/vless?format=raw&limit=100"
+    assert sources[0]["authorized"] is True
+    assert sources[0]["max_nodes"] == 100
