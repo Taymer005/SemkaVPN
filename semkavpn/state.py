@@ -221,7 +221,7 @@ def prune_state(state: dict, max_nodes: int = 10000, dead_retention_days: int = 
                 del nodes[key]
     if len(nodes) > max_nodes:
         ordered = sorted(nodes.items(), key=lambda item: (
-            0 if item[1].get("status") in {"active", "suspect"} else 1,
+            1 if item[1].get("status") in {"active", "suspect"} else 0,
             parse_time(item[1].get("last_success_at")) or datetime.min.replace(tzinfo=UTC),
         ), reverse=True)
         state["nodes"] = dict(ordered[:max_nodes])
