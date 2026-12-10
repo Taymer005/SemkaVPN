@@ -1,0 +1,37 @@
+import base64
+
+from semkavpn.parser import parse_node, parse_subscription
+
+UUID = "11111111-1111-4111-8111-111111111111"
+
+
+def test_vless_uri_is_parsed_and_display_name_is_not_identity():
+    first = f"vless://{UUID}@example.com:443?security=tls&sni=example.com#one"
+    second = f"vless://{UUID}@example.com:443?sni=example.com&security=tls#two"
+    a = parse_node(first, "one")
+    b = parse_node(second, "two")
+    assert a is not None and b is not None
+    assert a.key == b.key
+    assert a.protocol == "vless"
+
+
+def test_non_vless_protocols_are_rejected():
+    assert parse_node(f"vmess://{UUID}@example.com:443") is None
+    assert parse_node(f"trojan://{UUID}@example.com:443") is None
+    assert parse_node(f"ss://{UUID}@example.com:443") is None
+
+
+def test_private_hosts_and_insecure_tls_are_rejected():
+    assert parse_node(f"vless://{UUID}@127.0.0.1:443?security=tls") is None
+    assert parse_node(f"vless://{UUID}@localhost:443?security=tls") is None
+    assert parse_node(f"vless://{UUID}@example.com:443?security=tls&allowInsecure=1") is None
+
+
+def test_base64_subscription_keeps_only_vless():
+    payload = (
+        f"vless://{UUID}@example.com:443?security=tls\n"
+        f"trojan://{UUID}@example.org:443\n"
+    )
+    nodes = parse_subscription(base64.b64encode(payload.encode()).decode(), "feed")
+    assert len(nodes) == 1
+    assert nodes[0].protocol == "vless"
