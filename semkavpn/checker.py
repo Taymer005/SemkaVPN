@@ -1,20 +1,27 @@
 from __future__ import annotations
 
+import base64
+import binascii
 import ipaddress
 import json
 import os
+import re
 import shutil
 import socket
 import subprocess
 import tempfile
-import time
 import threading
+import time
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlsplit
 
 from .models import ParsedNode, ProbeResult
 
 PROBE_URL = "https://www.gstatic.com/generate_204"
+SUPPORTED_FINGERPRINTS = frozenset({
+    "chrome", "firefox", "edge", "safari", "360", "qq",
+    "ios", "android", "random", "randomized",
+})
 
 
 def _query(uri: str) -> dict[str, str]:
@@ -31,8 +38,8 @@ def _tls(query: dict[str, str], host: str, enabled: bool = True) -> dict:
     alpn = query.get("alpn")
     if alpn:
         tls["alpn"] = [part.strip() for part in alpn.split(",") if part.strip()]
-    fingerprint = query.get("fp")
-    if fingerprint and fingerprint != "unsafe":
+    fingerprint = query.get("fp", "").lower()
+    if fingerprint and fingerprint != "unsafe" and fingerprint in SUPPORTED_FINGERPRINTS:
         tls["utls"] = {"enabled": True, "fingerprint": fingerprint}
     return tls
 
@@ -43,49 +50,96 @@ def _transport(query: dict[str, str], network: str, host: str) -> dict | None:
         return None
     if network == "ws":
         headers = {"Host": query["host"]} if query.get("host") else {}
-        return {"type": "ws", "path": query.get("path") or "/", "headers": headers}
+        return {"type": "ws", "path": query.get("path") or "", "headers": headers}
     if network == "grpc":
-        return {"type": "grpc", "service_name": query.get("serviceName") or query.get("service_name") or ""}
+        return {
+            "type": "grpc",
+            "service_name": query.get("serviceName") or query.get("service_name") or "",
+        }
     if network == "httpupgrade":
-        return {"type": "httpupgrade", "path": query.get("path") or "/", "host": query.get("host") or host}
+        return {
+            "type": "httpupgrade",
+            "path": query.get("path") or "",
+            "host": query.get("host") or host,
+        }
+    if network in {"http", "h2"}:
+        hosts = [part.strip() for part in query.get("host", "").split(",") if part.strip()]
+        return {"type": "http", "path": query.get("path") or "", "host": hosts}
     return {"_unsupported": network}
+
+
+def _valid_reality_public_key(value: str) -> bool:
+    if not value:
+        return False
+    try:
+        encoded = value.encode("ascii")
+        encoded += b"=" * ((4 - len(encoded) % 4) % 4)
+        decoded = base64.b64decode(encoded, altchars=b"-_", validate=True)
+        return len(decoded) == 32
+    except (ValueError, UnicodeEncodeError, binascii.Error):
+        return False
 
 
 def build_outbound(node: ParsedNode) -> dict | None:
     if node.protocol != "vless" or not node.uri.lower().startswith("vless://"):
         return None
-    parsed = urlsplit(node.uri)
-    query = _query(node.uri)
+    try:
+        parsed = urlsplit(node.uri)
+        query = _query(node.uri)
+    except ValueError:
+        return None
     host, port = node.host, node.port
     user_id = unquote(parsed.username or "")
-    if not user_id:
+    if not user_id or parsed.password is not None:
         return None
 
     security = query.get("security", "").lower()
+    encryption = query.get("encryption", "none").lower()
+    if encryption not in {"", "none"}:
+        return None
+
+    public_key = query.get("pbk") or query.get("pb") or query.get("publicKey") or ""
     if security == "reality":
-        public_key = query.get("pbk") or query.get("pb") or query.get("publicKey")
-        if not public_key:
+        if not _valid_reality_public_key(public_key):
+            return None
+        short_id = query.get("sid") or query.get("shortId") or ""
+        if not re.fullmatch(r"[0-9a-fA-F]{0,16}", short_id):
+            return None
+        fingerprint = (query.get("fp") or "chrome").lower()
+        if fingerprint not in SUPPORTED_FINGERPRINTS:
             return None
     elif security not in {"", "none", "tls"}:
         return None
 
-    outbound = {
-        "type": "vless", "tag": "proxy", "server": host,
-        "server_port": port, "uuid": user_id,
-        "tls": _tls(query, host, security in {"tls", "reality"}),
-    }
-    flow = query.get("flow")
-    if flow:
-        outbound["flow"] = flow
-    if security == "reality":
-        outbound["tls"]["reality"] = {
-            "enabled": True,
-            "public_key": query.get("pbk") or query.get("pb") or query.get("publicKey"),
-            "short_id": query.get("sid") or query.get("shortId") or "",
-        }
+    flow = query.get("flow", "")
+    if flow and flow != "xtls-rprx-vision":
+        return None
+
     transport = _transport(query, query.get("type", "tcp"), host)
     if transport and transport.get("_unsupported"):
         return None
+    if flow and transport:
+        # Vision is only valid on the raw TCP VLESS stream.
+        return None
+
+    outbound = {
+        "type": "vless",
+        "tag": "proxy",
+        "server": host,
+        "server_port": port,
+        "uuid": user_id,
+        "tls": _tls(query, host, security in {"tls", "reality"}),
+    }
+    if flow:
+        outbound["flow"] = flow
+    if security == "reality":
+        fingerprint = (query.get("fp") or "chrome").lower()
+        outbound["tls"]["utls"] = {"enabled": True, "fingerprint": fingerprint}
+        outbound["tls"]["reality"] = {
+            "enabled": True,
+            "public_key": public_key,
+            "short_id": query.get("sid") or query.get("shortId") or "",
+        }
     if transport:
         outbound["transport"] = transport
     return outbound
@@ -132,7 +186,7 @@ class SingBoxChecker:
             if self._preflight_ok is None:
                 try:
                     result = subprocess.run(
-                        [self.curl, "--silent", "--show-error", "--output", os.devnull,
+                        [self.curl, "--disable", "--silent", "--show-error", "--output", os.devnull,
                          "--write-out", "%{http_code}", "--max-time", "8", self.test_url],
                         capture_output=True, text=True, timeout=10, check=False,
                     )
@@ -155,7 +209,10 @@ class SingBoxChecker:
         port = _free_port()
         config = {
             "log": {"level": "error"},
-            "inbounds": [{"type": "socks", "tag": "probe-in", "listen": "127.0.0.1", "listen_port": port}],
+            "inbounds": [{
+                "type": "socks", "tag": "probe-in",
+                "listen": "127.0.0.1", "listen_port": port,
+            }],
             "outbounds": [outbound],
             "route": {"final": "proxy"},
         }
@@ -173,7 +230,10 @@ class SingBoxChecker:
                 ready = False
                 while time.monotonic() < deadline:
                     if process.poll() is not None:
-                        return ProbeResult("unknown", message="sing-box rejected the generated config or exited before startup")
+                        return ProbeResult(
+                            "unknown",
+                            message="sing-box rejected the generated config or exited before startup",
+                        )
                     try:
                         with socket.create_connection(("127.0.0.1", port), timeout=0.25):
                             ready = True
@@ -181,12 +241,14 @@ class SingBoxChecker:
                     except OSError:
                         time.sleep(0.1)
                 if not ready:
-                    return ProbeResult("unknown", message="local SOCKS listener did not start; probe inconclusive")
+                    return ProbeResult(
+                        "unknown", message="local SOCKS listener did not start; probe inconclusive"
+                    )
 
                 network_start = time.monotonic()
                 result = subprocess.run(
                     [
-                        self.curl, "--silent", "--show-error", "--output", os.devnull,
+                        self.curl, "--disable", "--silent", "--show-error", "--output", os.devnull,
                         "--write-out", "%{http_code}", "--connect-timeout", "4",
                         "--max-time", str(self.timeout_seconds),
                         "--proxy", f"socks5h://127.0.0.1:{port}", self.test_url,
@@ -195,7 +257,10 @@ class SingBoxChecker:
                     timeout=self.timeout_seconds + 2, check=False,
                 )
                 if result.returncode == 0 and result.stdout.strip() == "204":
-                    return ProbeResult("success", (time.monotonic() - network_start) * 1000, "HTTPS probe returned 204")
+                    return ProbeResult(
+                        "success", (time.monotonic() - network_start) * 1000,
+                        "HTTPS probe returned 204",
+                    )
                 message = (result.stderr or f"unexpected HTTP status: {result.stdout.strip()}").strip()
                 return ProbeResult("failure", None, message[:180])
             except (OSError, subprocess.TimeoutExpired) as exc:
