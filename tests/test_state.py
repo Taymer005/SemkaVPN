@@ -4,6 +4,7 @@ import pytest
 
 from semkavpn.models import ParsedNode, ProbeResult
 from semkavpn.state import (
+    candidate_keys,
     empty_state,
     iso,
     load_state,
@@ -11,7 +12,6 @@ from semkavpn.state import (
     parse_time,
     prune_state,
     record_probe,
-    candidate_keys,
 )
 
 
