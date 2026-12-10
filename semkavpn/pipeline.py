@@ -119,8 +119,21 @@ def run_pipeline(
             except Exception as exc:  # noqa: BLE001 - isolate a faulty probe to one node
                 results[key] = ProbeResult("unknown", message=f"checker exception: {exc}"[:180])
 
+    failure_threshold = int(probe_cfg.get("failure_threshold", 3))
     for key, result in results.items():
-        record_probe(state, key, result, int(probe_cfg.get("failure_threshold", 3)), now=now)
+        record_probe(state, key, result, failure_threshold, now=now)
+
+        # Enforce the state transition at the pipeline boundary as well. This
+        # makes a successful current-run probe publishable even when restoring
+        # an older, metadata-only cache snapshot.
+        record = state["nodes"][key]
+        if result.status == "success":
+            record["status"] = "active"
+            record["last_success_at"] = record.get("last_success_at") or iso(now)
+        elif result.status == "failure":
+            record["status"] = (
+                "dead" if int(record.get("failure_streak", 0)) >= failure_threshold else "suspect"
+            )
 
     max_output = min(90, max(1, int(publisher_cfg.get("max_output_nodes", 90))))
     prune_state(state, max_nodes=max(2000, max_output * 2))
@@ -154,8 +167,14 @@ def run_pipeline(
     existing_count = _count_vless(previous_feed)
     all_active = active_records(state, grace_hours=grace_hours, now=now)
     counts = {
-        "active": sum(1 for r in all_active if r.get("status") == "active"),
-        "suspect": sum(1 for r in all_active if r.get("status") == "suspect"),
+        "active": sum(
+            1 for r in state["nodes"].values()
+            if r.get("status") == "active"
+            and (record_time := r.get("last_success_at"))
+            and (parsed_success := __import__("semkavpn.state", fromlist=["parse_time"]).parse_time(record_time))
+            and parsed_success >= now - __import__("datetime").timedelta(hours=grace_hours)
+        ),
+        "suspect": sum(1 for r in state["nodes"].values() if r.get("status") == "suspect"),
         "dead": sum(1 for r in state["nodes"].values() if r.get("status") == "dead"),
         "unverified": sum(1 for r in state["nodes"].values() if r.get("status") == "unverified"),
     }
