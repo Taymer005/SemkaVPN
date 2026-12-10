@@ -1,3 +1,4 @@
+import json
 from datetime import UTC, datetime
 
 from semkavpn.models import ParsedNode, ProbeResult
@@ -198,7 +199,6 @@ def test_pipeline_marks_health_degraded_when_some_nodes_fail(tmp_path, monkeypat
 
 
 def test_confirmed_failure_removes_previously_working_node_and_clears_stale_feed(tmp_path, monkeypatch):
-    import json
     from semkavpn import pipeline
 
     sources_file = tmp_path / "sources.yaml"
