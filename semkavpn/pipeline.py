@@ -15,7 +15,6 @@ from .checker import SingBoxChecker
 from .collector import fetch_source, load_sources
 from .models import ProbeResult
 from .state import (
-    active_records,
     candidate_keys,
     iso,
     load_state,
@@ -168,7 +167,7 @@ def _subscription_uris(active: list[dict], discovered_by_key: dict) -> list[str]
 
 
 def _subscription_preamble() -> str:
-    return "#profile-title: SemkaVPN - Free\\n#profile-update-interval: 1\\n"
+    return "#profile-title: SemkaVPN - Free\n#profile-update-interval: 1\n"
 
 
 def run_pipeline(
@@ -296,7 +295,6 @@ def run_pipeline(
             record["last_error"] = (result.message or "probe unavailable")[:180]
 
     max_output = min(90, max(1, int(publisher_cfg.get("max_output_nodes", 90))))
-    grace_hours = int(probe_cfg.get("active_grace_hours", 36))
     # Publish only nodes that passed a successful probe in this run.
     # Historical success and a temporary "suspect" status are not enough.
     active = [
