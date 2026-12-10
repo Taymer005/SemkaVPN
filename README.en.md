@@ -1,5 +1,14 @@
 # SemkaVPN
 
+## Support SemkaVPN
+
+[![Open Keeper donation](assets/donation-qr.svg)](https://app.keeperwallet.com/transfer/UQCS0hP75N7YMTd91tXhPATDMObzFqx0Dz-TBLAEi0iC4KSx?text=SemkaVPN%20donation)
+
+**TON / Keeper:** `UQCS0hP75N7YMTd91tXhPATDMObzFqx0Dz-TBLAEi0iC4KSx`
+
+Scan the QR code with Keeper or open the link. No amount is prefilled; choose the amount yourself.
+
+
 **SemkaVPN is an open-source VLESS collection, validation, and hourly subscription publishing pipeline.**
 
 ## Current mode
@@ -93,11 +102,6 @@ python -m pytest
 
 A successful probe only confirms that one test HTTPS request succeeded from the GitHub Actions runner at that moment. It is not a security audit and does not guarantee anonymity. A public proxy operator may observe a client's IP address and connection metadata. Do not use unknown public servers for passwords, payments, banking apps, or other sensitive activity.
 
-## Voluntary support
-
-**TON:** `UQCS0hP75N7YMTd91tXhPATDMObzFqx0Dz-TBLAEiC4KSx`
-
-Donations are optional and do not provide special access or guarantees.
 
 ## License
 
