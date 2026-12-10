@@ -2,10 +2,12 @@ from __future__ import annotations
 
 import base64
 import json
+import re
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timedelta
 from pathlib import Path
 from statistics import median
+from urllib.parse import quote, urlsplit, urlunsplit
 
 import yaml
 
@@ -38,6 +40,105 @@ def _load_yaml(path: str | Path) -> dict:
     if not isinstance(data, dict):
         raise TypeError(f"{path} must contain a YAML object")
     return data
+
+
+
+_COUNTRY_NAMES_RU = {
+    "AE": "ОАЭ", "AR": "Аргентина", "AT": "Австрия", "AU": "Австралия",
+    "BD": "Бангладеш", "BE": "Бельгия", "BG": "Болгария", "BR": "Бразилия",
+    "CA": "Канада", "CH": "Швейцария", "CL": "Чили", "CN": "Китай",
+    "CO": "Колумбия", "CZ": "Чехия", "DE": "Германия", "DK": "Дания",
+    "EE": "Эстония", "ES": "Испания", "FI": "Финляндия", "FR": "Франция",
+    "GB": "Великобритания", "GR": "Греция", "HK": "Гонконг", "HR": "Хорватия",
+    "HU": "Венгрия", "ID": "Индонезия", "IE": "Ирландия", "IL": "Израиль",
+    "IN": "Индия", "IS": "Исландия", "IT": "Италия", "JP": "Япония",
+    "KH": "Камбоджа", "KR": "Южная Корея", "KZ": "Казахстан", "LT": "Литва",
+    "LU": "Люксембург", "LV": "Латвия", "MD": "Молдова", "MX": "Мексика",
+    "MY": "Малайзия", "NL": "Нидерланды", "NO": "Норвегия", "NZ": "Новая Зеландия",
+    "PH": "Филиппины", "PK": "Пакистан", "PL": "Польша", "PT": "Португалия",
+    "RO": "Румыния", "RS": "Сербия", "RU": "Россия", "SA": "Саудовская Аравия",
+    "SE": "Швеция", "SG": "Сингапур", "SI": "Словения", "SK": "Словакия",
+    "TH": "Таиланд", "TR": "Турция", "TW": "Тайвань", "UA": "Украина",
+    "US": "США", "VN": "Вьетнам", "ZA": "ЮАР",
+    "UK": "Великобритания",
+}
+
+
+def _country_from_name(name: str) -> str | None:
+    if not name:
+        return None
+
+    # Country flags are pairs of Unicode regional-indicator symbols.
+    indicators = [
+        ord(char) - 0x1F1E6
+        for char in name
+        if 0x1F1E6 <= ord(char) <= 0x1F1FF
+    ]
+    if len(indicators) >= 2:
+        code = "".join(chr(ord("A") + value) for value in indicators[:2])
+        if code in _COUNTRY_NAMES_RU:
+            return _COUNTRY_NAMES_RU[code]
+
+    # Many feeds label nodes with an ISO country code (for example: "DE reality-001").
+    code_match = re.search(r"(?<![A-Z])([A-Z]{2})(?![A-Z])", name)
+    if code_match and code_match.group(1) in _COUNTRY_NAMES_RU:
+        return _COUNTRY_NAMES_RU[code_match.group(1)]
+
+    normalized = name.casefold()
+    aliases = (
+        (("germany", "deutschland", "германия"), "Германия"),
+        (("netherlands", "holland", "нидерланды", "голландия"), "Нидерланды"),
+        (("united states", "united states of america", "usa", "сша", "соединенные штаты"), "США"),
+        (("united kingdom", "great britain", "britain", "великобритания", "англия"), "Великобритания"),
+        (("france", "франция"), "Франция"),
+        (("japan", "япония"), "Япония"),
+        (("singapore", "сингапур"), "Сингапур"),
+        (("hong kong", "hongkong", "гонконг"), "Гонконг"),
+        (("russia", "россия", "российская федерация"), "Россия"),
+        (("sweden", "швеция"), "Швеция"),
+        (("finland", "финляндия"), "Финляндия"),
+        (("poland", "польша"), "Польша"),
+        (("turkey", "turkiye", "турция"), "Турция"),
+        (("switzerland", "швейцария"), "Швейцария"),
+        (("estonia", "эстония"), "Эстония"),
+        (("lithuania", "литва"), "Литва"),
+        (("canada", "канада"), "Канада"),
+        (("austria", "австрия"), "Австрия"),
+        (("belgium", "бельгия"), "Бельгия"),
+        (("spain", "испания"), "Испания"),
+        (("italy", "италия"), "Италия"),
+        (("ireland", "ирландия"), "Ирландия"),
+        (("united arab emirates", "uae", "оаэ"), "ОАЭ"),
+    )
+    for terms, country in aliases:
+        if any(term in normalized for term in terms):
+            return country
+    return None
+
+
+def _named_uri(uri: str, display_name: str) -> str:
+    parts = urlsplit(uri)
+    return urlunsplit((
+        parts.scheme,
+        parts.netloc,
+        parts.path,
+        parts.query,
+        quote(display_name, safe=""),
+    ))
+
+
+def _subscription_uris(active: list[dict], discovered_by_key: dict) -> list[str]:
+    grouped: dict[str, list[str]] = {}
+    for record in active:
+        node = discovered_by_key[record["key"]]
+        country = _country_from_name(node.name) or "Неизвестно"
+        grouped.setdefault(country, []).append(node.uri)
+
+    output: list[str] = []
+    for country in sorted(grouped):
+        for index, uri in enumerate(grouped[country], start=1):
+            output.append(_named_uri(uri, f"SemkaVPN - {country} #{index}"))
+    return output
 
 
 def run_pipeline(
@@ -88,7 +189,11 @@ def run_pipeline(
                 from .models import ParsedNode
                 discovered_by_key[node.key] = ParsedNode(
                     key=node.key, uri=existing.uri, protocol=node.protocol,
-                    host=node.host, port=node.port, name=existing.name or node.name,
+                    host=node.host, port=node.port, name=(
+                        node.name
+                        if _country_from_name(node.name) and not _country_from_name(existing.name)
+                        else existing.name or node.name
+                    ),
                     sources=tuple(sorted(set(existing.sources + node.sources))),
                 )
             else:
@@ -210,7 +315,7 @@ def run_pipeline(
         _atomic_write(subscriptions_dir / "vless.b64", "")
         _atomic_write(subscriptions_dir / "base64.txt", "")
     elif source_set_complete and len(active) >= int(publisher_cfg.get("min_active_nodes_to_replace", 1)):
-        uris = [discovered_by_key[record["key"]].uri for record in active]
+        uris = _subscription_uris(active, discovered_by_key)
         if uris:
             plain = "\n".join(uris) + "\n"
             encoded = base64.b64encode(plain.encode("utf-8")).decode("ascii") + "\n"
