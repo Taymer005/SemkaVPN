@@ -156,9 +156,6 @@ def run_pipeline(
             record["last_error"] = (result.message or "probe unavailable")[:180]
 
     max_output = min(90, max(1, int(publisher_cfg.get("max_output_nodes", 90))))
-    prune_state(state, max_nodes=max(2000, max_output * 2))
-    save_state(state_path, state)
-
     grace_hours = int(probe_cfg.get("active_grace_hours", 36))
     eligible_by_key = {
         record["key"]: record
@@ -184,6 +181,12 @@ def run_pipeline(
         and discovered_by_key[record["key"]].protocol == "vless"
         and discovered_by_key[record["key"]].uri.lower().startswith("vless://")
     ][:max_output]
+
+    # Prune only after current-run results have been converted into the
+    # publication candidate list. Otherwise a just-checked key could be
+    # removed before the publisher materializes its URI.
+    prune_state(state, max_nodes=max(2000, max_output * 2))
+    save_state(state_path, state)
 
     output_dir = Path(output_dir)
     subscriptions_dir = output_dir / "subscriptions"
