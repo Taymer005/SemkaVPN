@@ -3,6 +3,7 @@ from __future__ import annotations
 import base64
 import json
 import re
+from collections import Counter
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -11,7 +12,7 @@ from urllib.parse import quote, urlsplit, urlunsplit
 
 import yaml
 
-from .checker import SingBoxChecker
+from .xray_checker import XrayChecker
 from .collector import fetch_source, load_sources
 from .models import ProbeResult
 from .state import (
@@ -169,7 +170,33 @@ def _subscription_uris(active: list[dict], discovered_by_key: dict) -> list[str]
 
 
 def _subscription_preamble() -> str:
-    return "#profile-title: SemkaVPN - Free\n#profile-update-interval: 1\n"
+    return "#profile-title: SemkaVPN - Free\\n#profile-update-interval: 1\\n"
+
+
+def _diagnostic_bucket(result: ProbeResult) -> str:
+    message = (result.message or "").casefold()
+    if result.status == "unknown":
+        if "unsupported or invalid" in message:
+            return "invalid_or_unsupported_link"
+        if "dns" in message or "resolve" in message:
+            return "dns_resolution"
+        if "not installed" in message:
+            return "checker_runtime_missing"
+        if "failed to start" in message or "listener did not start" in message:
+            return "xray_startup_or_config"
+        return "inconclusive_probe"
+    if "timed out" in message or "timeout" in message:
+        return "connection_timeout"
+    if "connection refused" in message:
+        return "connection_refused"
+    if any(term in message for term in ("reality", "tls", "handshake", "certificate")):
+        return "tls_or_reality_handshake"
+    if "resolve" in message or "dns" in message:
+        return "dns_resolution"
+    if "control url returned" in message:
+        return "proxy_request_failed"
+    return "proxy_connection_failed"
+
 
 
 def run_pipeline(
@@ -177,7 +204,7 @@ def run_pipeline(
     settings_path: str | Path = "config/settings.yaml",
     state_path: str | Path = "state/nodes.json",
     output_dir: str | Path = "public",
-    checker: SingBoxChecker | None = None,
+    checker: XrayChecker | None = None,
     now: datetime | None = None,
 ) -> dict:
     now = now or utc_now()
@@ -237,7 +264,7 @@ def run_pipeline(
 
     merge_discovered(state, list(discovered_by_key.values()), now=now)
     probe_timeout = int(probe_cfg.get("node_timeout_seconds", 12))
-    checker = checker or SingBoxChecker(timeout_seconds=probe_timeout)
+    checker = checker or XrayChecker(timeout_seconds=probe_timeout)
     check_limit = int(probe_cfg.get("max_checks_per_run", 360))
     concurrency = max(1, min(12, int(probe_cfg.get("concurrency", 8))))
     # Only nodes rediscovered from a currently configured source have their
@@ -368,6 +395,11 @@ def run_pipeline(
         result.latency_ms for result in results.values()
         if result.status == "success" and result.latency_ms is not None
     )
+    diagnostics = Counter(
+        _diagnostic_bucket(result)
+        for result in results.values()
+        if result.status != "success"
+    )
     published_count = len(active) if published else existing_count
     published_bytes = (
         previous_feed.stat().st_size
@@ -406,6 +438,7 @@ def run_pipeline(
         "target_reached": published_count >= 90,
         "checked_this_run": len(results),
         "probe_results": probe_counts,
+        "probe_diagnostics": dict(sorted(diagnostics.items())),
         "latency_ms": {
             "average": round(sum(successful_latencies) / len(successful_latencies), 1)
             if successful_latencies else None,
@@ -430,8 +463,8 @@ def run_pipeline(
             "published_feed_vless_lines": existing_count,
         },
         "probe": {
-            "engine": "sing-box",
-            "target": "https://www.gstatic.com/generate_204",
+            "engine": "Xray-core",
+            "targets": ["https://www.gstatic.com/generate_204", "https://cp.cloudflare.com/generate_204"],
             "meaning": "connectivity only; not a security or anonymity audit",
         },
         "protocol_policy": "VLESS only; every non-VLESS scheme is rejected.",
