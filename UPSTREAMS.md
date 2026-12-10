@@ -1,13 +1,13 @@
 # Upstream policy and setup
 
-SemkaVPN currently uses two enabled public feeds:
+SemkaVPN currently uses three enabled public feeds:
 
 | Publisher | Feed | License / attribution | Input cap |
 |---|---|---|---:|
 | [735754647/Free-Nodes](https://github.com/735754647/Free-Nodes) | https://735754647.github.io/Free-Nodes/v2ray-raw.txt | Upstream repository MIT license; publisher attribution retained | 1000 |
-| [indelingDanil/MyAppVPN-subs](https://github.com/indelingDanil/MyAppVPN-subs) | https://raw.githubusercontent.com/indelingDanil/MyAppVPN-subs/output/vless.txt | Upstream repository MIT license; publisher attribution retained | 500 |
+| [indelingDanil/MyAppVPN-subs](https://github.com/indelingDanil/MyAppVPN-subs) | https://raw.githubusercontent.com/indelingDanil/MyAppVPN-subs/output/vless.txt | Upstream repository MIT license; publisher attribution retained | 500 |\n| [morpheusadam/v2ray-config](https://github.com/morpheusadam/v2ray-config) | https://raw.githubusercontent.com/morpheusadam/v2ray-config/main/subs/bundles/reality.txt | Repository MIT license; publisher attribution retained | 10000 |
 
-The first feed contains multiple protocols; SemkaVPN accepts VLESS only. The second feed is a VLESS-only output from the upstream project's `output` branch. Both sources are fetched over HTTPS. Individual server operators remain third parties and are not necessarily the aggregator owners.
+The first feed contains multiple protocols; SemkaVPN accepts VLESS only. The second feed is a VLESS-only output from the upstream project's `output` branch. The third feed is the upstream REALITY bundle; SemkaVPN accepts VLESS entries and ignores all other schemes. Its raw file was 3,431,920 bytes and contained 11,252 VLESS lines when checked on 2026-12-10; SemkaVPN caps this source at 10,000 parsed entries and checks up to 360 candidates per run. All three sources are fetched over HTTPS. Individual server operators remain third parties and are not necessarily the aggregator owners.
 
 ## What SemkaVPN can and cannot generate
 
@@ -22,12 +22,12 @@ These feeds remain disabled for the reasons shown:
 | Candidate | Public feed | Status |
 |---|---|---|
 | HiddenIO | https://hiddenio.com/sub/vless?format=raw&limit=100 | Disabled after GitHub Actions received `Connection refused` on 2026-12-10. |
-| mehrtat/vless-collector | https://raw.githubusercontent.com/mehrtat/vless-collector/main/vless.txt | Public VLESS list, but no license or clear permission for republication was found. |
+| mehrtat/vless-collector | https://raw.githubusercontent.com/mehrtat/vless-collector/main/vless.txt | 35 VLESS entries in the latest inspected feed; Xray-tested upstream, but no license or clear permission for republication was found. |\n| dfantomasd/MyVPN-subscription | https://dfantomasd.github.io/MyVPN-subscription/public/happ.txt | 19 VLESS entries in the inspected feed; sing-box tunnel + HTTPS probe upstream, but no license or clear permission for republication was found. |\n| splatedk-web/vless-splate-configs-country | https://raw.githubusercontent.com/splatedk-web/vless-splate-configs-country/main/subscriptions/only_vless.txt | 61 VLESS entries in the inspected file; updated 2026-12-10, but no license or clear permission for republication was found. |
 | Hinderchik/free-vless | https://hinderchik.github.io/free-vless/docs/index.txt | Public subscription for client import; no clear downstream redistribution permission was found. |
 | gfpcom/free-proxy-list | https://raw.githubusercontent.com/wiki/gfpcom/free-proxy-list/lists/vless.txt | Repository code is MIT-licensed, but the README says nodes are collected from public sources; explicit permission for the node entries was not established. |
 | histeenn/VLESS-PO-GRIBI | https://raw.githubusercontent.com/histeenn/VLESS-PO-GRIBI/main/deploy/sub.txt | MIT-licensed repository, but most VLESS entries do not carry a reliable country label. Kept out of the active set until country attribution and source policy are reviewed. |
 
-An upstream repository license covers material distributed under that repository's license; it does not prove that every remote server is secure, reliable, or operated by the repository owner. SemkaVPN preserves attribution and applies its own connectivity checks, but those checks are not a security audit or a privacy guarantee.
+The [Parsabrg/free_sub](https://github.com/Parsabrg/free_sub) project is a Windows-based local collector rather than a static upstream feed; it tests nodes from the operator's own network, so its result is not directly reusable as a GitHub Actions feed.\n\nAn upstream repository license covers material distributed under that repository's license; it does not prove that every remote server is secure, reliable, or operated by the repository owner. SemkaVPN preserves attribution and applies its own connectivity checks, but those checks are not a security audit or a privacy guarantee.
 
 ## Add another authorized feed
 
