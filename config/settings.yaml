@@ -1,6 +1,6 @@
 collector:
   request_timeout_seconds: 18
-  max_source_bytes: 3000000
+  max_source_bytes: 4000000
   max_sources: 20
   user_agent: "SemkaVPN/0.3 (+https://github.com/Taymer005/SemkaVPN)"
 
