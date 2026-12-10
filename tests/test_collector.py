@@ -76,7 +76,7 @@ def test_live_repository_uses_refreshed_checker_and_retention_feed(monkeypatch):
 
     sources = load_sources(source_file)
 
-    assert len(sources) == 7
+    assert len(sources) == 8
     assert sources[0]["name"] == "735754647/Free-Nodes public feed (MIT attribution)"
     assert sources[0]["url"] == "https://735754647.github.io/Free-Nodes/v2ray-raw.txt"
     assert sources[0]["authorized"] is True
@@ -89,20 +89,25 @@ def test_live_repository_uses_refreshed_checker_and_retention_feed(monkeypatch):
     assert sources[2]["format"] == "json"
     assert sources[2]["authorized"] is True
     assert sources[2]["max_age_hours"] == 72
+    assert sources[3]["name"] == "OutlineKeys public VLESS catalog (hourly upstream checks)"
+    assert sources[3]["format"] == "outlinekeys"
+    assert sources[3]["max_nodes"] == 40
+    assert sources[3]["max_age_hours"] == 2
+    assert sources[4]["name"].startswith("Au1rxx/free-vpn-subscriptions VLESS shard 1")
     assert sources[2]["json_sections"] == [
         "baltics", "finland", "germany", "sweden", "netherlands", "poland", "other_countries"
     ]
-    for index in range(3, 6):
+    for index in range(4, 7):
         assert sources[index]["name"].startswith(
-            f"Au1rxx/free-vpn-subscriptions VLESS shard {index - 2}"
+            f"Au1rxx/free-vpn-subscriptions VLESS shard {index - 3}"
         )
         assert sources[index]["authorized"] is True
         assert sources[index]["metadata_url"].endswith("/output/manifest.json")
         assert sources[index]["updated_at_field"] == "generated_at"
         assert sources[index]["max_age_hours"] == 36
         assert sources[index]["max_nodes"] == 2000
-    assert sources[6]["fallback"] is True
-    assert sources[6]["url"] == "https://taymer005.github.io/SemkaVPN/subscriptions/vless.txt"
+    assert sources[7]["fallback"] is True
+    assert sources[7]["url"] == "https://taymer005.github.io/SemkaVPN/subscriptions/vless.txt"
 
 
 
@@ -303,3 +308,109 @@ def test_base64_text_source_rejects_stale_manifest_before_fetching_feed(monkeypa
     assert nodes == []
     assert error == "source is older than 36 hours"
     assert opener.calls == 1
+
+
+def test_outlinekeys_fetches_only_online_recent_vless_detail_pages(monkeypatch):
+    from semkavpn import collector
+
+    checked = datetime.now(UTC).strftime("%d %b %Y, %H:%M UTC")
+    uri = (
+        "vless://11111111-1111-4111-8111-111111111111"
+        "@one.example:443?security=tls#Germany%20%2F%20OutlineKeys.com"
+    )
+    listing = (
+        '<a href="/key/12345/">Germany</a>'
+        '<a href="/key/12345/">duplicate</a>'
+        '<a href="/key/67890/">France</a>'
+    ).encode()
+    detail = (
+        f'<div>Online · checked {checked}</div><code>{uri}</code>'
+    ).encode()
+    calls = []
+
+    class FakeResponse:
+        def __init__(self, url, payload):
+            self.url = url
+            self.payload = payload
+        def __enter__(self):
+            return self
+        def __exit__(self, *_args):
+            return None
+        def geturl(self):
+            return self.url
+        def read(self, _limit):
+            return self.payload
+
+    class FakeOpener:
+        def open(self, request, timeout):
+            calls.append(request.full_url)
+            if request.full_url.endswith("/protocols/vless/"):
+                return FakeResponse(request.full_url, listing)
+            return FakeResponse(request.full_url, detail)
+
+    monkeypatch.setattr(collector, "_validate_public_host", lambda _host: None)
+    monkeypatch.setattr(collector.urllib.request, "build_opener", lambda *_args: FakeOpener())
+    monkeypatch.setattr("time.sleep", lambda _seconds: None)
+
+    source = {
+        "name": "OutlineKeys",
+        "url": "https://outlinekeys.com/protocols/vless/",
+        "format": "outlinekeys",
+        "max_nodes": 10,
+        "max_age_hours": 2,
+    }
+    nodes, error = collector.fetch_source(
+        source, timeout=5, max_bytes=100_000, user_agent="SemkaVPN/test"
+    )
+    assert error is None
+    assert len(nodes) == 2
+    assert {node.host for node in nodes} == {"one.example"}
+    assert calls.count("https://outlinekeys.com/key/12345/") == 1
+    assert calls.count("https://outlinekeys.com/key/67890/") == 1
+    assert source["upstream_updated_at"]
+
+
+def test_outlinekeys_rejects_stale_or_offline_cards(monkeypatch):
+    from semkavpn import collector
+
+    old = "01 Jan 2020, 00:00 UTC"
+    uri = "vless://11111111-1111-4111-8111-111111111111@one.example:443"
+    listing = b'<a href="/key/12345/">Germany</a>'
+    detail = f'<div>Offline · checked {old}</div><code>{uri}</code>'.encode()
+
+    class FakeResponse:
+        def __init__(self, url, payload):
+            self.url = url
+            self.payload = payload
+        def __enter__(self):
+            return self
+        def __exit__(self, *_args):
+            return None
+        def geturl(self):
+            return self.url
+        def read(self, _limit):
+            return self.payload
+
+    class FakeOpener:
+        def open(self, request, timeout):
+            payload = listing if request.full_url.endswith("/protocols/vless/") else detail
+            return FakeResponse(request.full_url, payload)
+
+    monkeypatch.setattr(collector, "_validate_public_host", lambda _host: None)
+    monkeypatch.setattr(collector.urllib.request, "build_opener", lambda *_args: FakeOpener())
+    monkeypatch.setattr("time.sleep", lambda _seconds: None)
+    nodes, error = collector.fetch_source(
+        {
+            "name": "OutlineKeys",
+            "url": "https://outlinekeys.com/protocols/vless/",
+            "format": "outlinekeys",
+            "max_nodes": 5,
+            "max_age_hours": 2,
+        },
+        timeout=5,
+        max_bytes=100_000,
+        user_agent="SemkaVPN/test",
+    )
+    assert nodes == []
+    assert "no VLESS keys within the freshness window" in error
+
