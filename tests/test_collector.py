@@ -74,7 +74,7 @@ def test_live_repository_enables_only_attributed_mit_public_feed(monkeypatch):
 
     sources = load_sources(source_file)
 
-    assert len(sources) == 2
+    assert len(sources) == 3
     assert sources[0]["name"] == "735754647/Free-Nodes public feed (MIT attribution)"
     assert sources[0]["url"] == "https://735754647.github.io/Free-Nodes/v2ray-raw.txt"
     assert sources[0]["authorized"] is True
@@ -82,3 +82,7 @@ def test_live_repository_enables_only_attributed_mit_public_feed(monkeypatch):
     assert sources[1]["name"] == "indelingDanil/MyAppVPN-subs VLESS feed (MIT attribution)"
     assert sources[1]["authorized"] is True
     assert sources[1]["max_nodes"] == 500
+    assert sources[2]["name"] == "morpheusadam/v2ray-config REALITY bundle (MIT attribution)"
+    assert sources[2]["url"] == "https://raw.githubusercontent.com/morpheusadam/v2ray-config/main/subs/bundles/reality.txt"
+    assert sources[2]["authorized"] is True
+    assert sources[2]["max_nodes"] == 10000
