@@ -65,6 +65,10 @@
     .notice{margin-top:14px;padding:16px 18px;border:1px solid #4b3b32;background:rgba(58,39,30,.35);border-radius:14px;color:#c5b4a8;font-size:12px;line-height:1.7}
     .donate{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;margin-top:14px;padding:18px 20px}
     .wallet{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11px;color:#9eacbd;overflow-wrap:anywhere;max-width:680px;margin-top:8px}
+    .donate{display:flex;justify-content:space-between;align-items:center;gap:18px;flex-wrap:wrap}
+    .donate-copy{min-width:0;flex:1}
+    .donate-qr img{display:block;width:116px;height:116px;background:#fff;border-radius:12px;padding:5px}
+    .donate-qr{display:block;flex:0 0 auto}
     footer{display:flex;justify-content:space-between;gap:14px;flex-wrap:wrap;padding:26px 2px 0;color:#69788c;font-size:11px}
     footer nav{display:flex;gap:16px;flex-wrap:wrap}footer a{color:#8997aa;text-decoration:none}footer a:hover{color:#fff}
     @media(max-width:760px){.metrics{grid-template-columns:1fr 1fr}.subgrid{grid-template-columns:1fr}.top{padding-bottom:30px}}
@@ -86,6 +90,18 @@
       <span id="health" class="badge warn">Загрузка статуса</span>
       <span id="updated" class="subtle">Получаем данные последней проверки…</span>
     </div>
+  </section>
+
+  <section class="panel donate">
+    <div class="donate-copy">
+      <h2 class="section-title">Поддержать SemkaVPN</h2>
+      <div class="muted">Добровольная поддержка разработки. Не даёт дополнительных прав или гарантий.</div>
+      <div class="wallet">TON: UQCS0hP75N7YMTd91tXhPATDMObzFqx0Dz-TBLAEi0iC4KSx</div>
+      <button class="copy" id="copy-wallet">Копировать TON</button>
+    </div>
+    <a class="donate-qr" href="assets/donation-qr.svg" target="_blank" rel="noopener">
+      <img src="assets/donation-qr.svg" alt="QR-код для добровольной поддержки через Keeper">
+    </a>
   </section>
 
   <section class="metrics" aria-label="Основные показатели">
@@ -135,11 +151,6 @@
   <div class="notice">
     <b>Важно о приватности.</b> Проверка подтверждает только доступность тестового HTTPS-запроса из среды GitHub Actions. Она не является аудитом безопасности и не гарантирует анонимность или работу из любой сети. Оператор стороннего сервера может видеть IP-адрес клиента и метаданные соединения. SemkaVPN не владеет этими серверами. Основной источник: <a href="https://github.com/735754647/Free-Nodes">735754647/Free-Nodes</a>; проект агрегирует публичные записи и не управляет отдельными серверами. Не используй неизвестные прокси для паролей, платежей и другой чувствительной информации. Подробнее об источниках: <a href="https://github.com/Taymer005/SemkaVPN/blob/main/UPSTREAMS.md">UPSTREAMS.md</a>.
   </div>
-
-  <section class="panel donate">
-    <div><h2 class="section-title">Поддержать SemkaVPN</h2><div class="muted">Добровольная поддержка разработки. Не даёт дополнительных прав или гарантий.</div><div class="wallet">TON: UQCS0hP75N7YMTd91tXhPATDMObzFqx0Dz-TBLAEi0iC4KSx</div></div>
-    <button class="copy" id="copy-wallet">Копировать TON</button>
-  </section>
 
   <footer>
     <span>SemkaVPN · MIT License · VLESS only</span>
