@@ -1,0 +1,6 @@
+sources:
+  - name: my-authorized-vless-feed
+    url: https://example.net/vless.txt
+    enabled: false
+    authorized: false
+    max_nodes: 1000
