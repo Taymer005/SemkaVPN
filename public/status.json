@@ -2,7 +2,7 @@
   "project": "SemkaVPN",
   "schema_version": 2,
   "generated_at": null,
-  "health": "setup_required",
+  "health": "waiting_for_first_run",
   "schedule": "hourly (GitHub Actions may delay scheduled runs)",
   "last_node_success_at": null,
   "nodes": {
@@ -25,11 +25,22 @@
     "median": null,
     "samples": 0
   },
-  "sources_configured": 0,
+  "sources_configured": 2,
   "sources_ok": 0,
   "sources_failed": 0,
-  "sources": [],
-  "publication": "not_started",
+  "sources": [
+    {
+      "name": "0xRadikal verified public feed",
+      "found": null,
+      "ok": null
+    },
+    {
+      "name": "Barry-Far VLESS public feed",
+      "found": null,
+      "ok": null
+    }
+  ],
+  "publication": "waiting_for_first_run",
   "subscription_bytes": 0,
   "probe": {
     "engine": "sing-box",
@@ -37,5 +48,5 @@
     "meaning": "connectivity only; not a security or anonymity audit"
   },
   "protocol_policy": "VLESS only",
-  "notice": "No sources are configured yet. Add only feeds you own or may test and republish."
+  "notice": "Two public upstream feeds are configured. The first run will fetch, filter, and test them."
 }
