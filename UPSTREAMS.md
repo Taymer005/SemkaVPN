@@ -23,3 +23,9 @@ These are third-party servers. The upstream project maintainers do not operate o
 ## Important usage notice
 
 SemkaVPN does not own or operate the upstream servers. A successful check only proves that a server carried the test HTTPS request from the GitHub Actions runner at that time. It is not a security, privacy, or anonymity audit. Do not send sensitive information through free public proxies. Operators may observe the client's IP address and connection metadata. Availability can vary by country, ISP, and client.
+
+## Redistribution and attribution scope
+
+Both upstream repositories present the referenced files as subscription feeds for end users and publish MIT license texts in their repositories. SemkaVPN uses those public feed files as inputs, filters out every scheme except VLESS, and keeps this attribution notice and the corresponding license copies in this repository. The MIT notices apply to material covered by those upstream repository licenses; they do not prove that every independent server operator has reviewed or endorsed SemkaVPN. If an upstream maintainer requests removal of their feed, it must be disabled promptly.
+
+SemkaVPN does not claim ownership of any endpoint, server, UUID, or access credential found in an upstream feed. Public availability is not a security guarantee. Treat every free public server as untrusted.
