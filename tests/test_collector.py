@@ -63,3 +63,21 @@ def test_non_https_and_embedded_credentials_are_rejected(tmp_path, monkeypatch):
 
     with pytest.raises(ValueError, match="HTTPS"):
         load_sources(path)
+
+
+
+def test_default_repository_sources_are_public_and_explicitly_authorized(monkeypatch):
+    from pathlib import Path
+
+    monkeypatch.delenv("SEMKAVPN_SOURCES_JSON", raising=False)
+    source_file = Path(__file__).resolve().parents[1] / "config" / "sources.yaml"
+
+    sources = load_sources(source_file)
+
+    assert len(sources) == 2
+    assert {source["name"] for source in sources} == {
+        "0xRadikal verified public feed",
+        "Barry-Far VLESS public feed",
+    }
+    assert all(source["authorized"] is True for source in sources)
+    assert all(source["url"].startswith("https://") for source in sources)
