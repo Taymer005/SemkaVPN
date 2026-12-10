@@ -33,6 +33,15 @@ sources:
     permission_basis: "Publicly published full-tunnel country result feed intended for end-user VPN imports; SemkaVPN keeps attribution to tiagorrg/vless-checker and its stated upstream igareck/vpn-configs-for-russia. Only ordinary country groups are ingested; white-list routing groups are excluded. Snapshots up to 72 hours old are accepted as candidates because every node is independently rechecked by Xray before publication. Individual server operators remain third parties."
 
 
+  - name: "OutlineKeys public VLESS catalog (hourly upstream checks)"
+    url: "https://outlinekeys.com/protocols/vless/"
+    enabled: true
+    authorized: true
+    format: outlinekeys
+    max_age_hours: 2
+    max_nodes: 40
+    permission_basis: "Public VLESS catalog page intended for end-user key imports; SemkaVPN limits collection to the first public listing page, requests key detail pages sequentially with a small delay, retains source attribution, and independently checks every candidate through Xray. Automated republication permission is not explicitly documented by the site; disable this source if the operator objects or publishes restrictions."
+
   - name: "Au1rxx/free-vpn-subscriptions VLESS shard 1 (MIT attribution)"
     url: "https://raw.githubusercontent.com/Au1rxx/free-vpn-subscriptions/main/output/protocol/vless/v2ray-base64-0001.txt"
     metadata_url: "https://raw.githubusercontent.com/Au1rxx/free-vpn-subscriptions/main/output/manifest.json"
