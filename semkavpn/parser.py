@@ -62,7 +62,7 @@ def parse_node(uri: str, source: str = "") -> ParsedNode | None:
         if parts.scheme.lower() != "vless":
             return None
         user_id = unquote(parts.username or "")
-        if not user_id:
+        if not user_id or parts.password is not None:
             return None
         UUID(user_id)
         host = (parts.hostname or "").rstrip(".").lower()
