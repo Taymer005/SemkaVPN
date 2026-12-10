@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from semkavpn.models import ParsedNode, ProbeResult
 from semkavpn.pipeline import run_pipeline
@@ -10,7 +10,7 @@ class PassingChecker:
 
 
 def test_pipeline_publishes_only_verified_vless_and_redacts_source_url(tmp_path, monkeypatch):
-    import semkavpn.pipeline as pipeline
+    from semkavpn import pipeline
 
     sources_file = tmp_path / "sources.yaml"
     sources_file.write_text("sources: []\n", encoding="utf-8")
@@ -48,7 +48,7 @@ def test_pipeline_publishes_only_verified_vless_and_redacts_source_url(tmp_path,
         state_path,
         output,
         checker=PassingChecker(),
-        now=datetime(2026, 12, 10, tzinfo=timezone.utc),
+        now=datetime(2026, 12, 10, tzinfo=UTC),
     )
 
     feed = (output / "subscriptions" / "vless.txt").read_text(encoding="utf-8")
