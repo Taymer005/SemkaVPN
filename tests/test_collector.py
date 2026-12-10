@@ -319,10 +319,10 @@ def test_outlinekeys_fetches_only_online_recent_vless_detail_pages(monkeypatch):
         "@one.example:443?security=tls#Germany%20%2F%20OutlineKeys.com"
     )
     listing = (
-        '<a href="/key/12345/">Germany</a>'
-        '<a href="/key/12345/">duplicate</a>'
-        '<a href="/key/67890/">France</a>'
-    ).encode()
+        b'<a href="/key/12345/">Germany</a>'
+        b'<a href="/key/12345/">duplicate</a>'
+        b'<a href="/key/67890/">France</a>'
+    )
     detail = (
         f'<div>Online · checked {checked}</div><code>{uri}</code>'
     ).encode()
