@@ -1,6 +1,8 @@
 name: SemkaVPN hourly refresh
 
 on:
+  push:
+    branches: [main]
   schedule:
     - cron: "17 * * * *"
   workflow_dispatch:
@@ -23,13 +25,13 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - name: Check out source
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           fetch-depth: 1
           persist-credentials: false
 
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: "3.12"
           cache: pip
@@ -58,7 +60,7 @@ jobs:
 
       - name: Restore private runtime state
         id: state-cache
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: state/nodes.json
           key: semkavpn-state-${{ github.run_id }}-${{ github.run_attempt }}
@@ -82,19 +84,19 @@ jobs:
             --output public
 
       - name: Save private runtime state
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: state/nodes.json
           key: semkavpn-state-${{ github.run_id }}-${{ github.run_attempt }}
 
       - name: Configure GitHub Pages
-        uses: actions/configure-pages@v5
+        uses: actions/configure-pages@v6
 
       - name: Upload GitHub Pages artifact
-        uses: actions/upload-pages-artifact@v3
+        uses: actions/upload-pages-artifact@v5
         with:
           path: public
 
       - name: Deploy GitHub Pages
         id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5
