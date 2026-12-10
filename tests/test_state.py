@@ -47,3 +47,30 @@ def test_only_vless_nodes_enter_runtime_state():
     merge_discovered(state, [valid, invalid])
 
     assert list(state["nodes"]) == ["v"]
+
+
+
+def test_saved_cache_state_never_contains_vless_credentials_or_hosts(tmp_path):
+    state = empty_state()
+    node = ParsedNode(
+        "opaque-sha256-key",
+        "vless://11111111-1111-4111-8111-111111111111@secret.example:443?security=tls",
+        "vless",
+        "secret.example",
+        443,
+        name="private-node",
+        sources=("private-feed",),
+    )
+    merge_discovered(state, [node])
+    path = tmp_path / "nodes.json"
+
+    from semkavpn.state import save_state
+    save_state(path, state)
+
+    cached = path.read_text(encoding="utf-8")
+    assert "vless://" not in cached
+    assert "11111111-1111-4111-8111-111111111111" not in cached
+    assert "secret.example" not in cached
+    assert "private-feed" not in cached
+    loaded = load_state(path)
+    assert loaded["nodes"]["opaque-sha256-key"]["status"] == "unverified"
