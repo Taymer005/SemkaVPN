@@ -74,3 +74,30 @@ def test_saved_cache_state_never_contains_vless_credentials_or_hosts(tmp_path):
     assert "private-feed" not in cached
     loaded = load_state(path)
     assert loaded["nodes"]["opaque-sha256-key"]["status"] == "unverified"
+
+
+def test_load_state_repairs_legacy_records_missing_embedded_key(tmp_path):
+    import json
+
+    path = tmp_path / "nodes.json"
+    path.write_text(
+        json.dumps({
+            "schema_version": 1,
+            "nodes": {
+                "opaque-key": {
+                    "status": "active",
+                    "success_checks": 2,
+                    "failure_checks": 0,
+                    "last_success_at": "2026-12-10T12:00:00Z",
+                }
+            },
+        }),
+        encoding="utf-8",
+    )
+
+    loaded = load_state(path)
+
+    assert loaded["nodes"]["opaque-key"]["key"] == "opaque-key"
+    assert loaded["nodes"]["opaque-key"]["failure_streak"] == 0
+    assert loaded["nodes"]["opaque-key"]["status"] == "active"
+
