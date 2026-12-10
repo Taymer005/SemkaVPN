@@ -13,7 +13,7 @@
 
 ## Текущий режим
 
-Публичная панель SemkaVPN публикуется через GitHub Pages. В проект подключены два публичных фида: **735754647/Free-Nodes** и **indelingDanil/MyAppVPN-subs**. Сборщик оставляет только VLESS, проверяет найденные записи через Xray-core, как и Happ и публикует до 90 успешных конфигураций. Названия формируются как `SemkaVPN - Германия #1`, `SemkaVPN - Германия #2` и так далее; нумерация начинается отдельно для каждой страны.
+Публичная панель SemkaVPN публикуется через GitHub Pages. В проект подключены три публичных фида: **735754647/Free-Nodes**, **indelingDanil/MyAppVPN-subs** и **morpheusadam/v2ray-config REALITY**. Сборщик оставляет только VLESS, проверяет найденные записи через Xray-core, как и Happ и публикует до 90 успешных конфигураций. Названия формируются как `SemkaVPN - Германия #1`, `SemkaVPN - Германия #2` и так далее; нумерация начинается отдельно для каждой страны.
 
 - Панель статуса: https://taymer005.github.io/SemkaVPN/
 - JSON-статус: https://taymer005.github.io/SemkaVPN/status.json
@@ -37,11 +37,11 @@
 | Источник | URL | Лимит |
 |---|---|---:|
 | 735754647/Free-Nodes | https://735754647.github.io/Free-Nodes/v2ray-raw.txt | 1000 |
-| indelingDanil/MyAppVPN-subs | https://raw.githubusercontent.com/indelingDanil/MyAppVPN-subs/output/vless.txt | 500 |
+| indelingDanil/MyAppVPN-subs | https://raw.githubusercontent.com/indelingDanil/MyAppVPN-subs/output/vless.txt | 500 |\n| morpheusadam/v2ray-config REALITY | https://raw.githubusercontent.com/morpheusadam/v2ray-config/main/subs/bundles/reality.txt | 10000 |
 
 Исходный репозиторий включает MIT-лицензию. Его опубликованный raw-feed содержит несколько протоколов; SemkaVPN оставляет только VLESS. Атрибуция источника сохраняется в панели и документации. Сами серверы принадлежат сторонним операторам, не SemkaVPN и не обязательно владельцу агрегатора.
 
-Оба активных агрегатора содержат MIT-лицензии; ссылки на издателей сохраняются в документации. Сами серверы принадлежат сторонним операторам, поэтому проверка соединения не является аудитом их безопасности или гарантией приватности. Другие найденные feed-источники записаны в `config/sources.yaml` как отключённые кандидаты. Например, HiddenIO был временно недоступен из GitHub Actions (`Connection refused`), а для части других источников не удалось найти ясные условия перепубликации. Подробности и ссылки: [UPSTREAMS.md](UPSTREAMS.md).
+Все три активных upstream-репозитория содержат MIT-лицензии; ссылки на издателей сохраняются в документации. Сами серверы принадлежат сторонним операторам, поэтому проверка соединения не является аудитом их безопасности или гарантией приватности. Новый REALITY-feed содержит более 11 тысяч строк VLESS на стороне источника; SemkaVPN ограничивает импорт 10 000 записями за запуск и проверяет до 360 кандидатов за час. Дополнительные кандидаты `mehrtat/vless-collector`, `dfantomasd/MyVPN-subscription` и `splatedk-web/vless-splate-configs-country` проверены по свежести и формату, но оставлены отключёнными до прояснения условий перепубликации. HiddenIO временно недоступен из GitHub Actions (`Connection refused`). Подробности и ссылки: [UPSTREAMS.md](UPSTREAMS.md).
 
 ## Подписки
 
