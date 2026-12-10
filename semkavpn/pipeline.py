@@ -3,7 +3,7 @@ from __future__ import annotations
 import base64
 import json
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 from statistics import median
 
@@ -19,6 +19,7 @@ from .state import (
     load_state,
     merge_discovered,
     prune_state,
+    parse_time,
     record_probe,
     save_state,
     utc_now,
@@ -170,9 +171,8 @@ def run_pipeline(
         "active": sum(
             1 for r in state["nodes"].values()
             if r.get("status") == "active"
-            and (record_time := r.get("last_success_at"))
-            and (parsed_success := __import__("semkavpn.state", fromlist=["parse_time"]).parse_time(record_time))
-            and parsed_success >= now - __import__("datetime").timedelta(hours=grace_hours)
+            and (last_success := parse_time(r.get("last_success_at")))
+            and last_success >= now - timedelta(hours=grace_hours)
         ),
         "suspect": sum(1 for r in state["nodes"].values() if r.get("status") == "suspect"),
         "dead": sum(1 for r in state["nodes"].values() if r.get("status") == "dead"),
