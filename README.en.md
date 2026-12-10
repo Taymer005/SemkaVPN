@@ -13,7 +13,7 @@ Scan the QR code with Keeper or open the link. No amount is prefilled; choose th
 
 ## Current mode
 
-The public dashboard is deployed through GitHub Pages. The project collects from **735754647/Free-Nodes**, **indelingDanil/MyAppVPN-subs**, and the **morpheusadam/v2ray-config REALITY** bundle. The collector keeps VLESS entries only, checks them through Xray-core, the engine used by Happ, and publishes up to 90 successful configurations. Node labels use `SemkaVPN - Germany #1`, `SemkaVPN - Germany #2`, and so on, with independent numbering for each country.
+The public dashboard is deployed through GitHub Pages. The project collects from two text feeds and the dynamic JSON results of **[tiagorrg/vless-checker](https://github.com/tiagorrg/vless-checker)**, which refreshes every 30 minutes. SemkaVPN imports only its ordinary full-tunnel country groups, checks VLESS nodes through Xray-core, and refreshes the subscription hourly. The last published SemkaVPN feed is also reused as a retention source. Recently verified nodes remain available across upstream rotations and are rechecked over time; three consecutive confirmed failures remove a node. Output is capped at 90 nodes.
 
 - Status dashboard: https://taymer005.github.io/SemkaVPN/
 - Status JSON: https://taymer005.github.io/SemkaVPN/status.json
@@ -23,8 +23,11 @@ The public dashboard is deployed through GitHub Pages. The project collects from
 
 - Collects VLESS entries from configured feeds.
 - Parses VLESS URIs and Base64 subscriptions.
-- Checks connectivity through Xray-core, matching Happ's runtime. Only nodes that pass a successful probe in the current run are published.
-- Selects up to 90 nodes using successful Xray-core probe results and latency, ordered from lowest measured latency to highest.
+- Checks connectivity through Xray-core, matching Happ's runtime.
+- Retains recently verified nodes between refreshes, even if they are omitted from the latest upstream snapshot.
+- Rotates the hourly probe budget across suspect, active, and new nodes; up to 180 new candidates are checked per run.
+- Removes a node after three consecutive confirmed failures; inconclusive infrastructure errors do not count as node failures.
+- Selects up to 90 recently verified nodes and orders them by measured latency.
 - Publishes TXT and Base64 subscriptions at stable URLs.
 - Runs the refresh pipeline hourly.
 - Stores only anonymized health metadata in Actions Cache; raw URIs, UUIDs, server hosts, and feed URLs are not cached.
@@ -32,16 +35,18 @@ The public dashboard is deployed through GitHub Pages. The project collects from
 
 ## Sources
 
-Active source:
+| Source | URL | Cap | Role |
+|---|---|---:|---|
+| 735754647/Free-Nodes | https://735754647.github.io/Free-Nodes/v2ray-raw.txt | 1000 | public text feed |
+| indelingDanil/MyAppVPN-subs | https://raw.githubusercontent.com/indelingDanil/MyAppVPN-subs/output/vless.txt | 500 | VLESS feed |
+| tiagorrg/vless-checker | https://raw.githubusercontent.com/tiagorrg/vless-checker/main/docs/keys.json | 250 | JSON results refreshed every 30 minutes |
+| SemkaVPN previous subscription | https://taymer005.github.io/SemkaVPN/subscriptions/vless.txt | 90 | retention and re-checking |
 
-| Source | URL | Limit |
-|---|---|---:|
-| 735754647/Free-Nodes | https://735754647.github.io/Free-Nodes/v2ray-raw.txt | 1000 |
-| indelingDanil/MyAppVPN-subs | https://raw.githubusercontent.com/indelingDanil/MyAppVPN-subs/output/vless.txt | 500 |\n| morpheusadam/v2ray-config REALITY | https://raw.githubusercontent.com/morpheusadam/v2ray-config/main/subs/bundles/reality.txt | 10000 |
+Only ordinary full-tunnel country groups are imported from the JSON feed. White-list routing groups are excluded. The collector validates the upstream `updated_at` timestamp and rejects data older than four hours.
 
-The upstream repository includes an MIT license. Its published raw feed contains multiple protocols; SemkaVPN keeps VLESS only. Source attribution is retained in the dashboard and documentation. The actual servers are operated by third parties, not by SemkaVPN and not necessarily by the aggregator owner.
+The tiagorrg checker code is MIT-licensed; its README identifies [igareck/vpn-configs-for-russia](https://github.com/igareck/vpn-configs-for-russia) as its upstream data source, and that repository is GPL-3.0. SemkaVPN preserves both attributions. These licenses do not audit individual servers or prove that each operator is affiliated with the feed owner. Servers are run by third parties.
 
-All three active upstream repositories include MIT licenses and are attributed in the documentation. The actual servers are operated by third parties, so a successful connectivity check is not a security or privacy audit. The new REALITY bundle contains more than 11,000 VLESS lines upstream; SemkaVPN caps this source at 10,000 parsed entries and checks up to 360 candidates per run. Additional candidates `mehrtat/vless-collector`, `dfantomasd/MyVPN-subscription`, and `splatedk-web/vless-splate-configs-country` were inspected for freshness and format but remain disabled until downstream redistribution terms are clear. HiddenIO was unreachable from GitHub Actions (`Connection refused`). See [UPSTREAMS.md](UPSTREAMS.md).
+The large morpheusadam REALITY bundle is disabled because it produced too many candidates for too few successful Xray checks. Other reviewed candidates remain disabled pending clearer redistribution terms. See [UPSTREAMS.md](UPSTREAMS.md).
 
 ## Subscription endpoints
 
