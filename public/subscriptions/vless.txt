@@ -1,0 +1,2 @@
+# SemkaVPN VLESS-only subscription
+# This file is populated after authorized sources are configured and checks pass.
