@@ -239,6 +239,7 @@ def run_pipeline(
             "found": len(nodes),
             "ok": error is None,
             "fallback": bool(source.get("fallback", False)),
+            "updated_at": source.get("upstream_updated_at"),
             "error": error,
         })
         for node in nodes:
