@@ -214,7 +214,7 @@ def fetch_source(source: dict, timeout: int, max_bytes: int, user_agent: str) ->
             entries = _extract_json_uris(data, source.get("json_sections"))
             if not entries:
                 return [], "JSON source contained no VLESS entries in selected sections"
-            text = "\\n".join(entries)
+            text = "\n".join(entries)
         nodes = parse_subscription(text, source=str(source.get("name", host)))
         return nodes[:int(source.get("max_nodes", 2000))], None
     except (urllib.error.URLError, TimeoutError, OSError, ValueError, TypeError, UnicodeError) as exc:
