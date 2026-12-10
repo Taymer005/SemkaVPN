@@ -9,15 +9,30 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: semkavpn-ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   test:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - name: Check out source
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Set up Python
+        uses: actions/setup-python@v5
         with:
           python-version: "3.12"
           cache: pip
-      - run: python -m pip install -e ".[dev]"
-      - run: python -m compileall -q semkavpn
-      - run: python -m pytest
+      - name: Install project and development tools
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[dev]"
+      - name: Compile package
+        run: python -m compileall -q semkavpn
+      - name: Lint
+        run: python -m ruff check semkavpn tests
+      - name: Run test suite
+        run: python -m pytest
