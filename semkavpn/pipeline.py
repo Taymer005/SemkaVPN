@@ -160,8 +160,26 @@ def run_pipeline(
     save_state(state_path, state)
 
     grace_hours = int(probe_cfg.get("active_grace_hours", 36))
+    eligible_by_key = {
+        record["key"]: record
+        for record in active_records(state, grace_hours=grace_hours, now=now)
+        if record.get("key") in discovered_by_key
+    }
+    # Current-run successes are definitive candidates for this publication,
+    # even if a restored state snapshot carried an older status representation.
+    for key, result in results.items():
+        if result.status == "success" and key in discovered_by_key:
+            record = dict(state["nodes"][key])
+            record["status"] = "active"
+            record["last_success_at"] = iso(now)
+            eligible_by_key[key] = record
+
     active = [
-        record for record in active_records(state, grace_hours=grace_hours, now=now)
+        record for record in active_records(
+            {"nodes": list(eligible_by_key.values())},
+            grace_hours=grace_hours,
+            now=now,
+        )
         if record.get("key") in discovered_by_key
         and discovered_by_key[record["key"]].protocol == "vless"
         and discovered_by_key[record["key"]].uri.lower().startswith("vless://")
