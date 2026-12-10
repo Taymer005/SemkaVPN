@@ -107,14 +107,14 @@
   </section>
 
   <section class="metrics" aria-label="Основные показатели">
-    <div class="panel metric"><label>В подписке</label><strong id="published">—</strong><small>из 200 возможных узлов</small></div>
+    <div class="panel metric"><label>В подписке</label><strong id="published">—</strong><small>из 90 возможных узлов</small></div>
     <div class="panel metric"><label>Активные</label><strong id="active">—</strong><small>успешная проверка в окне 1 ч</small></div>
     <div class="panel metric"><label>Повторная проверка</label><strong id="suspect">—</strong><small>временные сбои, не удалены</small></div>
     <div class="panel metric"><label>Задержка</label><strong id="latency">—</strong><small>медиана успешных проверок</small></div>
   </section>
 
   <section class="panel progresspanel">
-    <div class="row"><h2 class="section-title">Заполнение подписки</h2><span id="progress-label" class="muted">0 / 200</span></div>
+    <div class="row"><h2 class="section-title">Заполнение подписки</h2><span id="progress-label" class="muted">0 / 90</span></div>
     <div class="track"><div id="progress" class="fill"></div></div>
     <p class="muted" id="progress-note">Публикуются только проверенные VLESS-конфигурации. Фиктивные записи не добавляются.</p>
   </section>
@@ -233,14 +233,14 @@ fetch("status.json", {cache:"no-store"})
     $("last-success").textContent = dateFmt(s.last_node_success_at);
     const diag = s.probe_diagnostics || {};
     $("probe-diagnostics").textContent = Object.entries(diag).map(([k,v]) => `${k}: ${v}`).join(" · ") || "Нет отказов";
-    const count = Math.min(200, Math.max(0, Number(s.published_nodes) || 0));
-    const target = Number(s.target_nodes) || 200;
+    const count = Math.min(90, Math.max(0, Number(s.published_nodes) || 0));
+    const target = Number(s.target_nodes) || 90;
     $("progress").style.width = Math.min(100, count / target * 100) + "%";
     $("progress-label").textContent = fmt(count) + " / " + fmt(target);
     $("progress-note").textContent = s.health === "setup_required"
       ? "Публичная раздача отключена: одобренные источники не подключены."
       : s.target_reached
-        ? "Цель достигнута: опубликовано 200 подтверждённых конфигураций."
+        ? "Цель достигнута: опубликовано 90 подтверждённых конфигураций."
         : "До цели не хватает " + fmt(Math.max(0, target - count)) + " подтверждённых узлов. Фиктивные записи не добавляются.";
     $("source-count").textContent = fmt(s.sources_configured ?? 0) + " подключено";
     renderSources(s.sources);
