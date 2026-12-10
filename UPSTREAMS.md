@@ -11,7 +11,7 @@ The first feed contains multiple protocols; SemkaVPN accepts VLESS only. The sec
 
 ## What SemkaVPN can and cannot generate
 
-SemkaVPN collects existing VLESS subscription entries, validates their syntax, checks connectivity through sing-box, ranks the successful nodes, and republishes a refreshed subscription. It cannot create a working remote VPN server from a random string. A new VLESS entry must point to a real server that already exists.
+SemkaVPN collects existing VLESS subscription entries, validates their syntax, checks connectivity through Xray-core, matching Happ's runtime, ranks the successful nodes, and republishes a refreshed subscription. It cannot create a working remote VPN server from a random string. A new VLESS entry must point to a real server that already exists.
 
 The public output is capped at 90 verified VLESS nodes. This is a maximum, not a promise that 90 nodes will be available. Each published URI receives a display name in the format `SemkaVPN - Country #N`. Country names are read from upstream country labels/flags; numbering restarts independently for each country. Nodes without a reliable country label are marked `Неизвестно` rather than having a country guessed.
 
@@ -53,15 +53,17 @@ Replace the example URL with a real feed you own or have explicit permission to 
 
 ## Publishing behavior
 
+The probe engine is pinned Xray-core. The generated Xray profile mirrors the VLESS URI transport and security fields and sends a bounded HTTPS request through a local SOCKS inbound. This is closer to Happ than a sing-box-only check, but client networks, ISP filtering, and server changes can still produce different results.
+
 - Only VLESS entries are accepted.
 - The collector validates HTTPS source URLs, rejects private/local source addresses, and applies request-size and timeout limits.
-- Up to 360 new candidates are eligible for checking per run; sing-box tests each selected node by making a bounded HTTPS connectivity request.
+- Up to 360 new candidates are eligible for checking per run; Xray-core tests each selected node by making a bounded HTTPS connectivity request.
 - Nodes are ranked using recent success history and measured latency.
 - A node is removed after three confirmed failures; inconclusive infrastructure failures do not count as node failures.
 - The output is capped at 90 entries.
 - A failed or incomplete refresh must not replace the last known-good subscription.
 - Stable TXT and Base64 subscription URLs are published through GitHub Pages.
 
-The probe proves only that one test request worked from the GitHub Actions runner at that moment. It does not guarantee speed, availability from every country/network, server integrity, or privacy.
+The probe proves only that one test request succeeded through Xray-core from the GitHub Actions runner at that moment. It does not guarantee speed, availability from every country/network, server integrity, or privacy.
 
 Do not use unknown public proxies for passwords, payments, private messages, or other sensitive traffic. A proxy operator may observe a client's IP address and connection metadata.
