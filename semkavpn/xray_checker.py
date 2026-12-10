@@ -54,8 +54,9 @@ def _valid_reality_key(value: str) -> bool:
     try:
         encoded = value.encode("ascii")
         encoded += b"=" * ((4 - len(encoded) % 4) % 4)
-        return len(base64.urlsafe_b64decode(encoded)) == 32
-    except (ValueError, UnicodeEncodeError):
+        decoded = base64.b64decode(encoded, altchars=b"-_", validate=True)
+        return len(decoded) == 32
+    except (ValueError, UnicodeEncodeError, binascii.Error):
         return False
 
 
@@ -143,7 +144,7 @@ def build_xray_outbound(node: ParsedNode) -> dict | None:
     stream_settings = {"network": network, **stream_security}
 
     if network == "ws":
-        ws_settings = {"path": unquote(query.get("path", ""))}
+        ws_settings = {"path": query.get("path", "")}
         host_header = _first(query, "host")
         if host_header:
             ws_settings["headers"] = {"Host": host_header.split(",")[0].strip()}
@@ -168,7 +169,7 @@ def build_xray_outbound(node: ParsedNode) -> dict | None:
         extra = query.get("extra")
         if extra:
             try:
-                decoded_extra = json.loads(unquote(extra))
+                decoded_extra = json.loads(extra)
             except (json.JSONDecodeError, TypeError):
                 return None
             if not isinstance(decoded_extra, dict):
