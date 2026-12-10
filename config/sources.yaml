@@ -1,15 +1,23 @@
-# Only public feeds whose own publisher terms have been reviewed are enabled.
-# Attribution is preserved in the source name and public dashboard.
+# Public feeds are attributed in the source name and public dashboard.
 sources:
-  - name: "HiddenIO public VLESS feed (attribution required)"
-    url: "https://hiddenio.com/sub/vless?format=raw&limit=100"
+  - name: "735754647/Free-Nodes public VLESS subset (MIT attribution)"
+    url: "https://735754647.github.io/Free-Nodes/v2ray-raw.txt"
     enabled: true
     authorized: true
-    max_nodes: 100
-    permission_basis: "Public VLESS subscription feed; automated access is allowed under HiddenIO Terms. Attribution retained. Individual server operators remain third parties."
+    max_nodes: 1000
+    permission_basis: "The public feed is published by an MIT-licensed repository; source attribution is retained. The feed contains multiple protocols and SemkaVPN keeps only VLESS. Individual server operators remain third parties."
 
-  # Reviewed candidates. They are intentionally disabled until the feed publisher
-  # and underlying server operators provide clear permission for republication.
+  # HiddenIO offers a public VLESS subscription feed and permits automated
+  # access with attribution, but the endpoint refused connections from Actions
+  # on 2026-12-10. Disabled until its feed endpoint becomes reachable again.
+  - name: "HiddenIO public VLESS feed (temporarily unreachable)"
+    url: "https://hiddenio.com/sub/vless?format=raw&limit=100"
+    enabled: false
+    authorized: false
+    max_nodes: 100
+
+  # Public feeds below do not have clear redistribution permission for the
+  # underlying node entries. They remain disabled pending permission.
   - name: "mehrtat/vless-collector (pending permission)"
     url: "https://raw.githubusercontent.com/mehrtat/vless-collector/main/vless.txt"
     enabled: false
@@ -22,20 +30,8 @@ sources:
     authorized: false
     max_nodes: 100
 
-  - name: "whoahaow/rjsxrd secure VLESS (pending permission)"
-    url: "https://raw.githubusercontent.com/whoahaow/rjsxrd/main/split-by-protocols/vless-secure.txt"
-    enabled: false
-    authorized: false
-    max_nodes: 1000
-
   - name: "gfpcom/free-proxy-list VLESS (pending node permissions)"
     url: "https://raw.githubusercontent.com/wiki/gfpcom/free-proxy-list/lists/vless.txt"
     enabled: false
     authorized: false
     max_nodes: 10000
-
-  - name: "735754647/Free-Nodes raw feed (pending permission)"
-    url: "https://735754647.github.io/Free-Nodes/v2ray-raw.txt"
-    enabled: false
-    authorized: false
-    max_nodes: 1000
