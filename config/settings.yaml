@@ -6,7 +6,7 @@ collector:
 
 probe:
   max_checks_per_run: 360
-  new_nodes_per_run: 240
+  new_nodes_per_run: 60
   concurrency: 8
   node_timeout_seconds: 12
   failure_threshold: 3
