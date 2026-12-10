@@ -90,33 +90,31 @@ def test_pipeline_publishes_only_verified_vless_and_redacts_source_url(tmp_path,
 
 
 def test_pipeline_clears_previous_subscription_when_no_sources_are_configured(tmp_path, monkeypatch):
-    from pathlib import Path
-
     monkeypatch.delenv("SEMKAVPN_SOURCES_JSON", raising=False)
     sources_file = tmp_path / "sources.yaml"
-    sources_file.write_text("sources: []\\n", encoding="utf-8")
+    sources_file.write_text("sources: []\n", encoding="utf-8")
     settings_file = tmp_path / "settings.yaml"
     settings_file.write_text(
-        "collector:\\n  max_sources: 5\\n"
-        "probe:\\n  max_checks_per_run: 10\\n  new_nodes_per_run: 10\\n"
-        "  concurrency: 2\\n  node_timeout_seconds: 4\\n"
-        "  failure_threshold: 3\\n  active_grace_hours: 36\\n"
-        "publisher:\\n  min_active_nodes_to_replace: 1\\n  max_output_nodes: 90\\n",
+        "collector:\n  max_sources: 5\n"
+        "probe:\n  max_checks_per_run: 10\n  new_nodes_per_run: 10\n"
+        "  concurrency: 2\n  node_timeout_seconds: 4\n"
+        "  failure_threshold: 3\n  active_grace_hours: 36\n"
+        "publisher:\n  min_active_nodes_to_replace: 1\n  max_output_nodes: 90\n",
         encoding="utf-8",
     )
     output = tmp_path / "public"
     subscriptions = output / "subscriptions"
     subscriptions.mkdir(parents=True)
     (subscriptions / "all.txt").write_text(
-        "vless://11111111-1111-4111-8111-111111111111@old.example:443\\n",
+        "vless://11111111-1111-4111-8111-111111111111@old.example:443\n",
         encoding="utf-8",
     )
     (subscriptions / "vless.txt").write_text(
-        "vless://11111111-1111-4111-8111-111111111111@old.example:443\\n",
+        "vless://11111111-1111-4111-8111-111111111111@old.example:443\n",
         encoding="utf-8",
     )
-    (subscriptions / "vless.b64").write_text("stale-base64\\n", encoding="utf-8")
-    (subscriptions / "base64.txt").write_text("stale-base64\\n", encoding="utf-8")
+    (subscriptions / "vless.b64").write_text("stale-base64\n", encoding="utf-8")
+    (subscriptions / "base64.txt").write_text("stale-base64\n", encoding="utf-8")
 
     status = run_pipeline(
         sources_file,
