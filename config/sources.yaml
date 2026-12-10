@@ -32,6 +32,37 @@ sources:
     max_nodes: 250
     permission_basis: "Publicly published full-tunnel country result feed intended for end-user VPN imports; SemkaVPN keeps attribution to tiagorrg/vless-checker and its stated upstream igareck/vpn-configs-for-russia. Only ordinary country groups are ingested; white-list routing groups are excluded. Snapshots up to 72 hours old are accepted as candidates because every node is independently rechecked by Xray before publication. Individual server operators remain third parties."
 
+
+  - name: "Au1rxx/free-vpn-subscriptions VLESS shard 1 (MIT attribution)"
+    url: "https://raw.githubusercontent.com/Au1rxx/free-vpn-subscriptions/main/output/protocol/vless/v2ray-base64-0001.txt"
+    metadata_url: "https://raw.githubusercontent.com/Au1rxx/free-vpn-subscriptions/main/output/manifest.json"
+    updated_at_field: generated_at
+    max_age_hours: 36
+    enabled: true
+    authorized: true
+    max_nodes: 2000
+    permission_basis: "Dedicated public VLESS shard from an MIT-licensed repository. SemkaVPN retains attribution and independently rechecks candidates through Xray. Individual server operators remain third parties."
+
+  - name: "Au1rxx/free-vpn-subscriptions VLESS shard 2 (MIT attribution)"
+    url: "https://raw.githubusercontent.com/Au1rxx/free-vpn-subscriptions/main/output/protocol/vless/v2ray-base64-0002.txt"
+    metadata_url: "https://raw.githubusercontent.com/Au1rxx/free-vpn-subscriptions/main/output/manifest.json"
+    updated_at_field: generated_at
+    max_age_hours: 36
+    enabled: true
+    authorized: true
+    max_nodes: 2000
+    permission_basis: "Dedicated public VLESS shard from an MIT-licensed repository. SemkaVPN retains attribution and independently rechecks candidates through Xray. Individual server operators remain third parties."
+
+  - name: "Au1rxx/free-vpn-subscriptions VLESS shard 3 (MIT attribution)"
+    url: "https://raw.githubusercontent.com/Au1rxx/free-vpn-subscriptions/main/output/protocol/vless/v2ray-base64-0003.txt"
+    metadata_url: "https://raw.githubusercontent.com/Au1rxx/free-vpn-subscriptions/main/output/manifest.json"
+    updated_at_field: generated_at
+    max_age_hours: 36
+    enabled: true
+    authorized: true
+    max_nodes: 2000
+    permission_basis: "Dedicated public VLESS shard from an MIT-licensed repository. SemkaVPN retains attribution and independently rechecks candidates through Xray. Individual server operators remain third parties."
+
   - name: "SemkaVPN previous verified subscription (retention feed)"
     url: "https://taymer005.github.io/SemkaVPN/subscriptions/vless.txt"
     enabled: true

@@ -1,4 +1,6 @@
+import base64
 import json
+from datetime import UTC, datetime
 
 import pytest
 
@@ -74,7 +76,7 @@ def test_live_repository_uses_refreshed_checker_and_retention_feed(monkeypatch):
 
     sources = load_sources(source_file)
 
-    assert len(sources) == 4
+    assert len(sources) == 7
     assert sources[0]["name"] == "735754647/Free-Nodes public feed (MIT attribution)"
     assert sources[0]["url"] == "https://735754647.github.io/Free-Nodes/v2ray-raw.txt"
     assert sources[0]["authorized"] is True
@@ -90,8 +92,17 @@ def test_live_repository_uses_refreshed_checker_and_retention_feed(monkeypatch):
     assert sources[2]["json_sections"] == [
         "baltics", "finland", "germany", "sweden", "netherlands", "poland", "other_countries"
     ]
-    assert sources[3]["fallback"] is True
-    assert sources[3]["url"] == "https://taymer005.github.io/SemkaVPN/subscriptions/vless.txt"
+    for index in range(3, 6):
+        assert sources[index]["name"].startswith(
+            f"Au1rxx/free-vpn-subscriptions VLESS shard {index - 2}"
+        )
+        assert sources[index]["authorized"] is True
+        assert sources[index]["metadata_url"].endswith("/output/manifest.json")
+        assert sources[index]["updated_at_field"] == "generated_at"
+        assert sources[index]["max_age_hours"] == 36
+        assert sources[index]["max_nodes"] == 2000
+    assert sources[6]["fallback"] is True
+    assert sources[6]["url"] == "https://taymer005.github.io/SemkaVPN/subscriptions/vless.txt"
 
 
 
@@ -173,3 +184,122 @@ def test_fetch_json_source_parses_multiple_vless_entries(tmp_path, monkeypatch):
 
     assert error is None
     assert {node.host for node in nodes} == {"one.example", "two.example"}
+
+
+def test_base64_text_source_uses_manifest_timestamp_before_parsing(tmp_path, monkeypatch):
+    from semkavpn import collector
+
+    uri = (
+        "vless://11111111-1111-4111-8111-111111111111"
+        "@one.example:443?security=tls#One"
+    )
+    feed_payload = base64.b64encode(uri.encode("utf-8"))
+    manifest_payload = json.dumps({
+        "generated_at": datetime.now(UTC).isoformat(),
+    }).encode("utf-8")
+
+    class FakeResponse:
+        def __init__(self, url, payload):
+            self.url = url
+            self.payload = payload
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return None
+
+        def geturl(self):
+            return self.url
+
+        def read(self, _limit):
+            return self.payload
+
+    class FakeOpener:
+        def open(self, request, timeout):
+            assert timeout == 5
+            if request.full_url.endswith("manifest.json"):
+                return FakeResponse(request.full_url, manifest_payload)
+            return FakeResponse(request.full_url, feed_payload)
+
+    monkeypatch.setattr(collector, "_validate_public_host", lambda _host: None)
+    monkeypatch.setattr(
+        collector.urllib.request,
+        "build_opener",
+        lambda *_handlers: FakeOpener(),
+    )
+
+    source = {
+        "name": "base64-vless",
+        "url": "https://feed.example/vless.b64",
+        "metadata_url": "https://feed.example/manifest.json",
+        "updated_at_field": "generated_at",
+        "max_age_hours": 36,
+        "max_nodes": 10,
+    }
+    nodes, error = collector.fetch_source(
+        source,
+        timeout=5,
+        max_bytes=100_000,
+        user_agent="SemkaVPN/test",
+    )
+
+    assert error is None
+    assert len(nodes) == 1
+    assert nodes[0].host == "one.example"
+    assert source["upstream_updated_at"]
+
+
+def test_base64_text_source_rejects_stale_manifest_before_fetching_feed(monkeypatch):
+    from semkavpn import collector
+
+    manifest_payload = json.dumps({
+        "generated_at": "2020-01-01T00:00:00Z",
+    }).encode("utf-8")
+
+    class FakeResponse:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return None
+
+        def geturl(self):
+            return "https://feed.example/manifest.json"
+
+        def read(self, _limit):
+            return manifest_payload
+
+    class FakeOpener:
+        def __init__(self):
+            self.calls = 0
+
+        def open(self, request, timeout):
+            self.calls += 1
+            return FakeResponse()
+
+    opener = FakeOpener()
+    monkeypatch.setattr(collector, "_validate_public_host", lambda _host: None)
+    monkeypatch.setattr(
+        collector.urllib.request,
+        "build_opener",
+        lambda *_handlers: opener,
+    )
+
+    nodes, error = collector.fetch_source(
+        {
+            "name": "stale-base64-vless",
+            "url": "https://feed.example/vless.b64",
+            "metadata_url": "https://feed.example/manifest.json",
+            "updated_at_field": "generated_at",
+            "max_age_hours": 36,
+            "max_nodes": 10,
+        },
+        timeout=5,
+        max_bytes=100_000,
+        user_agent="SemkaVPN/test",
+    )
+
+    assert nodes == []
+    assert error == "source is older than 36 hours"
+    assert opener.calls == 1

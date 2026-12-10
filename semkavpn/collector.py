@@ -111,13 +111,34 @@ def load_sources(path: str | Path, max_sources: int = 25) -> list[dict]:
                 or any(not isinstance(item, str) or not item for item in sections)
             ):
                 raise ValueError(f"source {name} json_sections must be a non-empty list of names")
-            max_age = source.get("max_age_hours")
-            if max_age is not None and (
-                not isinstance(max_age, (int, float))
-                or isinstance(max_age, bool)
-                or not 1 <= max_age <= 168
-            ):
-                raise ValueError(f"source {name} max_age_hours must be from 1 to 168")
+
+        metadata_url = source.get("metadata_url")
+        if metadata_url is not None:
+            if not isinstance(metadata_url, str) or not metadata_url.strip():
+                raise ValueError(f"source {name} metadata_url must be a non-empty HTTPS URL")
+            metadata_parsed = urlparse(metadata_url.strip())
+            if metadata_parsed.scheme != "https" or not metadata_parsed.hostname:
+                raise ValueError(f"source {name} metadata_url must use HTTPS")
+            if metadata_parsed.username or metadata_parsed.password or len(metadata_url) > 4096:
+                raise ValueError(f"source {name} metadata_url is invalid")
+
+        max_age = source.get("max_age_hours")
+        if max_age is not None and (
+            not isinstance(max_age, (int, float))
+            or isinstance(max_age, bool)
+            or not 1 <= max_age <= 168
+        ):
+            raise ValueError(f"source {name} max_age_hours must be from 1 to 168")
+        if max_age is not None and source_format != "json" and not metadata_url:
+            raise ValueError(
+                f"source {name} text max_age_hours requires metadata_url"
+            )
+        if metadata_url and max_age is None:
+            raise ValueError(
+                f"source {name} metadata_url requires max_age_hours"
+            )
+        if metadata_url:
+            source["metadata_url"] = metadata_url.strip()
 
         # Keep the resolved URL only in memory. It is never written to the public status file.
         source["url"] = url_value.strip()
@@ -167,6 +188,20 @@ def _parse_source_timestamp(value: object) -> datetime | None:
     return parsed.astimezone(UTC)
 
 
+def _source_age_error(value: object, source: dict, field_name: str) -> str | None:
+    updated_at = _parse_source_timestamp(value)
+    if updated_at is None:
+        return f"source metadata has no valid {field_name} timestamp"
+    source["upstream_updated_at"] = updated_at.isoformat().replace("+00:00", "Z")
+    age_seconds = (datetime.now(UTC) - updated_at).total_seconds()
+    max_age_hours = float(source["max_age_hours"])
+    if age_seconds < -300:
+        return "source timestamp is unexpectedly in the future"
+    if age_seconds > max_age_hours * 3600:
+        return f"source is older than {max_age_hours:g} hours"
+    return None
+
+
 def _safe_error(exc: Exception, source_url: str) -> str:
     message = str(exc).replace(source_url, "[source URL redacted]")
     message = re.sub(r"https?://[^\s'\"]+", "[URL redacted]", message)
@@ -178,6 +213,41 @@ def fetch_source(source: dict, timeout: int, max_bytes: int, user_agent: str) ->
     host = urlparse(url).hostname
     try:
         _validate_public_host(host or "")
+        opener = urllib.request.build_opener(SafeRedirectHandler())
+
+        # Some text/base64 feeds publish their generation timestamp in a
+        # separate manifest. Validate that manifest before accepting the feed.
+        metadata_url = source.get("metadata_url")
+        if metadata_url:
+            metadata_url = str(metadata_url)
+            metadata_host = urlparse(metadata_url).hostname
+            _validate_public_host(metadata_host or "")
+            metadata_request = urllib.request.Request(
+                metadata_url,
+                headers={
+                    "User-Agent": user_agent,
+                    "Accept": "application/json",
+                },
+            )
+            with opener.open(metadata_request, timeout=timeout) as metadata_response:
+                metadata_final = urlparse(metadata_response.geturl())
+                if metadata_final.scheme != "https":
+                    return [], "metadata redirected to non-HTTPS URL"
+                _validate_public_host(metadata_final.hostname or "")
+                metadata_raw = metadata_response.read(max_bytes + 1)
+                if len(metadata_raw) > max_bytes:
+                    return [], f"metadata exceeded {max_bytes} byte limit"
+            metadata = json.loads(metadata_raw.decode("utf-8-sig", errors="replace"))
+            metadata_field = str(source.get("updated_at_field", "generated_at"))
+            timestamp_value = (
+                metadata.get(metadata_field)
+                if isinstance(metadata, dict)
+                else None
+            )
+            age_error = _source_age_error(timestamp_value, source, metadata_field)
+            if age_error:
+                return [], age_error
+
         request = urllib.request.Request(
             url,
             headers={
@@ -185,7 +255,6 @@ def fetch_source(source: dict, timeout: int, max_bytes: int, user_agent: str) ->
                 "Accept": "application/json,text/plain,application/octet-stream;q=0.9,*/*;q=0.5",
             },
         )
-        opener = urllib.request.build_opener(SafeRedirectHandler())
         with opener.open(request, timeout=timeout) as response:
             final_url = urlparse(response.geturl())
             if final_url.scheme != "https":
@@ -198,19 +267,14 @@ def fetch_source(source: dict, timeout: int, max_bytes: int, user_agent: str) ->
         if source.get("format", "text") == "json":
             data = json.loads(text)
             max_age_hours = source.get("max_age_hours")
-            if max_age_hours is not None:
+            if max_age_hours is not None and not source.get("metadata_url"):
                 updated_field = str(source.get("updated_at_field", "updated_at"))
-                updated_at = _parse_source_timestamp(
+                timestamp_value = (
                     data.get(updated_field) if isinstance(data, dict) else None
                 )
-                if updated_at is None:
-                    return [], f"JSON source has no valid {updated_field} timestamp"
-                source["upstream_updated_at"] = updated_at.isoformat().replace("+00:00", "Z")
-                age_seconds = (datetime.now(UTC) - updated_at).total_seconds()
-                if age_seconds < -300:
-                    return [], "JSON source timestamp is unexpectedly in the future"
-                if age_seconds > float(max_age_hours) * 3600:
-                    return [], f"JSON source is older than {max_age_hours} hours"
+                age_error = _source_age_error(timestamp_value, source, updated_field)
+                if age_error:
+                    return [], age_error
             entries = _extract_json_uris(data, source.get("json_sections"))
             if not entries:
                 return [], "JSON source contained no VLESS entries in selected sections"
