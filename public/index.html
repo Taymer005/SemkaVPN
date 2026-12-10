@@ -87,7 +87,7 @@
   <section class="hero">
     <div class="eyebrow"><span class="dot"></span> Open source · VLESS network</div>
     <h1>Подписка.<br><span>Под контролем.</span></h1>
-    <p class="lead">SemkaVPN собирает публичные VLESS-записи, проверяет их через Xray-core и обновляет подписку каждый час. Сейчас подключён публичный V2Ray/Xray-feed 735754647/Free-Nodes; в подписку попадают только VLESS-записи, прошедшие проверку.</p>
+    <p class="lead">SemkaVPN собирает VLESS из обновляемых фидов, проверяет соединение через Xray-core и обновляет подписку каждый час. Динамический JSON-фид tiagorrg/vless-checker обновляется каждые 30 минут. Недавно подтверждённые узлы сохраняются между запусками и перепроверяются в ротации; после трёх последовательных подтверждённых отказов узел исключается.</p>
     <div class="statusline">
       <span id="health" class="badge warn">Загрузка статуса</span>
       <span id="updated" class="subtle">Получаем данные последней проверки…</span>
@@ -153,11 +153,11 @@
   </section>
 
   <div class="notice">
-    <b>Важно о приватности.</b> Проверка подтверждает только доступность тестового HTTPS-запроса из среды GitHub Actions. Она не является аудитом безопасности и не гарантирует анонимность или работу из любой сети. Оператор стороннего сервера может видеть IP-адрес клиента и метаданные соединения. SemkaVPN не владеет этими серверами. Источники: <a href="https://github.com/735754647/Free-Nodes">735754647/Free-Nodes</a>, <a href="https://github.com/indelingDanil/MyAppVPN-subs">indelingDanil/MyAppVPN-subs</a> и <a href="https://github.com/morpheusadam/v2ray-config">morpheusadam/v2ray-config</a>; проект агрегирует публичные записи и не управляет отдельными серверами. Не используй неизвестные прокси для паролей, платежей и другой чувствительной информации. Подробнее об источниках: <a href="https://github.com/Taymer005/SemkaVPN/blob/main/UPSTREAMS.md">UPSTREAMS.md</a>.
+    <b>Важно о приватности.</b> Проверка подтверждает только доступность тестового HTTPS-запроса из среды GitHub Actions. Она не является аудитом безопасности и не гарантирует анонимность или работу из любой сети. Оператор стороннего сервера может видеть IP-адрес клиента и метаданные соединения. SemkaVPN не владеет этими серверами. Источники: <a href="https://github.com/735754647/Free-Nodes">735754647/Free-Nodes</a>, <a href="https://github.com/indelingDanil/MyAppVPN-subs">indelingDanil/MyAppVPN-subs</a>, <a href="https://github.com/tiagorrg/vless-checker">tiagorrg/vless-checker</a> и его источник <a href="https://github.com/igareck/vpn-configs-for-russia">igareck/vpn-configs-for-russia</a>. Импортируются только обычные полнотуннельные страновые результаты, без white-list routing. Проект агрегирует публичные записи и не управляет отдельными серверами. Не используй неизвестные прокси для паролей, платежей и другой чувствительной информации. Подробнее об источниках: <a href="https://github.com/Taymer005/SemkaVPN/blob/main/UPSTREAMS.md">UPSTREAMS.md</a>.
   </div>
 
   <footer>
-    <span>SemkaVPN · MIT License · VLESS only</span>
+    <span>SemkaVPN · MIT License · VLESS only · 1h refresh</span>
     <nav><a href="status.json">Статистика JSON</a><a href="https://github.com/Taymer005/SemkaVPN/blob/main/UPSTREAMS.md">Источники и лицензии</a><a href="https://github.com/Taymer005/SemkaVPN/blob/main/README.md">Документация</a><a href="https://github.com/Taymer005/SemkaVPN">GitHub</a></nav>
   </footer>
 </main>
@@ -194,7 +194,7 @@ function renderSources(items) {
     name.textContent = item.name || "Источник";
     const state = document.createElement("b");
     state.textContent = item.ok === true
-      ? (fmt(item.found) + " VLESS")
+      ? (fmt(item.found) + " VLESS" + (item.updated_at ? " · данные " + dateFmt(item.updated_at) : ""))
       : item.ok === false ? "Ошибка источника" : "Ожидает проверки";
     state.style.color = item.ok === true ? "#91e4bf"
       : item.ok === false ? "#ff9da4" : "#aab5c5";
