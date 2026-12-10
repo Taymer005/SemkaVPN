@@ -14,7 +14,7 @@ permissions:
 
 concurrency:
   group: semkavpn-hourly-refresh
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   refresh:
@@ -74,8 +74,6 @@ jobs:
           fi
 
       - name: Collect, verify, reconcile and publish
-        env:
-          SEMKAVPN_SOURCES_JSON: ${{ secrets.SEMKAVPN_SOURCES_JSON }}
         run: |
           python -m semkavpn run \
             --sources config/sources.yaml \
