@@ -1,16 +1,41 @@
 {
   "project": "SemkaVPN",
-  "schema_version": 1,
+  "schema_version": 2,
   "generated_at": null,
+  "health": "setup_required",
   "schedule": "hourly (GitHub Actions may delay scheduled runs)",
-  "protocol_policy": "VLESS only",
-  "nodes": {"active": 0, "suspect": 0, "dead": 0, "unverified": 0},
+  "last_node_success_at": null,
+  "nodes": {
+    "active": 0,
+    "suspect": 0,
+    "dead": 0,
+    "unverified": 0
+  },
   "published_nodes": 0,
   "target_nodes": 90,
   "target_reached": false,
   "checked_this_run": 0,
+  "probe_results": {
+    "success": 0,
+    "failure": 0,
+    "unknown": 0
+  },
+  "latency_ms": {
+    "average": null,
+    "median": null,
+    "samples": 0
+  },
   "sources_configured": 0,
+  "sources_ok": 0,
+  "sources_failed": 0,
   "sources": [],
   "publication": "not_started",
+  "subscription_bytes": 0,
+  "probe": {
+    "engine": "sing-box",
+    "target": "https://www.gstatic.com/generate_204",
+    "meaning": "connectivity only; not a security or anonymity audit"
+  },
+  "protocol_policy": "VLESS only",
   "notice": "No sources are configured yet. Add only feeds you own or may test and republish."
 }
