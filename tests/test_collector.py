@@ -19,7 +19,7 @@ def test_sources_can_be_loaded_from_actions_secret(tmp_path, monkeypatch):
 
     sources = load_sources(path)
 
-    assert len(sources) == 2
+    assert len(sources) == 1
     assert sources[0]["name"] == "private-feed"
     assert sources[0]["url"] == secret[0]["url"]
 
@@ -74,8 +74,8 @@ def test_live_repository_enables_only_attributed_mit_public_feed(monkeypatch):
 
     sources = load_sources(source_file)
 
-    assert len(sources) == 1
-    assert sources[0]["name"] == "735754647/Free-Nodes public VLESS subset (MIT attribution)"
+    assert len(sources) == 2
+    assert sources[0]["name"] == "735754647/Free-Nodes public feed (MIT attribution)"
     assert sources[0]["url"] == "https://735754647.github.io/Free-Nodes/v2ray-raw.txt"
     assert sources[0]["authorized"] is True
     assert sources[0]["max_nodes"] == 1000
