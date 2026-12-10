@@ -57,8 +57,11 @@ def run_pipeline(
     state = load_state(state_path)
     state["nodes"] = {
         key: record for key, record in state.get("nodes", {}).items()
-        if record.get("protocol") == "vless"
-        and str(record.get("uri", "")).lower().startswith("vless://")
+        if record.get("protocol") in {None, "vless"}
+        and (
+            record.get("uri") is None
+            or str(record.get("uri", "")).lower().startswith("vless://")
+        )
     }
 
     source_results: list[dict] = []
