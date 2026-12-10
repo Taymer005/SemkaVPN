@@ -116,6 +116,25 @@ def _country_from_name(name: str) -> str | None:
     return None
 
 
+_COUNTRY_FLAGS = {
+    "ОАЭ": "🇦🇪", "Аргентина": "🇦🇷", "Австрия": "🇦🇹", "Австралия": "🇦🇺",
+    "Бельгия": "🇧🇪", "Болгария": "🇧🇬", "Бразилия": "🇧🇷", "Канада": "🇨🇦",
+    "Швейцария": "🇨🇭", "Китай": "🇨🇳", "Чехия": "🇨🇿", "Германия": "🇩🇪",
+    "Дания": "🇩🇰", "Эстония": "🇪🇪", "Испания": "🇪🇸", "Финляндия": "🇫🇮",
+    "Франция": "🇫🇷", "Великобритания": "🇬🇧", "Греция": "🇬🇷", "Гонконг": "🇭🇰",
+    "Хорватия": "🇭🇷", "Венгрия": "🇭🇺", "Индонезия": "🇮🇩", "Ирландия": "🇮🇪",
+    "Израиль": "🇮🇱", "Индия": "🇮🇳", "Исландия": "🇮🇸", "Италия": "🇮🇹",
+    "Япония": "🇯🇵", "Южная Корея": "🇰🇷", "Казахстан": "🇰🇿", "Литва": "🇱🇹",
+    "Люксембург": "🇱🇺", "Латвия": "🇱🇻", "Молдова": "🇲🇩", "Мексика": "🇲🇽",
+    "Малайзия": "🇲🇾", "Нидерланды": "🇳🇱", "Норвегия": "🇳🇴", "Новая Зеландия": "🇳🇿",
+    "Филиппины": "🇵🇭", "Пакистан": "🇵🇰", "Польша": "🇵🇱", "Португалия": "🇵🇹",
+    "Румыния": "🇷🇴", "Сербия": "🇷🇸", "Россия": "🇷🇺", "Швеция": "🇸🇪",
+    "Сингапур": "🇸🇬", "Словения": "🇸🇮", "Словакия": "🇸🇰", "Таиланд": "🇹🇭",
+    "Турция": "🇹🇷", "Тайвань": "🇹🇼", "Украина": "🇺🇦", "США": "🇺🇸",
+    "Вьетнам": "🇻🇳", "ЮАР": "🇿🇦",
+}
+
+
 def _named_uri(uri: str, display_name: str) -> str:
     parts = urlsplit(uri)
     return urlunsplit((
@@ -128,17 +147,28 @@ def _named_uri(uri: str, display_name: str) -> str:
 
 
 def _subscription_uris(active: list[dict], discovered_by_key: dict) -> list[str]:
-    grouped: dict[str, list[str]] = {}
-    for record in active:
+    ordered = sorted(
+        active,
+        key=lambda record: (
+            record.get("latency_ema_ms") is None,
+            record.get("latency_ema_ms") if record.get("latency_ema_ms") is not None else float("inf"),
+            record.get("key", ""),
+        ),
+    )
+    country_counts: dict[str, int] = {}
+    output: list[str] = []
+    for record in ordered:
         node = discovered_by_key[record["key"]]
         country = _country_from_name(node.name) or "Неизвестно"
-        grouped.setdefault(country, []).append(node.uri)
-
-    output: list[str] = []
-    for country in sorted(grouped):
-        for index, uri in enumerate(grouped[country], start=1):
-            output.append(_named_uri(uri, f"SemkaVPN - {country} #{index}"))
+        country_counts[country] = country_counts.get(country, 0) + 1
+        flag = _COUNTRY_FLAGS.get(country, "🌐")
+        label = f"{flag} SemkaVPN - {country} #{country_counts[country]}"
+        output.append(_named_uri(node.uri, label))
     return output
+
+
+def _subscription_preamble() -> str:
+    return "#profile-title: SemkaVPN - Free\\n#profile-update-interval: 1\\n"
 
 
 def run_pipeline(
@@ -267,30 +297,22 @@ def run_pipeline(
 
     max_output = min(90, max(1, int(publisher_cfg.get("max_output_nodes", 90))))
     grace_hours = int(probe_cfg.get("active_grace_hours", 36))
-    eligible_by_key = {
-        record["key"]: record
-        for record in active_records(state, grace_hours=grace_hours, now=now)
-        if record.get("key") in discovered_by_key
-    }
-    # Current-run successes are definitive candidates for this publication,
-    # even if a restored state snapshot carried an older status representation.
-    for key, result in results.items():
-        if result.status == "success" and key in discovered_by_key:
-            record = dict(state["nodes"][key])
-            record["status"] = "active"
-            record["last_success_at"] = iso(now)
-            eligible_by_key[key] = record
-
+    # Publish only nodes that passed a successful probe in this run.
+    # Historical success and a temporary "suspect" status are not enough.
     active = [
-        record for record in active_records(
-            {"nodes": eligible_by_key},
-            grace_hours=grace_hours,
-            now=now,
-        )
-        if record.get("key") in discovered_by_key
-        and discovered_by_key[record["key"]].protocol == "vless"
-        and discovered_by_key[record["key"]].uri.lower().startswith("vless://")
-    ][:max_output]
+        dict(state["nodes"][key])
+        for key, result in results.items()
+        if result.status == "success"
+        and key in discovered_by_key
+        and discovered_by_key[key].protocol == "vless"
+        and discovered_by_key[key].uri.lower().startswith("vless://")
+    ]
+    active.sort(key=lambda record: (
+        record.get("latency_ema_ms") is None,
+        record.get("latency_ema_ms") if record.get("latency_ema_ms") is not None else float("inf"),
+        record.get("key", ""),
+    ))
+    active = active[:max_output]
 
     # Prune only after current-run results have been converted into the
     # publication candidate list. Otherwise a just-checked key could be
@@ -317,7 +339,7 @@ def run_pipeline(
     elif source_set_complete and len(active) >= int(publisher_cfg.get("min_active_nodes_to_replace", 1)):
         uris = _subscription_uris(active, discovered_by_key)
         if uris:
-            plain = "\n".join(uris) + "\n"
+            plain = _subscription_preamble() + "\n".join(uris) + "\n"
             encoded = base64.b64encode(plain.encode("utf-8")).decode("ascii") + "\n"
             _atomic_write(previous_feed, plain)
             _atomic_write(subscriptions_dir / "base64.txt", encoded)
