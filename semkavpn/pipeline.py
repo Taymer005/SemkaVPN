@@ -13,8 +13,15 @@ from .checker import SingBoxChecker
 from .collector import fetch_source, load_sources
 from .models import ProbeResult
 from .state import (
-    active_records, candidate_keys, iso, load_state, merge_discovered,
-    prune_state, record_probe, save_state, utc_now,
+    active_records,
+    candidate_keys,
+    iso,
+    load_state,
+    merge_discovered,
+    prune_state,
+    record_probe,
+    save_state,
+    utc_now,
 )
 
 
@@ -28,7 +35,7 @@ def _atomic_write(path: Path, content: str) -> None:
 def _load_yaml(path: str | Path) -> dict:
     data = yaml.safe_load(Path(path).read_text(encoding="utf-8")) or {}
     if not isinstance(data, dict):
-        raise ValueError(f"{path} must contain a YAML object")
+        raise TypeError(f"{path} must contain a YAML object")
     return data
 
 
@@ -100,7 +107,7 @@ def run_pipeline(
             key = futures[future]
             try:
                 results[key] = future.result()
-            except Exception as exc:
+            except Exception as exc:  # noqa: BLE001 - isolate a faulty probe to one node
                 results[key] = ProbeResult("unknown", message=f"checker exception: {exc}"[:180])
 
     for key, result in results.items():
