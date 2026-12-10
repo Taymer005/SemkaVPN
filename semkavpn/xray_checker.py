@@ -14,7 +14,7 @@ from urllib.parse import parse_qs, unquote, urlsplit
 
 from .models import ParsedNode, ProbeResult
 
-PROBE_URL = "https://www.gstatic.com/generate_204"
+PROBE_URLS = ("https://www.gstatic.com/generate_204", "https://cp.cloudflare.com/generate_204")
 SUPPORTED_FLOWS = {"", "xtls-rprx-vision", "xtls-rprx-vision-udp443"}
 SUPPORTED_NETWORKS = {"", "tcp", "raw", "ws", "grpc", "xhttp", "splithttp", "httpupgrade"}
 
@@ -205,15 +205,15 @@ class XrayChecker:
     def __init__(
         self,
         timeout_seconds: int = 12,
-        test_url: str = PROBE_URL,
+        test_url: str | None = None,
         binary: str = "xray",
     ):
         self.timeout_seconds = max(5, int(timeout_seconds))
         binary = os.environ.get("SEMKAVPN_XRAY", binary)
         self.binary = shutil.which(binary) or (binary if Path(binary).exists() else None)
-        if test_url != PROBE_URL:
-            raise ValueError(f"probe URL is fixed to {PROBE_URL}")
-        self.test_url = PROBE_URL
+        if test_url is not None and test_url not in PROBE_URLS:
+            raise ValueError("probe URL must be one of the pinned HTTPS control targets")
+        self.test_urls = (test_url,) if test_url else PROBE_URLS
         self.curl = shutil.which("curl")
 
     @staticmethod
@@ -288,25 +288,34 @@ class XrayChecker:
                     if not ready:
                         return ProbeResult("unknown", message="Xray SOCKS listener did not start")
 
-                    probe_start = time.monotonic()
-                    result = subprocess.run(
-                        [
-                            self.curl, "--disable", "--silent", "--show-error",
-                            "--output", os.devnull, "--write-out", "%{http_code}",
-                            "--connect-timeout", "5", "--max-time", str(self.timeout_seconds),
-                            "--proxy", f"socks5h://127.0.0.1:{socks_port}", self.test_url,
-                        ],
-                        capture_output=True,
-                        text=True,
-                        timeout=self.timeout_seconds + 3,
-                        check=False,
-                    )
-                    elapsed = (time.monotonic() - probe_start) * 1000
-                    if result.returncode == 0 and result.stdout.strip() == "204":
-                        return ProbeResult("success", elapsed, "Xray proxy HTTPS probe returned 204")
-                    message = (result.stderr or f"control URL returned HTTP {result.stdout.strip() or 'no response'}").strip()
+                    failures = []
+                    for target in self.test_urls:
+                        probe_start = time.monotonic()
+                        try:
+                            result = subprocess.run(
+                                [
+                                    self.curl, "--disable", "--silent", "--show-error",
+                                    "--output", os.devnull, "--write-out", "%{http_code}",
+                                    "--connect-timeout", "5", "--max-time", str(self.timeout_seconds),
+                                    "--proxy", f"socks5h://127.0.0.1:{socks_port}", target,
+                                ],
+                                capture_output=True,
+                                text=True,
+                                timeout=self.timeout_seconds + 3,
+                                check=False,
+                            )
+                        except subprocess.TimeoutExpired:
+                            failures.append(f"{target}: timed out")
+                            continue
+                        elapsed = (time.monotonic() - probe_start) * 1000
+                        if result.returncode == 0 and result.stdout.strip() == "204":
+                            return ProbeResult("success", elapsed, "Xray proxy HTTPS probe returned 204")
+                        message = (result.stderr or f"HTTP {result.stdout.strip() or 'no response'}").strip()
+                        failures.append(f"{target}: {message[:100]}")
+
                     log_file.flush()
-                    detail = log_path.read_text(encoding="utf-8", errors="replace")[-700:]
+                    detail = log_path.read_text(encoding="utf-8", errors="replace")[-500:]
+                    message = "; ".join(failures)
                     if detail.strip():
                         message = f"{message}; Xray: {detail.strip()}"
                     return ProbeResult("failure", None, message[:180])
