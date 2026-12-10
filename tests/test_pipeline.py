@@ -266,3 +266,71 @@ def test_subscription_orders_fastest_first_and_adds_happ_metadata():
         "#profile-title: SemkaVPN - Free\n"
         "#profile-update-interval: 1\n"
     )
+
+
+
+def test_pipeline_keeps_recently_verified_nodes_not_checked_this_run(tmp_path, monkeypatch):
+    from semkavpn import pipeline
+    from semkavpn.state import empty_state, iso, merge_discovered, save_state
+
+    now = datetime(2026, 12, 11, 0, 0, tzinfo=UTC)
+    old = ParsedNode(
+        key="a" * 64,
+        uri="vless://11111111-1111-4111-8111-111111111111@old.example:443?security=tls",
+        protocol="vless",
+        host="old.example",
+        port=443,
+        name="🇩🇪 Germany",
+        sources=("previous-feed",),
+    )
+    fresh = ParsedNode(
+        key="b" * 64,
+        uri="vless://22222222-2222-4222-8222-222222222222@fresh.example:443?security=tls",
+        protocol="vless",
+        host="fresh.example",
+        port=443,
+        name="🇫🇮 Finland",
+        sources=("new-feed",),
+    )
+
+    state = empty_state()
+    merge_discovered(state, [old], now=now)
+    state["nodes"][old.key]["status"] = "active"
+    state["nodes"][old.key]["success_checks"] = 4
+    state["nodes"][old.key]["last_success_at"] = iso(now.replace(hour=22, day=10))
+    state["nodes"][old.key]["last_checked_at"] = iso(now.replace(hour=22, day=10))
+    state_path = tmp_path / "state" / "nodes.json"
+    save_state(state_path, state)
+
+    sources_file = tmp_path / "sources.yaml"
+    sources_file.write_text("sources: []\n", encoding="utf-8")
+    settings_file = tmp_path / "settings.yaml"
+    settings_file.write_text(
+        "collector:\n  max_sources: 5\n"
+        "probe:\n  max_checks_per_run: 1\n  new_nodes_per_run: 1\n"
+        "  concurrency: 1\n  node_timeout_seconds: 4\n"
+        "  failure_threshold: 3\n  active_grace_hours: 36\n"
+        "publisher:\n  min_active_nodes_to_replace: 1\n  max_output_nodes: 90\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(pipeline, "load_sources", lambda *_args, **_kwargs: [{
+        "name": "new-feed", "url": "https://feed.example/sub.txt",
+        "authorized": True, "max_nodes": 10,
+    }])
+    monkeypatch.setattr(pipeline, "fetch_source", lambda *_args, **_kwargs: ([old, fresh], None))
+
+    output = tmp_path / "public"
+    status = pipeline.run_pipeline(
+        sources_file,
+        settings_file,
+        state_path,
+        output,
+        checker=PassingChecker(),
+        now=now,
+    )
+
+    feed = (output / "subscriptions" / "vless.txt").read_text(encoding="utf-8")
+    assert status["checked_this_run"] == 1
+    assert status["published_nodes"] == 2
+    assert "old.example" in feed
+    assert "fresh.example" in feed
