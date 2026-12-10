@@ -23,8 +23,8 @@ The public dashboard is deployed through GitHub Pages. The project collects from
 
 - Collects VLESS entries from configured feeds.
 - Parses VLESS URIs and Base64 subscriptions.
-- Checks connectivity through sing-box.
-- Selects up to 90 nodes using probe results, reliability history, and latency.
+- Checks connectivity through sing-box. Only nodes that pass a successful probe in the current run are published.
+- Selects up to 90 nodes using probe results and latency, ordered from lowest measured latency to highest.
 - Publishes TXT and Base64 subscriptions at stable URLs.
 - Runs the refresh pipeline hourly.
 - Stores only anonymized health metadata in Actions Cache; raw URIs, UUIDs, server hosts, and feed URLs are not cached.
@@ -54,7 +54,7 @@ Stable URLs:
 | Status JSON | https://taymer005.github.io/SemkaVPN/status.json |
 | Dashboard | https://taymer005.github.io/SemkaVPN/ |
 
-The URLs remain stable. Content changes only after a successful collection and validation run. The maximum is 90 configurations. Names follow `SemkaVPN - Country #N`, with numbering restarting for each country. The actual count depends on successful checks.
+The URLs remain stable. Content changes only after a successful collection and validation run. The body includes Happ directives `profile-title: SemkaVPN - Free` and `profile-update-interval: 1`. The maximum is 90 configurations. Names follow `🇩🇪 SemkaVPN - Germany #1`, with numbering restarting for each country. The list is ordered by measured latency. The actual count depends on successful checks.
 
 ## Add another source
 
