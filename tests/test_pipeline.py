@@ -1,7 +1,7 @@
 from datetime import UTC, datetime
 
 from semkavpn.models import ParsedNode, ProbeResult
-from semkavpn.pipeline import run_pipeline
+from semkavpn.pipeline import _country_from_name, _subscription_uris, run_pipeline
 
 
 class PassingChecker:
@@ -194,3 +194,35 @@ def test_pipeline_marks_health_degraded_when_some_nodes_fail(tmp_path, monkeypat
     assert status["published_nodes"] == 1
     assert status["nodes"]["active"] == 1
     assert status["nodes"]["suspect"] == 1
+
+
+def test_subscription_labels_use_country_and_independent_numbering():
+    from urllib.parse import unquote, urlsplit
+
+    nodes = {
+        "a": ParsedNode(
+            key="a", uri="vless://11111111-1111-4111-8111-111111111111@de1.example:443",
+            protocol="vless", host="de1.example", port=443, name="🇩🇪 DE reality-1",
+        ),
+        "b": ParsedNode(
+            key="b", uri="vless://22222222-2222-4222-8222-222222222222@de2.example:443",
+            protocol="vless", host="de2.example", port=443, name="🇩🇪 DE reality-2",
+        ),
+        "c": ParsedNode(
+            key="c", uri="vless://33333333-3333-4333-8333-333333333333@us1.example:443",
+            protocol="vless", host="us1.example", port=443, name="🇺🇸 US reality-1",
+        ),
+    }
+    active = [{"key": "a"}, {"key": "c"}, {"key": "b"}]
+
+    labels = [
+        unquote(urlsplit(uri).fragment)
+        for uri in _subscription_uris(active, nodes)
+    ]
+
+    assert labels == [
+        "SemkaVPN - Германия #1",
+        "SemkaVPN - Германия #2",
+        "SemkaVPN - США #1",
+    ]
+    assert _country_from_name("🇩🇪 DE reality-1") == "Германия"
