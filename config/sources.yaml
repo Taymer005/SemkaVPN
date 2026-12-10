@@ -77,7 +77,7 @@ sources:
     enabled: true
     authorized: true
     fallback: true
-    max_nodes: 90
+    max_nodes: 200
     permission_basis: "SemkaVPN's own previously published subscription, used to retain and re-check recently verified entries when upstream feeds rotate or are temporarily unavailable."
 
   # Large unfiltered feeds were too noisy for the hourly probe budget.
