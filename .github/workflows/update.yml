@@ -37,19 +37,21 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install .
 
-      - name: Install pinned sing-box CLI
+      - name: Install pinned Xray-core CLI
         run: |
           set -euo pipefail
-          SING_BOX_VERSION="$(python -c 'import json; print(json.load(open("config/tool-versions.json"))["sing_box"])')"
+          XRAY_VERSION="$(python -c 'import json; print(json.load(open("config/tool-versions.json"))["xray"])')"
+          XRAY_SHA256="$(python -c 'import json; print(json.load(open("config/tool-versions.json"))["xray_linux_64_sha256"])')"
           curl --fail --location --silent --show-error \
-            "https://github.com/SagerNet/sing-box/releases/download/v${SING_BOX_VERSION}/sing-box-${SING_BOX_VERSION}-linux-amd64.tar.gz" \
-            --output /tmp/sing-box.tar.gz
-          mkdir -p /tmp/sing-box-unpack
-          tar -xzf /tmp/sing-box.tar.gz -C /tmp/sing-box-unpack
-          binary="$(find /tmp/sing-box-unpack -type f -name sing-box -perm -u+x | head -n 1)"
+            "https://github.com/XTLS/Xray-core/releases/download/v${XRAY_VERSION}/Xray-linux-64.zip" \
+            --output /tmp/xray.zip
+          echo "${XRAY_SHA256}  /tmp/xray.zip" | sha256sum --check
+          mkdir -p /tmp/xray-unpack
+          unzip -q /tmp/xray.zip -d /tmp/xray-unpack
+          binary="$(find /tmp/xray-unpack -type f -name xray -perm -u+x | head -n 1)"
           test -n "$binary"
-          sudo install "$binary" /usr/local/bin/sing-box
-          sing-box version
+          sudo install "$binary" /usr/local/bin/xray
+          xray version
 
       - name: Prepare state directory
         run: mkdir -p state
