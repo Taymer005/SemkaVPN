@@ -87,8 +87,8 @@ def _country_from_name(name: str) -> str | None:
 
     normalized = name.casefold()
     aliases = (
-        (("germany", "deutschland", "германия"), "Германия"),
-        (("netherlands", "holland", "нидерланды", "голландия"), "Нидерланды"),
+        (("germany", "deutschland", "германия", "frankfurt", "berlin", "hamburg", "munich"), "Германия"),
+        (("netherlands", "nederland", "holland", "нидерланды", "голландия", "amsterdam", "rotterdam", "eindhoven"), "Нидерланды"),
         (("united states", "united states of america", "usa", "сша", "соединенные штаты"), "США"),
         (("united kingdom", "great britain", "britain", "великобритания", "англия"), "Великобритания"),
         (("france", "франция"), "Франция"),
@@ -97,11 +97,11 @@ def _country_from_name(name: str) -> str | None:
         (("hong kong", "hongkong", "гонконг"), "Гонконг"),
         (("russia", "россия", "российская федерация"), "Россия"),
         (("sweden", "швеция"), "Швеция"),
-        (("finland", "финляндия"), "Финляндия"),
-        (("poland", "польша"), "Польша"),
+        (("finland", "финляндия", "helsinki", "tampere", "turku"), "Финляндия"),
+        (("poland", "польша", "warsaw", "warszawa", "krakow", "gdansk", "wroclaw"), "Польша"),
         (("turkey", "turkiye", "турция"), "Турция"),
         (("switzerland", "швейцария"), "Швейцария"),
-        (("estonia", "эстония"), "Эстония"),
+        (("estonia", "эстония", "tallinn", "tartu"), "Эстония"),
         (("lithuania", "литва"), "Литва"),
         (("canada", "канада"), "Канада"),
         (("austria", "австрия"), "Австрия"),
@@ -110,6 +110,7 @@ def _country_from_name(name: str) -> str | None:
         (("italy", "италия"), "Италия"),
         (("ireland", "ирландия"), "Ирландия"),
         (("united arab emirates", "uae", "оаэ"), "ОАЭ"),
+        (("kazakhstan", "казахстан", "astana", "almaty", "nursultan"), "Казахстан"),
     )
     for terms, country in aliases:
         if any(term in normalized for term in terms):
@@ -138,6 +139,24 @@ _COUNTRY_FLAGS = {
 }
 
 
+_PREFERRED_COUNTRY_ORDER = (
+    "Германия",
+    "Нидерланды",
+    "Эстония",
+    "Финляндия",
+    "Польша",
+    "Казахстан",
+)
+
+
+def _country_priority(name: str) -> int:
+    country = _country_from_name(name)
+    try:
+        return _PREFERRED_COUNTRY_ORDER.index(country)
+    except ValueError:
+        return len(_PREFERRED_COUNTRY_ORDER)
+
+
 def _named_uri(uri: str, display_name: str) -> str:
     parts = urlsplit(uri)
     return urlunsplit((
@@ -153,6 +172,7 @@ def _subscription_uris(active: list[dict], discovered_by_key: dict) -> list[str]
     ordered = sorted(
         active,
         key=lambda record: (
+            _country_priority(discovered_by_key[record["key"]].name),
             record.get("latency_ema_ms") is None,
             record.get("latency_ema_ms") if record.get("latency_ema_ms") is not None else float("inf"),
             record.get("key", ""),
@@ -266,7 +286,7 @@ def run_pipeline(
         state["nodes"] = {}
 
     merge_discovered(state, list(discovered_by_key.values()), now=now)
-    probe_timeout = int(probe_cfg.get("node_timeout_seconds", 12))
+    probe_timeout = int(probe_cfg.get("node_timeout_seconds", 14))
     checker = checker or XrayChecker(timeout_seconds=probe_timeout)
     check_limit = int(probe_cfg.get("max_checks_per_run", 360))
     concurrency = max(1, min(12, int(probe_cfg.get("concurrency", 8))))
@@ -326,11 +346,11 @@ def run_pipeline(
                 record["status"] = "unverified"
             record["last_error"] = (result.message or "probe unavailable")[:180]
 
-    max_output = min(90, max(1, int(publisher_cfg.get("max_output_nodes", 90))))
+    max_output = min(200, max(1, int(publisher_cfg.get("max_output_nodes", 200))))
     max_latency_ms = float(publisher_cfg.get("max_latency_ms", 2000))
     if max_latency_ms <= 0:
         raise ValueError("publisher.max_latency_ms must be positive")
-    grace_hours = int(probe_cfg.get("active_grace_hours", 36))
+    grace_hours = int(probe_cfg.get("active_grace_hours", 1))
     # Retain recently successful nodes between probe rotations, but never
     # publish a node after a confirmed failure. Unknown probe outcomes do not
     # change an active node's status; a later successful probe can restore a
@@ -342,10 +362,12 @@ def run_pipeline(
         and record.get("key") in discovered_by_key
         and discovered_by_key[record["key"]].protocol == "vless"
         and discovered_by_key[record["key"]].uri.lower().startswith("vless://")
+        and not record.get("last_error")
         and isinstance(record.get("latency_ema_ms"), (int, float))
         and record["latency_ema_ms"] <= max_latency_ms
     ]
     active.sort(key=lambda record: (
+        _country_priority(discovered_by_key[record["key"]].name),
         record.get("latency_ema_ms") is None,
         record.get("latency_ema_ms") if record.get("latency_ema_ms") is not None else float("inf"),
         record.get("key", ""),
@@ -468,9 +490,9 @@ def run_pipeline(
         "schedule": "every 30 minutes (GitHub Actions may delay scheduled runs)",
         "last_node_success_at": last_success_at,
         "nodes": counts,
-        "published_nodes": min(published_count, 90),
-        "target_nodes": 90,
-        "target_reached": published_count >= 90,
+        "published_nodes": min(published_count, 200),
+        "target_nodes": 200,
+        "target_reached": published_count >= 200,
         "checked_this_run": len(results),
         "probe_results": probe_counts,
         "probe_diagnostics": dict(sorted(diagnostics.items())),
