@@ -229,8 +229,9 @@ def test_subscription_labels_use_country_and_independent_numbering():
 
 
 def test_subscription_orders_fastest_first_and_adds_happ_metadata():
-    from semkavpn.pipeline import _subscription_preamble
     from urllib.parse import unquote, urlsplit
+
+    from semkavpn.pipeline import _subscription_preamble
 
     nodes = {
         "slow": ParsedNode(
