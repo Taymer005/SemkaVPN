@@ -21,6 +21,10 @@ def test_non_vless_protocols_are_rejected():
     assert parse_node(f"ss://{UUID}@example.com:443") is None
 
 
+def test_vless_user_info_must_contain_only_uuid():
+    assert parse_node(f"vless://{UUID}:unexpected@example.com:443?security=tls") is None
+
+
 def test_private_hosts_and_insecure_tls_are_rejected():
     assert parse_node(f"vless://{UUID}@127.0.0.1:443?security=tls") is None
     assert parse_node(f"vless://{UUID}@localhost:443?security=tls") is None
