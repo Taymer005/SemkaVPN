@@ -15,6 +15,18 @@ def test_vless_uri_is_parsed_and_display_name_is_not_identity():
     assert a.protocol == "vless"
 
 
+def test_json_escaped_ampersands_in_query_are_normalized():
+    uri = (
+        f"vless://{UUID}@example.com:443?security=reality\\u0026"
+        "sni=example.com\\u0026fp=firefox\\u0026pbk=AAAA\\u0026"
+        "sid=1234\\u0026type=tcp\\u0026flow=xtls-rprx-vision#test"
+    )
+    node = parse_node(uri, "escaped-feed")
+    assert node is not None
+    assert "security=reality" in node.uri
+    assert "&sni=example.com" in node.uri
+    assert "&flow=xtls-rprx-vision" in node.uri
+
 def test_non_vless_protocols_are_rejected():
     assert parse_node(f"vmess://{UUID}@example.com:443") is None
     assert parse_node(f"trojan://{UUID}@example.com:443") is None
