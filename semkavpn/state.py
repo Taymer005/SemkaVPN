@@ -60,6 +60,17 @@ def load_state(path: str | Path) -> dict:
             raise ValueError("runtime state contains a non-VLESS record")
         if uri is not None and not str(uri).lower().startswith("vless://"):
             raise ValueError("runtime state contains a non-VLESS URI")
+
+        # Earlier cache snapshots could omit the redundant record key.
+        # The dictionary key is canonical and safely repairs that metadata.
+        record["key"] = key
+        record.setdefault("status", "unverified")
+        record.setdefault("failure_streak", 0)
+        record.setdefault("success_checks", 0)
+        record.setdefault("failure_checks", 0)
+        record.setdefault("latency_ema_ms", None)
+        record.setdefault("last_checked_at", None)
+        record.setdefault("last_success_at", None)
     return data
 
 
