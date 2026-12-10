@@ -1,11 +1,18 @@
-# Public feeds are attributed in the source name and public dashboard.
+# Public feeds are attributed in source names and the public dashboard.
 sources:
-  - name: "735754647/Free-Nodes public VLESS subset (MIT attribution)"
+  - name: "735754647/Free-Nodes public feed (MIT attribution)"
     url: "https://735754647.github.io/Free-Nodes/v2ray-raw.txt"
     enabled: true
     authorized: true
     max_nodes: 1000
-    permission_basis: "The public feed is published by an MIT-licensed repository; source attribution is retained. The feed contains multiple protocols and SemkaVPN keeps only VLESS. Individual server operators remain third parties."
+    permission_basis: "The public feed is published by an MIT-licensed repository; SemkaVPN retains publisher attribution and accepts VLESS only. Individual server operators remain third parties."
+
+  - name: "indelingDanil/MyAppVPN-subs VLESS feed (MIT attribution)"
+    url: "https://raw.githubusercontent.com/indelingDanil/MyAppVPN-subs/output/vless.txt"
+    enabled: true
+    authorized: true
+    max_nodes: 500
+    permission_basis: "The upstream repository includes an MIT license and publishes this VLESS output branch; SemkaVPN retains attribution and independently checks nodes. Individual server operators remain third parties."
 
   # HiddenIO offers a public VLESS subscription feed and permits automated
   # access with attribution, but the endpoint refused connections from Actions
@@ -16,8 +23,8 @@ sources:
     authorized: false
     max_nodes: 100
 
-  # Public feeds below do not have clear redistribution permission for the
-  # underlying node entries. They remain disabled pending permission.
+  # Public feeds below remain disabled because clear redistribution permission
+  # for the underlying node entries could not be established.
   - name: "mehrtat/vless-collector (pending permission)"
     url: "https://raw.githubusercontent.com/mehrtat/vless-collector/main/vless.txt"
     enabled: false
