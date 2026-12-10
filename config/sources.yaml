@@ -14,12 +14,38 @@ sources:
     max_nodes: 500
     permission_basis: "The upstream repository includes an MIT license and publishes this VLESS output branch; SemkaVPN retains attribution and independently checks nodes. Individual server operators remain third parties."
 
-  - name: "morpheusadam/v2ray-config REALITY bundle (MIT attribution)"
-    url: "https://raw.githubusercontent.com/morpheusadam/v2ray-config/main/subs/bundles/reality.txt"
+  - name: "tiagorrg/vless-checker refreshed full-tunnel feed"
+    url: "https://raw.githubusercontent.com/tiagorrg/vless-checker/main/docs/keys.json"
     enabled: true
     authorized: true
+    format: json
+    json_sections:
+      - baltics
+      - finland
+      - germany
+      - sweden
+      - netherlands
+      - poland
+      - other_countries
+    updated_at_field: updated_at
+    max_age_hours: 4
+    max_nodes: 250
+    permission_basis: "Publicly published full-tunnel country result feed intended for end-user VPN imports; SemkaVPN keeps attribution to tiagorrg/vless-checker and its stated upstream igareck/vpn-configs-for-russia. Only ordinary country groups are ingested; white-list routing groups are excluded. Individual server operators remain third parties."
+
+  - name: "SemkaVPN previous verified subscription (retention feed)"
+    url: "https://taymer005.github.io/SemkaVPN/subscriptions/vless.txt"
+    enabled: true
+    authorized: true
+    fallback: true
+    max_nodes: 90
+    permission_basis: "SemkaVPN's own previously published subscription, used to retain and re-check recently verified entries when upstream feeds rotate or are temporarily unavailable."
+
+  # Large unfiltered feeds were too noisy for the hourly probe budget.
+  - name: "morpheusadam/v2ray-config REALITY bundle (disabled: oversized noisy feed)"
+    url: "https://raw.githubusercontent.com/morpheusadam/v2ray-config/main/subs/bundles/reality.txt"
+    enabled: false
+    authorized: false
     max_nodes: 10000
-    permission_basis: "The upstream repository publishes the bundle under its repository MIT license; SemkaVPN retains publisher attribution and only publishes VLESS entries that pass its own Xray probe. Individual server operators remain third parties."
 
   # HiddenIO offers a public VLESS subscription feed and permits automated
   # access with attribution, but the endpoint refused connections from Actions
