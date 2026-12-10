@@ -253,7 +253,12 @@ def run_pipeline(
     last_success_at = max(last_success_values) if last_success_values else None
     if not sources:
         health = "setup_required"
-    elif published_count and source_errors == 0 and probe_counts["unknown"] == 0:
+    elif (
+        published_count
+        and source_errors == 0
+        and probe_counts["unknown"] == 0
+        and probe_counts["failure"] == 0
+    ):
         health = "operational"
     elif published_count:
         health = "degraded"
