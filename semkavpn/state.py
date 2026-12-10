@@ -1,0 +1,176 @@
+from __future__ import annotations
+
+import json
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+STATE_SCHEMA_VERSION = 1
+
+
+def utc_now() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def iso(dt: datetime | None = None) -> str:
+    return (dt or utc_now()).replace(microsecond=0).isoformat().replace("+00:00", "Z")
+
+
+def parse_time(value: str | None) -> datetime | None:
+    if not value:
+        return None
+    try:
+        return datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except (ValueError, TypeError):
+        return None
+
+
+def empty_state() -> dict:
+    return {"schema_version": STATE_SCHEMA_VERSION, "nodes": {}}
+
+
+def load_state(path: str | Path) -> dict:
+    path = Path(path)
+    if not path.exists():
+        return empty_state()
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return empty_state()
+    if data.get("schema_version") != STATE_SCHEMA_VERSION or not isinstance(data.get("nodes"), dict):
+        raise ValueError("unsupported state schema; add a migration instead of silently resetting state")
+    return data
+
+
+def save_state(path: str | Path, state: dict) -> None:
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temp = path.with_suffix(path.suffix + ".tmp")
+    temp.write_text(json.dumps(state, ensure_ascii=False, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    temp.replace(path)
+
+
+def merge_discovered(state: dict, discovered: list, now: datetime | None = None) -> None:
+    now = now or utc_now()
+    stamp = iso(now)
+    nodes = state.setdefault("nodes", {})
+    for node in discovered:
+        current = nodes.get(node.key)
+        if current:
+            current["sources"] = sorted(set(current.get("sources", []) + list(node.sources)))
+            current.setdefault("name", node.name)
+            current["last_seen_at"] = stamp
+            current["protocol"] = node.protocol
+            current["host"] = node.host
+            current["port"] = node.port
+        else:
+            nodes[node.key] = {
+                "key": node.key, "uri": node.uri, "protocol": node.protocol,
+                "host": node.host, "port": node.port, "name": node.name,
+                "sources": list(node.sources), "status": "unverified",
+                "failure_streak": 0, "success_checks": 0, "failure_checks": 0,
+                "latency_ema_ms": None, "first_seen_at": stamp, "last_seen_at": stamp,
+                "last_checked_at": None, "last_success_at": None, "last_error": "",
+            }
+
+
+def record_probe(state: dict, key: str, result, failure_threshold: int, now: datetime | None = None) -> None:
+    now = now or utc_now()
+    stamp = iso(now)
+    record = state["nodes"][key]
+    record["last_checked_at"] = stamp
+    if result.status == "success":
+        record["status"] = "active"
+        record["failure_streak"] = 0
+        record["success_checks"] = int(record.get("success_checks", 0)) + 1
+        record["last_success_at"] = stamp
+        record["last_error"] = ""
+        if result.latency_ms is not None:
+            old = record.get("latency_ema_ms")
+            record["latency_ema_ms"] = round(
+                result.latency_ms if old is None else old * 0.7 + result.latency_ms * 0.3, 1
+            )
+    elif result.status == "failure":
+        record["failure_streak"] = int(record.get("failure_streak", 0)) + 1
+        record["failure_checks"] = int(record.get("failure_checks", 0)) + 1
+        record["last_error"] = (result.message or "probe failed")[:180]
+        record["status"] = "dead" if record["failure_streak"] >= failure_threshold else "suspect"
+    else:
+        record["failure_streak"] = 0
+        if record.get("status") in {"active", "suspect"}:
+            record["status"] = "active"
+        elif record.get("status") != "dead":
+            record["status"] = "unverified"
+        record["last_error"] = (result.message or "probe unavailable")[:180]
+
+
+def candidate_keys(state: dict, limit: int, new_node_budget: int = 20) -> list[str]:
+    nodes = state.get("nodes", {})
+
+    def oldest(items):
+        return sorted(items, key=lambda item: (
+            parse_time(item[1].get("last_checked_at")) or datetime.min.replace(tzinfo=timezone.utc),
+            item[0],
+        ))
+
+    if limit <= 0:
+        return []
+    entries = list(nodes.items())
+    suspects = oldest([(k, v) for k, v in entries if v.get("status") == "suspect"])
+    active = oldest([(k, v) for k, v in entries if v.get("status") == "active"])
+    discovery = oldest([(k, v) for k, v in entries if v.get("status") in {"unverified", "dead"}])
+    selected = suspects[:limit]
+    remaining = limit - len(selected)
+    reserve = min(max(0, new_node_budget), remaining)
+    active_budget = max(0, remaining - reserve)
+    selected.extend(active[:active_budget])
+    remaining = limit - len(selected)
+    selected.extend(discovery[:remaining])
+    remaining = limit - len(selected)
+    if remaining:
+        selected.extend(active[active_budget:active_budget + remaining])
+    return [key for key, _ in selected]
+
+
+def active_records(state: dict, grace_hours: int, now: datetime | None = None) -> list[dict]:
+    now = now or utc_now()
+    cutoff = now - timedelta(hours=grace_hours)
+    active = []
+    for record in state.get("nodes", {}).values():
+        if record.get("status") not in {"active", "suspect"}:
+            continue
+        last_success = parse_time(record.get("last_success_at"))
+        if last_success and last_success >= cutoff:
+            active.append(record)
+
+    def reliability(record: dict) -> float:
+        successes = int(record.get("success_checks", 0))
+        failures = int(record.get("failure_checks", 0))
+        total = successes + failures
+        return successes / total if total else 0.0
+
+    active.sort(key=lambda r: (
+        0 if r.get("status") == "active" else 1,
+        -reliability(r),
+        -int(r.get("success_checks", 0)),
+        r.get("latency_ema_ms") if r.get("latency_ema_ms") is not None else 10**9,
+        r.get("key", ""),
+    ))
+    return active
+
+
+def prune_state(state: dict, max_nodes: int = 10000, dead_retention_days: int = 14, now: datetime | None = None) -> None:
+    now = now or utc_now()
+    nodes = state.get("nodes", {})
+    cutoff = now - timedelta(days=dead_retention_days)
+    for key in list(nodes):
+        record = nodes[key]
+        if record.get("status") == "dead":
+            last = parse_time(record.get("last_checked_at")) or parse_time(record.get("last_seen_at"))
+            if last and last < cutoff:
+                del nodes[key]
+    if len(nodes) > max_nodes:
+        ordered = sorted(nodes.items(), key=lambda item: (
+            0 if item[1].get("status") in {"active", "suspect"} else 1,
+            parse_time(item[1].get("last_success_at")) or datetime.min.replace(tzinfo=timezone.utc),
+        ), reverse=True)
+        state["nodes"] = dict(ordered[:max_nodes])
