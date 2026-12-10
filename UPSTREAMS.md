@@ -1,34 +1,33 @@
 # Upstream policy and setup
 
-SemkaVPN is configured with one public VLESS feed from HiddenIO. The feed endpoint is offered publicly as a subscription source, and HiddenIO's published Terms allow automated access within its rate limits while prohibiting resale without attribution. SemkaVPN preserves attribution in the source name and public dashboard and does not charge for this feed.
+SemkaVPN currently has one enabled public feed:
 
-- Feed: https://hiddenio.com/sub/vless?format=raw&limit=100
-- Publisher: https://hiddenio.com/
-- Source policy: https://hiddenio.com/en/source-policy
-- Terms: https://hiddenio.com/en/terms
-- API/rate-limit notes: https://hiddenio.com/en/developers
+- Publisher: **735754647/Free-Nodes**
+- Repository: https://github.com/735754647/Free-Nodes
+- Subscription feed: https://735754647.github.io/Free-Nodes/v2ray-raw.txt
+- License: the repository includes an MIT license; SemkaVPN retains the publisher attribution.
+- Feed format: a raw V2Ray/Xray list containing multiple protocols. SemkaVPN parses and accepts VLESS only.
 
-This does **not** mean HiddenIO owns or operates the individual servers. HiddenIO describes its index as configurations gathered from public sources and says it does not operate, test, or endorse the listed servers. SemkaVPN checks connectivity through sing-box, but that is not a security, privacy, ownership, or legal audit. Every node remains a third-party service and may disappear or observe connection metadata.
+This source gives SemkaVPN a public feed to test. It does **not** mean the repository owner operates every included server. The upstream project aggregates entries from public sources, and the individual server operators remain third parties. SemkaVPN cannot guarantee their permission, security, privacy, speed, or uptime.
 
 ## What SemkaVPN can and cannot generate
 
-SemkaVPN collects existing VLESS subscription entries, validates their syntax, checks connectivity, ranks the successful nodes, and republishes a refreshed subscription. It cannot create a working remote VPN server from a random string. A new VLESS entry must point to a real server that already exists.
+SemkaVPN collects existing VLESS subscription entries, validates their syntax, checks connectivity through sing-box, ranks the successful nodes, and republishes a refreshed subscription. It cannot create a working remote VPN server from a random string. A new VLESS entry must point to a real server that already exists.
 
-The public feed currently limits the source fetch to 100 entries; the published SemkaVPN list is capped at 90 verified VLESS nodes. A source may return fewer entries, and the number of working nodes may be much lower. Never treat the 90-node cap as a promise that 90 servers will be online.
+The upstream list may contain several protocols. The SemkaVPN parser drops every protocol except VLESS. The public output is capped at 90 verified VLESS nodes. This is a maximum, not a promise that 90 nodes will be available.
 
-## Additional sources reviewed
+## Other sources reviewed
 
-These public feeds were found, but are **disabled** in `config/sources.yaml` because their feed pages or software licenses do not clearly grant SemkaVPN the right to test and republish the underlying third-party server entries:
+These feeds were discovered but remain disabled for the reasons shown:
 
-| Candidate | Public feed | Why it remains disabled |
+| Candidate | Public feed | Status |
 |---|---|---|
-| mehrtat/vless-collector | https://raw.githubusercontent.com/mehrtat/vless-collector/main/vless.txt | Publicly published collection; no clear license/permission for republishing the individual server entries was found. |
-| Hinderchik/free-vless | https://hinderchik.github.io/free-vless/docs/index.txt | Public subscription is advertised for client import; no clear redistribution permission was found. |
-| whoahaow/rjsxrd | https://raw.githubusercontent.com/whoahaow/rjsxrd/main/split-by-protocols/vless-secure.txt | Public config list; no clear downstream redistribution permission was found. |
-| gfpcom/free-proxy-list | https://raw.githubusercontent.com/wiki/gfpcom/free-proxy-list/lists/vless.txt | The repository is MIT-licensed, but its README says the proxy entries are collected from public sources; the repository license does not establish rights from each server operator. |
-| 735754647/Free-Nodes | https://735754647.github.io/Free-Nodes/v2ray-raw.txt | Public mixed-protocol list; no clear license for republishing individual entries was found. |
+| HiddenIO | https://hiddenio.com/sub/vless?format=raw&limit=100 | Disabled after GitHub Actions received `Connection refused` on 2026-12-10. Its public feed terms allow automated access with attribution; re-enable only after the endpoint is reachable again. |
+| mehrtat/vless-collector | https://raw.githubusercontent.com/mehrtat/vless-collector/main/vless.txt | Public VLESS list, but no license or clear permission for republication was found. |
+| Hinderchik/free-vless | https://hinderchik.github.io/free-vless/docs/index.txt | Public subscription for client import; no clear downstream redistribution permission was found. |
+| gfpcom/free-proxy-list | https://raw.githubusercontent.com/wiki/gfpcom/free-proxy-list/lists/vless.txt | Repository code is MIT-licensed, but the README says nodes are collected from public sources. The very large list also exceeds the current collector's normal source-size budget. |
 
-The MIT license of an aggregator's code does not automatically grant rights over independently operated servers or credentials contained in collected config entries. These candidates should only be enabled after their publishers and the relevant operators' terms clearly allow this use.
+A code repository's license does not automatically make every third-party server safe, reliable, or operated by the repository owner. SemkaVPN preserves attribution for the enabled feed and applies its own connectivity checks, but those checks are not a security or permission audit.
 
 ## Add another authorized feed
 
