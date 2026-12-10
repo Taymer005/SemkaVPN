@@ -2,7 +2,7 @@
 
 **SemkaVPN is an open-source, VLESS-only subscription collector and health checker.** It reads HTTPS feeds that you own or are explicitly authorized to test and republish, deduplicates VLESS share links, probes them with sing-box, and publishes plain-text and Base64 subscriptions.
 
-> **Security notice:** SemkaVPN ships without a pool of anonymous public servers. Add only nodes you operate or are authorized to test and redistribute. An unknown node operator may observe your IP address, connection timing, and traffic metadata. A successful connectivity probe is not a security or privacy audit.
+> **Security notice:** SemkaVPN does not own or operate its servers. Two public upstream feeds are configured by default; their repositories publish MIT licenses (see [UPSTREAMS.md](UPSTREAMS.md)). Third-party operators may observe your IP address, connection timing, and traffic metadata. A successful connectivity probe is not a security or privacy audit. Do not send sensitive information through free public proxies.
 
 ## Features
 
@@ -31,15 +31,17 @@ After GitHub Pages is enabled and the first successful workflow run:
 - Status JSON: `https://taymer005.github.io/SemkaVPN/status.json`
 - Dashboard: `https://taymer005.github.io/SemkaVPN/`
 
-These URLs will contain real subscription entries only after you add an authorized source and nodes pass the checks. Until then, the repository serves an empty placeholder.
+These URLs are permanent. On the first successful refresh, SemkaVPN fetches the two configured upstream feeds, keeps only VLESS, and independently tests candidates before publication. If no node passes, the previous subscription is preserved or the initial empty placeholder remains.
 
-## Add your own source
+## Sources and adding your own
 
-1. Edit `config/sources.yaml`.
+Two public upstream feeds are configured by default: `0xRadikal verified public feed` and `Barry-Far VLESS public feed`. Their repository links, MIT notices, and third-party server warnings are documented in [UPSTREAMS.md](UPSTREAMS.md). SemkaVPN downloads them over HTTPS and independently verifies each candidate.
+
+To change or disable an upstream, edit `config/sources.yaml`.
 2. Add an HTTPS URL for a VLESS feed that you operate or are explicitly allowed to test and republish.
 3. Set `authorized: true` only after verifying that permission.
 4. Set `enabled: true`.
-5. Run **Actions → SemkaVPN hourly refresh → Run workflow**.
+5. Run **Actions → SemkaVPN hourly refresh → Run workflow**. Your sources are merged with the preconfigured feeds unless you disable those entries.
 
 ### Private source URLs with GitHub Secrets
 
@@ -106,7 +108,7 @@ pytest
 
 Collection, parsing, probing, state reconciliation, and publication are separated into independent modules. The state file is schema-versioned; add explicit migrations when changing it. Update dependencies and the pinned sing-box version through tested pull requests. GitHub Actions is a useful free starting point, not an uptime guarantee. For long-term operation, the same CLI can run in Docker with a persistent volume and an external scheduler.
 
-An hourly cron is a target frequency, not a guarantee of execution at an exact minute. Runtime state is stored in Actions Cache and is not committed to the repository. This is not a secret vault: only add nodes you are allowed to test and republish. Long-term reliability still requires maintenance, dependency updates, backups, and workflow monitoring.
+An hourly cron is a target frequency, not a guarantee of execution at an exact minute. Actions Cache stores only hashed node identifiers and health metrics, not credentials or server addresses. It is not a secret vault. Long-term reliability still requires maintenance, dependency updates, backups, and workflow monitoring.
 
 ## Voluntary support
 
