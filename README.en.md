@@ -9,11 +9,11 @@
 Scan the QR code with Keeper or open the link. No amount is prefilled; choose the amount yourself.
 
 
-**SemkaVPN is an open-source VLESS collection, validation, and hourly subscription publishing pipeline.**
+**SemkaVPN is an open-source VLESS collection, validation, and subscription publishing pipeline that refreshes every 30 minutes.**
 
 ## Current mode
 
-The public dashboard is deployed through GitHub Pages. The project collects from two text feeds and the dynamic JSON results of **[tiagorrg/vless-checker](https://github.com/tiagorrg/vless-checker)**, which refreshes every 30 minutes. SemkaVPN imports only its ordinary full-tunnel country groups, checks VLESS nodes through Xray-core, and refreshes the subscription hourly. The last published SemkaVPN feed is also reused as a retention source. Recently verified nodes remain available across upstream rotations and are rechecked over time; three consecutive confirmed failures remove a node. Output is capped at 90 nodes.
+The public dashboard is deployed through GitHub Pages. The project collects from two text feeds and the dynamic JSON results of **[tiagorrg/vless-checker](https://github.com/tiagorrg/vless-checker)**, which refreshes every 30 minutes. SemkaVPN imports only its ordinary full-tunnel country groups, checks VLESS nodes through Xray-core, and refreshes the subscription every 30 minutes. The last published SemkaVPN feed is also reused as a retention source. Recently verified nodes remain available across upstream rotations and are rechecked over time; three consecutive confirmed failures remove a node. Output is capped at 90 nodes.
 
 - Status dashboard: https://taymer005.github.io/SemkaVPN/
 - Status JSON: https://taymer005.github.io/SemkaVPN/status.json
@@ -25,11 +25,11 @@ The public dashboard is deployed through GitHub Pages. The project collects from
 - Parses VLESS URIs and Base64 subscriptions.
 - Checks connectivity through Xray-core, matching Happ's runtime.
 - Retains recently verified nodes between refreshes, even if they are omitted from the latest upstream snapshot.
-- Rotates the hourly probe budget across suspect, active, and new nodes; up to 180 new candidates are checked per run.
+- Rotates a 30-minute probe budget across suspect, active, and new nodes; up to 300 new candidates are checked per run, within a 1000-check limit.
 - Removes a node after three consecutive confirmed failures; inconclusive infrastructure errors do not count as node failures.
 - Selects up to 90 recently verified nodes and orders them by measured latency.
 - Publishes TXT and Base64 subscriptions at stable URLs.
-- Runs the refresh pipeline hourly.
+- Runs the refresh pipeline every 30 minutes.
 - Stores only anonymized health metadata in Actions Cache; raw URIs, UUIDs, server hosts, and feed URLs are not cached.
 - Displays public status metrics and source attribution.
 
@@ -84,7 +84,7 @@ An owned or explicitly authorized HTTPS feed can be added through the GitHub Act
 
 Replace the example with a real feed you own or have explicit permission to probe and republish. The `authorized: true` flag is an operator declaration, not an automatic permissions check. Do not commit private feed URLs to the public repository.
 
-The hourly workflow is scheduled at minute 17; GitHub may delay scheduled jobs. To trigger an immediate run, open **Actions → SemkaVPN hourly refresh → Run workflow**.
+The workflow is scheduled every 30 minutes with `*/30 * * * *`; GitHub may delay scheduled jobs. To trigger an immediate run, open **Actions → SemkaVPN 30-minute refresh → Run workflow**.
 
 ## Development and tests
 
@@ -106,7 +106,7 @@ python -m pytest
 - `semkavpn/state.py` — health metadata and reliability history.
 - `semkavpn/pipeline.py` — collection, checking, selection, and subscription/status output.
 - `public/` — static GitHub Pages assets.
-- `.github/workflows/` — CI and hourly deployment workflow.
+- `.github/workflows/` — CI and 30-minute deployment workflow.
 
 ## Security
 

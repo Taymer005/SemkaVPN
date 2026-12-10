@@ -4,6 +4,7 @@ import pytest
 
 from semkavpn.models import ParsedNode, ProbeResult
 from semkavpn.state import (
+    active_records,
     candidate_keys,
     empty_state,
     iso,
@@ -148,3 +149,30 @@ def test_candidate_rotation_does_not_starve_active_and_new_nodes():
     assert any(key.startswith("suspect-") for key in selected)
     assert any(key.startswith("active-") for key in selected)
     assert any(key.startswith("new-") for key in selected)
+
+
+
+def test_active_records_excludes_nodes_verified_more_than_two_hours_ago():
+    now = datetime(2026, 12, 11, 12, 0, tzinfo=UTC)
+    state = {
+        "nodes": {
+            "fresh": {
+                "key": "fresh",
+                "status": "active",
+                "last_success_at": iso(now.replace(hour=11)),
+                "success_checks": 3,
+                "failure_checks": 0,
+            },
+            "stale": {
+                "key": "stale",
+                "status": "active",
+                "last_success_at": "2026-12-11T09:59:00Z",
+                "success_checks": 3,
+                "failure_checks": 0,
+            },
+        }
+    }
+
+    active = active_records(state, grace_hours=2, now=now)
+
+    assert [record["key"] for record in active] == ["fresh"]

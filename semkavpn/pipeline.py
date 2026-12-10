@@ -454,7 +454,7 @@ def run_pipeline(
         "schema_version": 2,
         "generated_at": iso(now),
         "health": health,
-        "schedule": "hourly (GitHub Actions may delay scheduled runs)",
+        "schedule": "every 30 minutes (GitHub Actions may delay scheduled runs)",
         "last_node_success_at": last_success_at,
         "nodes": counts,
         "published_nodes": min(published_count, 90),

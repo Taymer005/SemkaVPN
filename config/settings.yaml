@@ -5,12 +5,12 @@ collector:
   user_agent: "SemkaVPN/0.3 (+https://github.com/Taymer005/SemkaVPN)"
 
 probe:
-  max_checks_per_run: 600
-  new_nodes_per_run: 400
+  max_checks_per_run: 1000
+  new_nodes_per_run: 300
   concurrency: 10
   node_timeout_seconds: 12
   failure_threshold: 3
-  active_grace_hours: 36
+  active_grace_hours: 2
   test_url: "https://www.gstatic.com/generate_204"
 
 publisher:
