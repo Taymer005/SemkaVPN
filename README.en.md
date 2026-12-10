@@ -18,7 +18,7 @@
 - Preserves the previous feed when sources or checks temporarily fail.
 - Publishes **up to 90** verified VLESS nodes. If fewer pass, fewer are published; placeholders are never presented as working nodes.
 - Runs hourly via GitHub Actions; scheduled jobs may be delayed by GitHub.
-- Stores runtime state in a separate `semkavpn-state` branch.
+- Stores runtime state between runs in GitHub Actions Cache instead of a public Git branch. Raw source URLs are never written to public status JSON.
 
 ## Subscription and status URLs
 
@@ -40,6 +40,28 @@ These URLs will contain real subscription entries only after you add an authoriz
 3. Set `authorized: true` only after verifying that permission.
 4. Set `enabled: true`.
 5. Run **Actions → SemkaVPN hourly refresh → Run workflow**.
+
+### Private source URLs with GitHub Secrets
+
+Never commit a private subscription URL containing a token to this public repository. Open **Settings → Secrets and variables → Actions → New repository secret** and create a secret named `SEMKAVPN_SOURCES_JSON`.
+
+Set its value to a JSON array, for example:
+
+```json
+[
+  {
+    "name": "my-authorized-feed",
+    "url": "https://provider.example/subscription?token=YOUR_TOKEN",
+    "enabled": true,
+    "authorized": true,
+    "max_nodes": 500
+  }
+]
+```
+
+Replace the example URL with your own. Do not paste private URLs into Issues, Pull Requests, README files, or public configuration. The public status page only shows each source name, the number of discovered nodes, and the fetch result; it does not expose the URL path or query parameters.
+
+Sources from `config/sources.yaml` and the secret JSON are merged. Every source must explicitly set `authorized: true`. This is the project owner's attestation, not an automatic license check.
 
 ```yaml
 sources:
@@ -84,7 +106,7 @@ pytest
 
 Collection, parsing, probing, state reconciliation, and publication are separated into independent modules. The state file is schema-versioned; add explicit migrations when changing it. Update dependencies and the pinned sing-box version through tested pull requests. GitHub Actions is a useful free starting point, not an uptime guarantee. For long-term operation, the same CLI can run in Docker with a persistent volume and an external scheduler.
 
-An hourly cron is a target frequency, not a guarantee of execution at an exact minute. Long-term reliability still requires maintenance, dependency updates, state backups, and workflow monitoring.
+An hourly cron is a target frequency, not a guarantee of execution at an exact minute. Runtime state is stored in Actions Cache and is not committed to the repository. This is not a secret vault: only add nodes you are allowed to test and republish. Long-term reliability still requires maintenance, dependency updates, backups, and workflow monitoring.
 
 ## Voluntary support
 
