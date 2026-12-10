@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
   pages: write
   id-token: write
 
@@ -26,6 +26,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           fetch-depth: 1
+          persist-credentials: false
 
       - name: Set up Python
         uses: actions/setup-python@v5
@@ -52,16 +53,25 @@ jobs:
           sudo install "$binary" /usr/local/bin/sing-box
           sing-box version
 
-      - name: Restore persistent runtime state
-        run: |
-          mkdir -p state
-          if git fetch origin +refs/heads/semkavpn-state:refs/remotes/origin/semkavpn-state; then
-            git show refs/remotes/origin/semkavpn-state:state.json > state/nodes.json
-          else
-            printf '{"schema_version":1,"nodes":{}}\n' > state/nodes.json
-          fi
+      - name: Prepare state directory
+        run: mkdir -p state
+
+      - name: Restore private runtime state
+        id: state-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: state/nodes.json
+          key: semkavpn-state-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            semkavpn-state-
+
+      - name: Initialize runtime state
+        if: steps.state-cache.outputs.cache-hit != 'true'
+        run: printf '{"schema_version":1,"nodes":{}}\n' > state/nodes.json
 
       - name: Collect, verify, reconcile and publish
+        env:
+          SEMKAVPN_SOURCES_JSON: ${{ secrets.SEMKAVPN_SOURCES_JSON }}
         run: |
           python -m semkavpn run \
             --sources config/sources.yaml \
@@ -69,18 +79,11 @@ jobs:
             --state state/nodes.json \
             --output public
 
-      - name: Save runtime-state snapshot
-        env:
-          GIT_AUTHOR_NAME: github-actions[bot]
-          GIT_AUTHOR_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
-          GIT_COMMITTER_NAME: github-actions[bot]
-          GIT_COMMITTER_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
-        run: |
-          set -euo pipefail
-          blob="$(git hash-object -w state/nodes.json)"
-          tree="$(printf '100644 blob %s\tstate.json\n' "$blob" | git mktree)"
-          commit="$(printf 'SemkaVPN runtime state snapshot\n' | git commit-tree "$tree")"
-          git push origin "$commit:refs/heads/semkavpn-state" --force
+      - name: Save private runtime state
+        uses: actions/cache/save@v4
+        with:
+          path: state/nodes.json
+          key: semkavpn-state-${{ github.run_id }}-${{ github.run_attempt }}
 
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v5
