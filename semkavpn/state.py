@@ -121,9 +121,7 @@ def record_probe(state: dict, key: str, result, failure_threshold: int, now: dat
     else:
         # Infrastructure and inconclusive results must never count as node failures.
         record["failure_streak"] = 0
-        if record.get("status") in {"active", "suspect"}:
-            record["status"] = "active"
-        elif record.get("status") != "dead":
+        if record.get("status") not in {"active", "suspect", "dead"}:
             record["status"] = "unverified"
         record["last_error"] = (result.message or "probe unavailable")[:180]
 
