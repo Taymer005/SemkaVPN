@@ -54,6 +54,11 @@ Stable URLs:
 | Status JSON | https://taymer005.github.io/SemkaVPN/status.json |
 | Dashboard | https://taymer005.github.io/SemkaVPN/ |
 
+**For Happ, add this SemkaVPN URL:**  
+`https://taymer005.github.io/SemkaVPN/subscriptions/vless.txt`
+
+After refresh, the profile should be named **SemkaVPN - Free**. Do not add a raw upstream GitHub URL directly: that bypasses SemkaVPN's collection, filtering, and validation, and Happ may show `raw.githubusercontent.com` as the profile name.
+
 The URLs remain stable. Content changes only after a successful collection and validation run. The body includes Happ directives `profile-title: SemkaVPN - Free` and `profile-update-interval: 1`. The maximum is 90 configurations. Names follow `🇩🇪 SemkaVPN - Germany #1`, with numbering restarting for each country. The list is ordered by measured latency. The actual count depends on successful checks.
 
 ## Add another source
