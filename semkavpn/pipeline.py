@@ -5,6 +5,7 @@ import json
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime
 from pathlib import Path
+from statistics import median
 
 import yaml
 
@@ -49,7 +50,8 @@ def run_pipeline(
     state = load_state(state_path)
     state["nodes"] = {
         key: record for key, record in state.get("nodes", {}).items()
-        if record.get("protocol") == "vless" and str(record.get("uri", "")).lower().startswith("vless://")
+        if record.get("protocol") == "vless"
+        and str(record.get("uri", "")).lower().startswith("vless://")
     }
 
     source_results: list[dict] = []
@@ -59,12 +61,12 @@ def run_pipeline(
             source,
             timeout=int(collector_cfg.get("request_timeout_seconds", 18)),
             max_bytes=int(collector_cfg.get("max_source_bytes", 3_000_000)),
-            user_agent=str(collector_cfg.get("user_agent", "SemkaVPN/0.3")),
+            user_agent=str(collector_cfg.get("user_agent", "SemkaVPN/1.0")),
         )
         source_results.append({
-            "name": str(source.get("name", "unnamed")),
-            "url": str(source.get("url", "")),
+            "name": str(source.get("name", "unnamed"))[:80],
             "found": len(nodes),
+            "ok": error is None,
             "error": error,
         })
         for node in nodes:
@@ -111,7 +113,8 @@ def run_pipeline(
     grace_hours = int(probe_cfg.get("active_grace_hours", 36))
     active = [
         record for record in active_records(state, grace_hours=grace_hours, now=now)
-        if record.get("protocol") == "vless" and str(record.get("uri", "")).lower().startswith("vless://")
+        if record.get("protocol") == "vless"
+        and str(record.get("uri", "")).lower().startswith("vless://")
     ][:max_output]
 
     output_dir = Path(output_dir)
@@ -137,30 +140,74 @@ def run_pipeline(
         "dead": sum(1 for r in state["nodes"].values() if r.get("status") == "dead"),
         "unverified": sum(1 for r in state["nodes"].values() if r.get("status") == "unverified"),
     }
+    probe_counts = {
+        state_name: sum(1 for result in results.values() if result.status == state_name)
+        for state_name in ("success", "failure", "unknown")
+    }
+    successful_latencies = sorted(
+        result.latency_ms for result in results.values()
+        if result.status == "success" and result.latency_ms is not None
+    )
     published_count = len(active) if published else existing_count
+    published_bytes = previous_feed.stat().st_size if previous_feed.exists() else 0
+    last_success_values = [
+        record.get("last_success_at") for record in state["nodes"].values()
+        if record.get("last_success_at")
+    ]
+    last_success_at = max(last_success_values) if last_success_values else None
+    source_errors = sum(1 for source in source_results if not source["ok"])
+
+    if not sources:
+        health = "setup_required"
+    elif published_count and source_errors == 0 and probe_counts["unknown"] == 0:
+        health = "operational"
+    elif published_count:
+        health = "degraded"
+    else:
+        health = "no_verified_nodes"
+
     status = {
         "project": "SemkaVPN",
-        "schema_version": 1,
+        "schema_version": 2,
         "generated_at": iso(now),
+        "health": health,
         "schedule": "hourly (GitHub Actions may delay scheduled runs)",
+        "last_node_success_at": last_success_at,
         "nodes": counts,
         "published_nodes": min(published_count, 90),
         "target_nodes": 90,
         "target_reached": published_count >= 90,
         "checked_this_run": len(results),
+        "probe_results": probe_counts,
+        "latency_ms": {
+            "average": round(sum(successful_latencies) / len(successful_latencies), 1)
+            if successful_latencies else None,
+            "median": round(median(successful_latencies), 1) if successful_latencies else None,
+            "samples": len(successful_latencies),
+        },
         "sources_configured": len(sources),
+        "sources_ok": len(sources) - source_errors,
+        "sources_failed": source_errors,
         "sources": source_results,
         "publication": "updated" if published else "preserved_previous_feed",
+        "subscription_bytes": published_bytes,
         "probe": {
             "engine": "sing-box",
             "target": "https://www.gstatic.com/generate_204",
             "meaning": "connectivity only; not a security or anonymity audit",
         },
         "protocol_policy": "VLESS only; every non-VLESS scheme is rejected.",
-        "safety_notice": "Only use nodes you own or are explicitly authorized to monitor and republish. Third-party node operators may observe connection metadata.",
+        "safety_notice": (
+            "Only use nodes you own or are explicitly authorized to monitor and republish. "
+            "Third-party node operators may observe connection metadata."
+        ),
     }
     _atomic_write(output_dir / "status.json", json.dumps(status, ensure_ascii=False, indent=2) + "\n")
-    _atomic_write(output_dir / "_headers", "/*\n  X-Content-Type-Options: nosniff\n  Referrer-Policy: no-referrer\n  X-Frame-Options: DENY\n")
+    _atomic_write(
+        output_dir / "_headers",
+        "/*\n  X-Content-Type-Options: nosniff\n  Referrer-Policy: no-referrer\n"
+        "  X-Frame-Options: DENY\n  Permissions-Policy: geolocation=(), microphone=(), camera=()\n"
+    )
     return status
 
 
