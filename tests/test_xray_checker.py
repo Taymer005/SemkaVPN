@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from semkavpn.models import ParsedNode
-from semkavpn.xray_checker import build_xray_outbound, _valid_short_id
+from semkavpn.xray_checker import _valid_short_id, build_xray_outbound
 
 UUID = "11111111-1111-4111-8111-111111111111"
 REALITY_KEY = "jNXHt1yRo0vDuchQlIP6Z0ZvjT3KtzVI-T4E7RoLJS0"
