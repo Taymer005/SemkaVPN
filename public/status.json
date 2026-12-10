@@ -1,0 +1,16 @@
+{
+  "project": "SemkaVPN",
+  "schema_version": 1,
+  "generated_at": null,
+  "schedule": "hourly (GitHub Actions may delay scheduled runs)",
+  "protocol_policy": "VLESS only",
+  "nodes": {"active": 0, "suspect": 0, "dead": 0, "unverified": 0},
+  "published_nodes": 0,
+  "target_nodes": 90,
+  "target_reached": false,
+  "checked_this_run": 0,
+  "sources_configured": 0,
+  "sources": [],
+  "publication": "not_started",
+  "notice": "No sources are configured yet. Add only feeds you own or may test and republish."
+}
