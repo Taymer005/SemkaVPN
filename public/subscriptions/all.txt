@@ -1,0 +1,2 @@
+# SemkaVPN VLESS-only subscription
+# This compatibility path contains only VLESS links.
