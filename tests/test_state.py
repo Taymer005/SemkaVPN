@@ -1,10 +1,15 @@
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 import pytest
 
 from semkavpn.models import ParsedNode, ProbeResult
 from semkavpn.state import (
-    empty_state, iso, load_state, merge_discovered, parse_time, record_probe,
+    empty_state,
+    iso,
+    load_state,
+    merge_discovered,
+    parse_time,
+    record_probe,
 )
 
 
@@ -19,7 +24,7 @@ def test_corrupt_state_fails_instead_of_silently_resetting(tmp_path):
 def test_naive_datetime_is_treated_as_utc():
     value = datetime(2026, 12, 10, 12, 0, 0)
     assert iso(value) == "2026-12-10T12:00:00Z"
-    assert parse_time("2026-12-10T12:00:00") == datetime(2026, 12, 10, 12, tzinfo=timezone.utc)
+    assert parse_time("2026-12-10T12:00:00") == datetime(2026, 12, 10, 12, tzinfo=UTC)
 
 
 def test_unknown_probe_does_not_increment_failure_streak():
