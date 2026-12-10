@@ -22,7 +22,7 @@ def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     try:
         result = run_pipeline(args.sources, args.settings, args.state, args.output)
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001 - CLI boundary reports actionable failures
         print(f"SemkaVPN error: {exc}", file=sys.stderr)
         return 1
     print(json.dumps(result, ensure_ascii=False, indent=2))
