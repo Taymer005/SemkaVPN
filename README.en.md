@@ -1,24 +1,37 @@
 # SemkaVPN
 
-**SemkaVPN is an open-source status dashboard and VLESS collection, validation, and subscription publishing pipeline.**
+**SemkaVPN is an open-source VLESS collection, validation, and hourly subscription publishing pipeline.**
 
 ## Current mode
 
-The public dashboard is deployed through GitHub Pages, and the hourly workflow runs through GitHub Actions. A working subscription is not active yet: no approved upstream feed is configured. Public subscription files are intentionally empty.
+The public dashboard is deployed through GitHub Pages. One public VLESS feed from HiddenIO is configured, with attribution preserved. The next real GitHub Actions run must confirm that the feed is reachable from the runner and that it contains nodes which pass sing-box. Until that run succeeds, a working subscription is not verified.
 
 - Status dashboard: https://taymer005.github.io/SemkaVPN/
 - Status JSON: https://taymer005.github.io/SemkaVPN/status.json
 - Repository: https://github.com/Taymer005/SemkaVPN
 
-## Included
+## What the project does
 
-- Responsive static status dashboard.
-- GitHub Actions for compilation, linting, and tests.
-- Hourly workflow for collection, validation, and GitHub Pages publication.
-- VLESS URI and Base64 subscription parser with unit tests.
-- sing-box adapter for real connectivity probes.
-- HTTPS source validation, public-IP checks, response-size limits, and timeouts.
-- Runtime health metadata in Actions Cache; raw URIs, UUIDs, server hosts, and feed URLs are not stored there.
+- Collects VLESS entries from configured feeds.
+- Parses VLESS URIs and Base64 subscriptions.
+- Checks connectivity through sing-box.
+- Selects up to 90 nodes using probe results, reliability history, and latency.
+- Publishes TXT and Base64 subscriptions at stable URLs.
+- Runs the refresh pipeline hourly.
+- Stores only anonymized health metadata in Actions Cache; raw URIs, UUIDs, server hosts, and feed URLs are not cached.
+- Displays public status metrics and source attribution.
+
+## Sources
+
+Active source:
+
+| Source | URL | Limit |
+|---|---|---:|
+| HiddenIO public VLESS feed | https://hiddenio.com/sub/vless?format=raw&limit=100 | 100 |
+
+HiddenIO's published terms allow automated access to public feeds within its rate limits and prohibit resale without attribution. SemkaVPN retains attribution. HiddenIO also states that it does not operate the servers in its index and does not guarantee that they work or are safe. SemkaVPN does not own these servers either.
+
+Other discovered feeds are recorded as disabled candidates in `config/sources.yaml`. They will not be fetched or republished until permission to redistribute the actual configuration entries is clear. See [UPSTREAMS.md](UPSTREAMS.md) for source links and the review notes.
 
 ## Subscription endpoints
 
@@ -31,13 +44,11 @@ Stable URLs:
 | Status JSON | https://taymer005.github.io/SemkaVPN/status.json |
 | Dashboard | https://taymer005.github.io/SemkaVPN/ |
 
-The URLs remain stable; their contents change after a successful publication. Do not import an empty subscription as a working VPN profile.
+The URLs remain stable. Content changes only after a successful collection and validation run. The maximum is 90 configurations, not a promise that 90 servers will be online.
 
-## Connect an authorized source
+## Add another source
 
-SemkaVPN cannot create a working remote VLESS server from a random string. It collects existing VLESS entries, checks them, and assembles the subscription. A real feed or server must be owned by the operator, or the operator must have explicit permission to fetch, probe, and republish it.
-
-In GitHub, open **Settings → Secrets and variables → Actions** and create a repository secret named `SEMKAVPN_SOURCES_JSON`. Set its value to a JSON array:
+An owned or explicitly authorized HTTPS feed can be added through the GitHub Actions secret `SEMKAVPN_SOURCES_JSON`. Open **Settings → Secrets and variables → Actions**, create a secret with that name, and set it to a JSON array:
 
 ```json
 [
@@ -51,9 +62,9 @@ In GitHub, open **Settings → Secrets and variables → Actions** and create a 
 ]
 ```
 
-Replace the example URL with your own HTTPS feed. Do not put private feed URLs or credentials in tracked public YAML files. The `authorized: true` field is an operator declaration, not an automated permission check. See [UPSTREAMS.md](UPSTREAMS.md) for policy and operational details.
+Replace the example with a real feed you own or have explicit permission to probe and republish. The `authorized: true` flag is an operator declaration, not an automatic permissions check. Do not commit private feed URLs to the public repository.
 
-After saving the secret, run **Actions → SemkaVPN hourly refresh → Run workflow** once to verify setup. Later refreshes are scheduled hourly at minute 17; GitHub may delay scheduled runs.
+The hourly workflow is scheduled at minute 17; GitHub may delay scheduled jobs. To trigger an immediate run, open **Actions → SemkaVPN hourly refresh → Run workflow**.
 
 ## Development and tests
 
@@ -70,18 +81,16 @@ python -m pytest
 ## Project layout
 
 - `semkavpn/parser.py` — VLESS URI and text/Base64 subscription parsing.
-- `semkavpn/collector.py` — HTTPS source retrieval and URL validation.
-- `semkavpn/checker.py` — sing-box outbound adapter and local connectivity checks.
-- `semkavpn/state.py` — health metadata and history.
-- `semkavpn/pipeline.py` — pipeline orchestration and subscription/status output.
-- `public/` — GitHub Pages assets.
+- `semkavpn/collector.py` — HTTPS source retrieval and validation.
+- `semkavpn/checker.py` — sing-box outbound adapter and connectivity probes.
+- `semkavpn/state.py` — health metadata and reliability history.
+- `semkavpn/pipeline.py` — collection, checking, selection, and subscription/status output.
+- `public/` — static GitHub Pages assets.
 - `.github/workflows/` — CI and hourly deployment workflow.
 
 ## Security
 
-Do not use unknown free proxies for passwords, payments, or other sensitive data. A proxy operator may observe a client's IP address and connection metadata. A successful connectivity probe is not a security audit, does not guarantee privacy, and does not guarantee availability from every network.
-
-The workflow accepts an authorized source list through the Actions secret `SEMKAVPN_SOURCES_JSON`. It is passed only to the collection step and is not written to public status or cache. Never test or republish configurations without explicit permission.
+A successful probe only confirms that one test HTTPS request succeeded from the GitHub Actions runner at that moment. It is not a security audit and does not guarantee anonymity. A public proxy operator may observe a client's IP address and connection metadata. Do not use unknown public servers for passwords, payments, banking apps, or other sensitive activity.
 
 ## Voluntary support
 
