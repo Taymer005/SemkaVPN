@@ -1,5 +1,5 @@
 import json
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 from semkavpn.models import ParsedNode, ProbeResult
 from semkavpn.pipeline import _country_from_name, _subscription_uris, run_pipeline
@@ -336,8 +336,8 @@ def test_subscription_orders_fastest_first_and_adds_happ_metadata():
     ]
     assert labels == [
         "🇩🇪 SemkaVPN - Германия #1",
-        "🇺🇸 SemkaVPN - США #1",
         "🇩🇪 SemkaVPN - Германия #2",
+        "🇺🇸 SemkaVPN - США #1",
     ]
     assert _subscription_preamble() == (
         "#profile-title: SemkaVPN - Free\n"
@@ -473,3 +473,159 @@ def test_pipeline_does_not_publish_nodes_over_latency_ceiling(tmp_path, monkeypa
     assert status["published_nodes"] == 1
     assert "fast.example" in feed
     assert "slow.example" not in feed
+
+
+def test_subscription_prioritizes_requested_countries_in_order():
+    from urllib.parse import unquote, urlsplit
+
+    country_names = [
+        "🇩🇪 Germany",
+        "🇳🇱 Netherlands",
+        "🇪🇪 Tallinn",
+        "🇫🇮 Helsinki",
+        "🇵🇱 Warsaw",
+        "🇰🇿 Almaty",
+        "🇺🇸 USA",
+    ]
+    nodes = {
+        str(index): ParsedNode(
+            key=str(index),
+            uri=f"vless://{index + 1:08d}-1111-4111-8111-111111111111@node{index}.example:443",
+            protocol="vless",
+            host=f"node{index}.example",
+            port=443,
+            name=name,
+        )
+        for index, name in enumerate(country_names)
+    }
+    # The US node has the lowest latency, but preferred countries must come first.
+    active = [
+        {"key": str(index), "latency_ema_ms": 1.0 if index == 6 else 200.0 - index}
+        for index in reversed(range(len(country_names)))
+    ]
+
+    labels = [
+        unquote(urlsplit(uri).fragment)
+        for uri in _subscription_uris(active, nodes)
+    ]
+
+    assert labels == [
+        "🇩🇪 SemkaVPN - Германия #1",
+        "🇳🇱 SemkaVPN - Нидерланды #1",
+        "🇪🇪 SemkaVPN - Эстония #1",
+        "🇫🇮 SemkaVPN - Финляндия #1",
+        "🇵🇱 SemkaVPN - Польша #1",
+        "🇰🇿 SemkaVPN - Казахстан #1",
+        "🇺🇸 SemkaVPN - США #1",
+    ]
+
+
+def test_pipeline_publishes_up_to_200_verified_nodes(tmp_path, monkeypatch):
+    from semkavpn import pipeline
+
+    now = datetime(2026, 12, 11, 0, 0, tzinfo=UTC)
+    nodes = [
+        ParsedNode(
+            key=f"{index:064x}",
+            uri=f"vless://{index + 1:08d}-1111-4111-8111-111111111111@node{index}.example:443?security=tls",
+            protocol="vless",
+            host=f"node{index}.example",
+            port=443,
+            name=("🇩🇪 Germany" if index == 0 else "🇺🇸 USA"),
+            sources=("authorized-feed",),
+        )
+        for index in range(205)
+    ]
+    sources_file = tmp_path / "sources.yaml"
+    sources_file.write_text("sources: []\\n", encoding="utf-8")
+    settings_file = tmp_path / "settings.yaml"
+    settings_file.write_text(
+        "collector:\\n  max_sources: 5\\n"
+        "probe:\\n  max_checks_per_run: 300\\n  new_nodes_per_run: 300\\n"
+        "  concurrency: 12\\n  node_timeout_seconds: 14\\n"
+        "  failure_threshold: 3\\n  active_grace_hours: 1\\n"
+        "publisher:\\n  min_active_nodes_to_replace: 1\\n  max_output_nodes: 200\\n  max_latency_ms: 2000\\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(pipeline, "load_sources", lambda *_args, **_kwargs: [{
+        "name": "authorized-feed",
+        "url": "https://feed.example/list",
+        "authorized": True,
+        "max_nodes": 300,
+    }])
+    monkeypatch.setattr(pipeline, "fetch_source", lambda *_args, **_kwargs: (nodes, None))
+
+    output = tmp_path / "public"
+    status = pipeline.run_pipeline(
+        sources_file,
+        settings_file,
+        tmp_path / "state" / "nodes.json",
+        output,
+        checker=PassingChecker(),
+        now=now,
+    )
+
+    feed = (output / "subscriptions" / "vless.txt").read_text(encoding="utf-8")
+    assert status["checked_this_run"] == 205
+    assert status["published_nodes"] == 200
+    assert status["target_nodes"] == 200
+    assert status["target_reached"] is True
+    assert feed.count("vless://") == 200
+    assert "node0.example" in feed.splitlines()[2]
+
+
+def test_latest_inconclusive_probe_is_not_published(tmp_path, monkeypatch):
+    from semkavpn import pipeline
+    from semkavpn.state import empty_state, iso, merge_discovered, save_state
+
+    now = datetime(2026, 12, 11, 0, 0, tzinfo=UTC)
+    node = ParsedNode(
+        key="f" * 64,
+        uri="vless://11111111-1111-4111-8111-111111111111@uncertain.example:443?security=tls",
+        protocol="vless",
+        host="uncertain.example",
+        port=443,
+        name="🇩🇪 Germany",
+        sources=("authorized-feed",),
+    )
+    state = empty_state()
+    merge_discovered(state, [node], now=now)
+    record = state["nodes"][node.key]
+    record["status"] = "active"
+    record["success_checks"] = 2
+    record["latency_ema_ms"] = 75.0
+    record["last_success_at"] = iso(now - timedelta(minutes=20))
+    state_path = tmp_path / "state" / "nodes.json"
+    save_state(state_path, state)
+
+    sources_file = tmp_path / "sources.yaml"
+    sources_file.write_text("sources: []\\n", encoding="utf-8")
+    settings_file = tmp_path / "settings.yaml"
+    settings_file.write_text(
+        "collector:\\n  max_sources: 5\\n"
+        "probe:\\n  max_checks_per_run: 10\\n  new_nodes_per_run: 0\\n"
+        "  concurrency: 2\\n  node_timeout_seconds: 14\\n"
+        "  failure_threshold: 3\\n  active_grace_hours: 1\\n"
+        "publisher:\\n  min_active_nodes_to_replace: 1\\n  max_output_nodes: 200\\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(pipeline, "load_sources", lambda *_args, **_kwargs: [{
+        "name": "authorized-feed", "url": "https://feed.example/list",
+        "authorized": True, "max_nodes": 10,
+    }])
+    monkeypatch.setattr(pipeline, "fetch_source", lambda *_args, **_kwargs: ([node], None))
+
+    class InconclusiveChecker:
+        def check(self, _node):
+            return ProbeResult("unknown", message="probe unavailable")
+
+    status = pipeline.run_pipeline(
+        sources_file,
+        settings_file,
+        state_path,
+        tmp_path / "public",
+        checker=InconclusiveChecker(),
+        now=now,
+    )
+    assert status["nodes"]["active"] == 1
+    assert status["published_nodes"] == 0
