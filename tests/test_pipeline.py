@@ -54,7 +54,8 @@ def test_pipeline_publishes_only_verified_vless_and_redacts_source_url(tmp_path,
     feed = (output / "subscriptions" / "vless.txt").read_text(encoding="utf-8")
     public_status = (output / "status.json").read_text(encoding="utf-8")
 
-    assert feed.startswith("#profile-title: SemkaVPN - Free\\n#profile-update-interval: 1\\n")\n    assert "vless://" in feed
+    assert feed.startswith("#profile-title: SemkaVPN - Free\n#profile-update-interval: 1\n")
+    assert "vless://" in feed
     assert status["health"] == "operational"
     assert status["published_nodes"] == 1
     assert status["probe_results"]["success"] == 1
