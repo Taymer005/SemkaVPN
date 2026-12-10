@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import html
 import ipaddress
 import json
 import os
@@ -100,8 +101,8 @@ def load_sources(path: str | Path, max_sources: int = 25) -> list[dict]:
             raise ValueError(f"source {name} max_nodes must be an integer from 1 to 10000")
 
         source_format = str(source.get("format", "text")).lower()
-        if source_format not in {"text", "json"}:
-            raise ValueError(f"source {name} format must be text or json")
+        if source_format not in {"text", "json", "outlinekeys"}:
+            raise ValueError(f"source {name} format must be text, json or outlinekeys")
         source["format"] = source_format
         if source_format == "json":
             sections = source.get("json_sections")
@@ -129,7 +130,7 @@ def load_sources(path: str | Path, max_sources: int = 25) -> list[dict]:
             or not 1 <= max_age <= 168
         ):
             raise ValueError(f"source {name} max_age_hours must be from 1 to 168")
-        if max_age is not None and source_format != "json" and not metadata_url:
+        if max_age is not None and source_format not in {"json", "outlinekeys"} and not metadata_url:
             raise ValueError(
                 f"source {name} text max_age_hours requires metadata_url"
             )
@@ -208,6 +209,91 @@ def _safe_error(exc: Exception, source_url: str) -> str:
     return message[:240] or exc.__class__.__name__
 
 
+
+def _fetch_outlinekeys_nodes(
+    listing_html: str,
+    source: dict,
+    opener,
+    timeout: int,
+    max_bytes: int,
+    user_agent: str,
+) -> tuple[list, str | None]:
+    """Read a small page of public VLESS cards and fetch their public detail pages."""
+    key_ids = list(dict.fromkeys(
+        re.findall(r"""href=["']?/key/(\d+)/?["']?""", listing_html, flags=re.IGNORECASE)
+    ))
+    key_ids = key_ids[:int(source.get("max_nodes", 40))]
+    if not key_ids:
+        return [], "OutlineKeys listing contained no public VLESS key links"
+
+    from time import sleep
+
+    nodes = []
+    checked_times = []
+    failures = 0
+    source_name = str(source.get("name", "OutlineKeys.com VLESS"))
+    max_age_hours = float(source.get("max_age_hours", 2))
+    for key_id in key_ids:
+        detail_url = f"https://outlinekeys.com/key/{key_id}/"
+        try:
+            _validate_public_host("outlinekeys.com")
+            request = urllib.request.Request(
+                detail_url,
+                headers={
+                    "User-Agent": user_agent,
+                    "Accept": "text/html,application/xhtml+xml",
+                },
+            )
+            with opener.open(request, timeout=timeout) as response:
+                final_url = urlparse(response.geturl())
+                if final_url.scheme != "https" or final_url.hostname != "outlinekeys.com":
+                    raise ValueError("key detail redirected outside OutlineKeys HTTPS")
+                raw = response.read(min(max_bytes, 500_000) + 1)
+                if len(raw) > min(max_bytes, 500_000):
+                    raise ValueError("key detail exceeded size limit")
+            page = html.unescape(raw.decode("utf-8-sig", errors="replace"))
+            if not re.search(r"\bOnline\b", page, flags=re.IGNORECASE):
+                continue
+            timestamp_match = re.search(
+                r"checked\s+(\d{1,2}\s+[A-Za-z]{3}\s+\d{4},\s+\d{2}:\d{2}\s+UTC)",
+                page,
+                flags=re.IGNORECASE,
+            )
+            if not timestamp_match:
+                continue
+            try:
+                checked_at = datetime.strptime(
+                    timestamp_match.group(1), "%d %b %Y, %H:%M UTC"
+                ).replace(tzinfo=UTC)
+            except ValueError:
+                continue
+            age_seconds = (datetime.now(UTC) - checked_at).total_seconds()
+            if age_seconds < -300 or age_seconds > max_age_hours * 3600:
+                continue
+            uri_match = re.search(r"vless://[^\s<>\"']+", page, flags=re.IGNORECASE)
+            if not uri_match:
+                continue
+            uri = uri_match.group(0).rstrip(".,);")
+            parsed = parse_subscription(uri, source=source_name)
+            if parsed:
+                nodes.extend(parsed[:1])
+                checked_times.append(checked_at)
+        except (urllib.error.URLError, TimeoutError, OSError, ValueError, UnicodeError):
+            failures += 1
+        sleep(0.15)
+
+    if checked_times:
+        newest = max(checked_times)
+        source["upstream_updated_at"] = newest.isoformat().replace("+00:00", "Z")
+    if not nodes:
+        return [], (
+            "OutlineKeys returned no VLESS keys within the freshness window"
+            if failures == 0
+            else f"OutlineKeys detail pages failed or were stale ({failures} request errors)"
+        )
+    return nodes, None
+
+
 def fetch_source(source: dict, timeout: int, max_bytes: int, user_agent: str) -> tuple[list, str | None]:
     url = str(source["url"])
     host = urlparse(url).hostname
@@ -264,6 +350,8 @@ def fetch_source(source: dict, timeout: int, max_bytes: int, user_agent: str) ->
             if len(raw) > max_bytes:
                 return [], f"source exceeded {max_bytes} byte limit"
         text = raw.decode("utf-8-sig", errors="replace")
+        if source.get("format", "text") == "outlinekeys":
+            return _fetch_outlinekeys_nodes(text, source, opener, timeout, max_bytes, user_agent)
         if source.get("format", "text") == "json":
             data = json.loads(text)
             max_age_hours = source.get("max_age_hours")
