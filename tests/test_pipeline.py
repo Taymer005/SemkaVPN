@@ -221,8 +221,46 @@ def test_subscription_labels_use_country_and_independent_numbering():
     ]
 
     assert labels == [
-        "SemkaVPN - Германия #1",
-        "SemkaVPN - Германия #2",
-        "SemkaVPN - США #1",
+        "🇩🇪 SemkaVPN - Германия #1",
+        "🇩🇪 SemkaVPN - Германия #2",
+        "🇺🇸 SemkaVPN - США #1",
     ]
     assert _country_from_name("🇩🇪 DE reality-1") == "Германия"
+
+
+def test_subscription_orders_fastest_first_and_adds_happ_metadata():
+    from semkavpn.pipeline import _subscription_preamble
+    from urllib.parse import unquote, urlsplit
+
+    nodes = {
+        "slow": ParsedNode(
+            key="slow", uri="vless://11111111-1111-4111-8111-111111111111@slow.example:443",
+            protocol="vless", host="slow.example", port=443, name="🇩🇪 DE",
+        ),
+        "fast": ParsedNode(
+            key="fast", uri="vless://22222222-2222-4222-8222-222222222222@fast.example:443",
+            protocol="vless", host="fast.example", port=443, name="🇩🇪 DE",
+        ),
+        "medium": ParsedNode(
+            key="medium", uri="vless://33333333-3333-4333-8333-333333333333@medium.example:443",
+            protocol="vless", host="medium.example", port=443, name="🇺🇸 US",
+        ),
+    }
+    active = [
+        {"key": "slow", "latency_ema_ms": 800.0},
+        {"key": "fast", "latency_ema_ms": 90.0},
+        {"key": "medium", "latency_ema_ms": 240.0},
+    ]
+    labels = [
+        unquote(urlsplit(uri).fragment)
+        for uri in _subscription_uris(active, nodes)
+    ]
+    assert labels == [
+        "🇩🇪 SemkaVPN - Германия #1",
+        "🇺🇸 SemkaVPN - США #1",
+        "🇩🇪 SemkaVPN - Германия #2",
+    ]
+    assert _subscription_preamble() == (
+        "#profile-title: SemkaVPN - Free\\n"
+        "#profile-update-interval: 1\\n"
+    )
