@@ -474,7 +474,6 @@ def run_pipeline(
     output_dir = Path(output_dir)
     subscriptions_dir = output_dir / "subscriptions"
     previous_feed = subscriptions_dir / "all.txt"
-    published = False
     source_errors = sum(1 for source in source_results if not source["ok"])
     primary_results = [
         result for source, result in zip(sources, source_results)
@@ -503,7 +502,6 @@ def run_pipeline(
         )
         _write_subscription_files(subscriptions_dir, inactive_notice)
         publication_kind = "disabled_no_sources"
-        published = True
     elif len(active) >= int(publisher_cfg.get("min_active_nodes_to_replace", 1)):
         uris = _subscription_uris(active, discovered_by_key)
         if uris:
@@ -511,8 +509,7 @@ def run_pipeline(
             _write_subscription_files(subscriptions_dir, plain)
             last_good_saved_at = iso(now)
             publication_kind = "updated"
-            published = True
-    elif retained_feed_available:
+        elif retained_feed_available:
         # The public status document supplies the original verification time.
         # Reusing a retention feed never resets its age and therefore cannot
         # keep an old snapshot alive indefinitely after a cache loss.
@@ -522,8 +519,7 @@ def run_pipeline(
             _write_subscription_files(subscriptions_dir, plain)
             last_good_saved_at = retention_saved_at
             publication_kind = "preserved_last_good"
-            published = True
-    elif primary_sources_complete or (
+        elif primary_sources_complete or (
         retention_error and "source is older than" in retention_error
     ):
         # A complete fresh collection with no valid nodes, or an explicitly
@@ -532,7 +528,6 @@ def run_pipeline(
         _write_subscription_files(subscriptions_dir, inactive_notice)
         publication_kind = "withdrawn_no_verified_nodes"
         last_good_saved_at = None
-        published = True
     else:
         # Do not publish the checked-in placeholder or erase the last live
         # Pages deployment after a transient source/metadata outage.
