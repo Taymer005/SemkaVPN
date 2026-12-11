@@ -797,7 +797,7 @@ def test_pipeline_preserves_recent_retention_feed_without_resetting_its_timestam
 
     feed = (output / "subscriptions" / "vless.txt").read_text(encoding="utf-8")
     assert status["publication"] == "preserved_last_good"
-    assert status["last_good_saved_at"] == saved_at
+    assert status["last_good_saved_at"] == iso(now - timedelta(hours=1))
     assert status["published_nodes"] == 1
     assert "retained.example" in feed
     assert status["subscription_sha256"] == __import__("hashlib").sha256(feed.encode()).hexdigest()
@@ -1056,6 +1056,6 @@ def test_pipeline_does_not_reset_last_good_timestamp_on_inconclusive_recheck(tmp
 
     feed = (tmp_path / "public" / "subscriptions" / "vless.txt").read_text(encoding="utf-8")
     assert status["publication"] == "preserved_last_good"
-    assert status["last_good_saved_at"] == saved_at
+    assert status["last_good_saved_at"] == iso(now - timedelta(hours=1))
     assert status["published_nodes"] == 1
     assert "retained-known.example" in feed

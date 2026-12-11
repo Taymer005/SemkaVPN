@@ -465,6 +465,12 @@ def run_pipeline(
     ))
     active = active[:max_output]
     active_keys = {record["key"] for record in active}
+    verified_success_times = [
+        parsed
+        for record in active
+        if (parsed := parse_time(record.get("last_success_at"))) is not None
+    ]
+    latest_active_success_at = max(verified_success_times, default=None)
     successful_active_keys = active_keys & {
         key for key, result in results.items() if result.status == "success"
     }
@@ -515,15 +521,15 @@ def run_pipeline(
             if successful_active_keys:
                 last_good_saved_at = iso(now)
                 publication_kind = "updated"
-            elif retained_feed_available:
-                # No fresh success in this run: preserve the timestamp already
-                # published upstream rather than extending the feed's lifetime.
-                last_good_saved_at = retention_saved_at
+            elif latest_active_success_at is not None:
+                # No fresh success in this run: use the last actual successful
+                # node check, never the current run's wall-clock time.
+                last_good_saved_at = iso(latest_active_success_at)
                 publication_kind = "preserved_last_good"
             else:
                 raise RuntimeError(
-                    "active nodes have no successful probe in this run and the "
-                    "retention timestamp is unavailable; refusing to extend freshness"
+                    "active nodes have no recorded successful probe; "
+                    "refusing to publish unverified entries"
                 )
         elif retained_feed_available:
             # Only entries with a recent successful probe in the private state
@@ -535,7 +541,12 @@ def run_pipeline(
             if retention_uris:
                 plain = _subscription_preamble() + "\n".join(retention_uris) + "\n"
                 _write_subscription_files(subscriptions_dir, plain)
-                last_good_saved_at = retention_saved_at
+                if latest_active_success_at is None:
+                    raise RuntimeError(
+                        "retention entries have no recorded successful probe; "
+                        "refusing to extend subscription freshness"
+                    )
+                last_good_saved_at = iso(latest_active_success_at)
                 publication_kind = "preserved_last_good"
             else:
                 dead_retention_count = sum(
