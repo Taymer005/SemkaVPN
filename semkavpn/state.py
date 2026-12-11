@@ -82,6 +82,21 @@ def load_state(path: str | Path) -> dict:
                 and last_success >= last_checked
                 else "unknown"
             )
+
+        raw_window = record.get("window", [])
+        valid_window = []
+        if isinstance(raw_window, list):
+            for sample in raw_window[-24:]:
+                if (
+                    isinstance(sample, dict)
+                    and sample.get("status") in {"success", "failure"}
+                    and parse_time(sample.get("at")) is not None
+                ):
+                    valid_window.append({
+                        "status": sample["status"],
+                        "at": iso(parse_time(sample["at"])),
+                    })
+        record["window"] = valid_window[-24:]
     return data
 
 
@@ -92,7 +107,7 @@ def save_state(path: str | Path, state: dict) -> None:
     safe_fields = {
         "key", "status", "failure_streak", "success_checks", "failure_checks",
         "latency_ema_ms", "first_seen_at", "last_seen_at",
-        "last_checked_at", "last_success_at", "last_probe_status",
+        "last_checked_at", "last_success_at", "last_probe_status", "window",
     }
     safe_nodes = {
         key: {field: value for field, value in record.items() if field in safe_fields}
@@ -143,6 +158,12 @@ def record_probe(state: dict, key: str, result, failure_threshold: int, now: dat
     record = state["nodes"][key]
     record["last_checked_at"] = stamp
     record["last_probe_status"] = result.status
+    if result.status in {"success", "failure"}:
+        window = record.get("window", [])
+        if not isinstance(window, list):
+            window = []
+        window.append({"status": result.status, "at": stamp})
+        record["window"] = window[-24:]
     if result.status == "success":
         record["status"] = "active"
         record["failure_streak"] = 0
@@ -218,6 +239,24 @@ def candidate_keys(
     return [key for key, _ in selected]
 
 
+def availability_score(record: dict) -> float:
+    """Return recent success ratio, falling back to lifetime counters for legacy records."""
+    window = record.get("window", [])
+    if isinstance(window, list):
+        completed = [
+            sample.get("status")
+            for sample in window[-24:]
+            if isinstance(sample, dict) and sample.get("status") in {"success", "failure"}
+        ]
+        if completed:
+            return sum(status == "success" for status in completed) / len(completed)
+
+    successes = max(0, int(record.get("success_checks", 0) or 0))
+    failures = max(0, int(record.get("failure_checks", 0) or 0))
+    total = successes + failures
+    return successes / total if total else 0.0
+
+
 def active_records(state: dict, grace_hours: int, now: datetime | None = None) -> list[dict]:
     now = now or utc_now()
     cutoff = now - timedelta(hours=grace_hours)
@@ -229,15 +268,9 @@ def active_records(state: dict, grace_hours: int, now: datetime | None = None) -
         if last_success and last_success >= cutoff:
             active.append(record)
 
-    def reliability(record: dict) -> float:
-        successes = int(record.get("success_checks", 0))
-        failures = int(record.get("failure_checks", 0))
-        total = successes + failures
-        return successes / total if total else 0.0
-
     active.sort(key=lambda r: (
         0 if r.get("status") == "active" else 1,
-        -reliability(r),
+        -availability_score(r),
         -int(r.get("success_checks", 0)),
         r.get("latency_ema_ms") if r.get("latency_ema_ms") is not None else 10**9,
         r.get("key", ""),

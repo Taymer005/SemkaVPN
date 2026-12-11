@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#0a0d13">
-  <meta name="description" content="SemkaVPN — открытая VLESS-подписка с автоматической проверкой узлов каждые 30 минут.">
+  <meta name="description" content="SemkaVPN — открытая VLESS-подписка с автоматической проверкой узлов каждый час.">
   <title>SemkaVPN — VLESS Network</title>
   <style>
     :root{color-scheme:dark;font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;background:#0a0d13;color:#eef2f8;font-synthesis:none;text-rendering:optimizeLegibility}
@@ -87,7 +87,7 @@
   <section class="hero">
     <div class="eyebrow"><span class="dot"></span> Open source · VLESS network</div>
     <h1>Подписка.<br><span>Под контролем.</span></h1>
-    <p class="lead">SemkaVPN собирает VLESS из обновляемых фидов, проверяет соединение через Xray-core из среды GitHub Actions и обновляет подписку каждые 30 минут. Недавно подтверждённые узлы сохраняются между запусками и перепроверяются в ротации. Проверка из GitHub Actions не гарантирует доступность сервера из сети или на устройстве пользователя.</p>
+    <p class="lead">SemkaVPN собирает VLESS из обновляемых фидов, проверяет соединение через Xray-core из среды GitHub Actions и обновляет подписку каждый час. Недавно подтверждённые узлы сохраняются между запусками и перепроверяются в ротации. Проверка из GitHub Actions не гарантирует доступность сервера из сети или на устройстве пользователя.</p>
     <div class="statusline">
       <span id="health" class="badge warn">Загрузка статуса</span>
       <span id="updated" class="subtle">Получаем данные последней проверки…</span>
@@ -108,7 +108,7 @@
 
   <section class="metrics" aria-label="Основные показатели">
     <div class="panel metric"><label>Опубликовано</label><strong id="published">—</strong><small>из <span id="target-inline">—</span> целевых узлов</small></div>
-    <div class="panel metric"><label>Успешные Actions</label><strong id="active">—</strong><small>успех в окне 1 ч</small></div>
+    <div class="panel metric"><label>Успешные Actions</label><strong id="active">—</strong><small>успех в окне 3 ч</small></div>
     <div class="panel metric"><label>Повторная проверка</label><strong id="suspect">—</strong><small>временные сбои, не удалены</small></div>
     <div class="panel metric"><label>Задержка</label><strong id="latency">—</strong><small>медиана успешных проверок</small></div>
   </section>
@@ -121,7 +121,7 @@
 
   <div class="subgrid">
     <section class="panel block">
-      <div class="row"><h2 class="section-title">Подписки</h2><span class="muted">обновление каждые 30 минут</span></div>
+      <div class="row"><h2 class="section-title">Подписки</h2><span class="muted">обновление каждый час</span></div>
       <div class="actions">
         <a class="action" href="subscriptions/vless.txt"><span><b>VLESS · TXT</b><small>Обновляется после успешной проверки</small></span><span class="arrow">↗</span></a>
         <a class="action" href="subscriptions/vless.b64"><span><b>VLESS · Base64</b><small>Base64-версия актуального списка</small></span><span class="arrow">↗</span></a>
@@ -153,11 +153,11 @@
   </section>
 
   <div class="notice">
-    <b>Важно о приватности.</b> Проверка подтверждает только доступность тестового HTTPS-запроса из среды GitHub Actions. Она не является аудитом безопасности и не гарантирует анонимность или работу из любой сети. Оператор стороннего сервера может видеть IP-адрес клиента и метаданные соединения. SemkaVPN не владеет этими серверами. Источники: <a href="https://github.com/735754647/Free-Nodes">735754647/Free-Nodes</a>, <a href="https://github.com/indelingDanil/MyAppVPN-subs">indelingDanil/MyAppVPN-subs</a>, <a href="https://github.com/tiagorrg/vless-checker">tiagorrg/vless-checker</a> и его источник <a href="https://github.com/igareck/vpn-configs-for-russia">igareck/vpn-configs-for-russia</a>. Импортируются только обычные полнотуннельные страновые результаты, без white-list routing. Проект агрегирует публичные записи и не управляет отдельными серверами. Не используй неизвестные прокси для паролей, платежей и другой чувствительной информации. Подробнее об источниках: <a href="https://github.com/Taymer005/SemkaVPN/blob/main/UPSTREAMS.md">UPSTREAMS.md</a>.
+    <b>Важно о приватности.</b> Проверка подтверждает только доступность тестового HTTPS-запроса из среды GitHub Actions. Она не является аудитом безопасности и не гарантирует анонимность или работу из любой сети. Оператор стороннего сервера может видеть IP-адрес клиента и метаданные соединения. SemkaVPN не владеет этими серверами. Активные источники: <a href="https://github.com/735754647/Free-Nodes">735754647/Free-Nodes</a>, <a href="https://github.com/indelingDanil/MyAppVPN-subs">indelingDanil/MyAppVPN-subs</a> и <a href="https://github.com/Au1rxx/free-vpn-subscriptions">Au1rxx/free-vpn-subscriptions</a>. Источники без ясного разрешения на перепубликацию отключены. Проект агрегирует публичные записи и не управляет отдельными серверами. Не используй неизвестные прокси для паролей, платежей и другой чувствительной информации. Подробнее об источниках: <a href="https://github.com/Taymer005/SemkaVPN/blob/main/UPSTREAMS.md">UPSTREAMS.md</a>.
   </div>
 
   <footer>
-    <span>SemkaVPN · MIT License · VLESS only · 30m refresh</span>
+    <span>SemkaVPN · MIT License · VLESS only · hourly refresh</span>
     <nav><a href="status.json">Статистика JSON</a><a href="https://github.com/Taymer005/SemkaVPN/blob/main/UPSTREAMS.md">Источники и лицензии</a><a href="https://github.com/Taymer005/SemkaVPN/blob/main/README.md">Документация</a><a href="https://github.com/Taymer005/SemkaVPN">GitHub</a></nav>
   </footer>
 </main>

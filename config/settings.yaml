@@ -1,16 +1,16 @@
 collector:
-  request_timeout_seconds: 30
+  request_timeout_seconds: 20
   max_source_bytes: 4000000
   max_sources: 20
-  user_agent: "SemkaVPN/0.3 (+https://github.com/Taymer005/SemkaVPN)"
+  user_agent: "SemkaVPN/0.4 (+https://github.com/Taymer005/SemkaVPN)"
 
 probe:
-  max_checks_per_run: 260
-  new_nodes_per_run: 220
+  max_checks_per_run: 120
+  new_nodes_per_run: 30
   concurrency: 12
-  node_timeout_seconds: 200
+  node_timeout_seconds: 45
   failure_threshold: 3
-  active_grace_hours: 1
+  active_grace_hours: 3
   test_url: "https://www.gstatic.com/generate_204"
 
 publisher:

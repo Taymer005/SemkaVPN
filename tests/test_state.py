@@ -199,6 +199,10 @@ def test_last_probe_status_survives_private_state_cache(tmp_path):
     save_state(path, loaded)
     loaded_again = load_state(path)
     assert loaded_again["nodes"]["key"]["last_probe_status"] == "unknown"
+    assert loaded_again["nodes"]["key"]["window"] == [
+        {"status": "success", "at": loaded_again["nodes"]["key"]["window"][0]["at"]}
+    ]
+    assert loaded_again["nodes"]["key"]["window"][0]["at"].endswith("Z")
 
 
 def test_candidate_rotation_uses_optional_country_priority():
@@ -214,3 +218,31 @@ def test_candidate_rotation_uses_optional_country_priority():
     selected = candidate_keys(state, limit=2, new_node_budget=2, priority=priority)
 
     assert selected == ["de-node", "nl-node"]
+
+
+
+def test_probe_window_keeps_24_definite_results_and_ignores_unknown():
+    from semkavpn.state import availability_score
+
+    state = empty_state()
+    node = ParsedNode("window-key", "vless://id@example.com:443", "vless", "example.com", 443)
+    merge_discovered(state, [node])
+
+    for _ in range(12):
+        record_probe(state, node.key, ProbeResult("success", latency_ms=50.0), 3)
+    for _ in range(12):
+        record_probe(state, node.key, ProbeResult("failure", message="probe failed"), 3)
+    record_probe(state, node.key, ProbeResult("unknown", message="runner unavailable"), 3)
+
+    record = state["nodes"][node.key]
+    assert len(record["window"]) == 24
+    assert availability_score(record) == 0.5
+    assert record["failure_checks"] == 12
+    assert record["last_probe_status"] == "unknown"
+
+
+def test_legacy_reliability_uses_lifetime_counters_until_window_exists():
+    from semkavpn.state import availability_score
+
+    assert availability_score({"success_checks": 8, "failure_checks": 2}) == 0.8
+    assert availability_score({"success_checks": 0, "failure_checks": 0}) == 0.0

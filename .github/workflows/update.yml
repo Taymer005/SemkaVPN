@@ -1,24 +1,24 @@
-name: SemkaVPN 30-minute refresh
+name: SemkaVPN hourly refresh
 
 on:
   push:
     branches: [main]
   schedule:
-    - cron: "*/30 * * * *"
+    - cron: "17 * * * *"
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: semkavpn-30-minute-refresh
+  group: semkavpn-hourly-refresh
   # Do not cancel a refresh that is already collecting and publishing a snapshot.
   cancel-in-progress: false
 
 jobs:
   refresh:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 40
     steps:
       - name: Check out source
         uses: actions/checkout@v7
@@ -82,6 +82,43 @@ jobs:
             --state state/nodes.json \
             --output public
 
+      - name: Verify generated subscription
+        run: |
+          python - <<'PY'
+          import base64
+          import hashlib
+          import json
+          from pathlib import Path
+
+          status = json.loads(Path("public/status.json").read_text(encoding="utf-8"))
+          feed = Path("public/subscriptions/vless.txt").read_text(encoding="utf-8")
+          all_feed = Path("public/subscriptions/all.txt").read_text(encoding="utf-8")
+          encoded = Path("public/subscriptions/vless.b64").read_text(encoding="utf-8").strip()
+          lines = [line.strip() for line in feed.splitlines() if line.strip()]
+          uris = [line for line in lines if line.lower().startswith("vless://")]
+          invalid = [line for line in lines if not line.startswith("#") and not line.lower().startswith("vless://")]
+
+          if invalid:
+              raise SystemExit(f"non-VLESS lines found: {len(invalid)}")
+          if len(uris) != int(status.get("published_nodes", -1)):
+              raise SystemExit("published_nodes does not match the actual subscription")
+          if all_feed != feed:
+              raise SystemExit("all.txt and vless.txt differ")
+          if uris:
+              decoded = base64.b64decode(encoded, validate=True).decode("utf-8")
+              if decoded != feed:
+                  raise SystemExit("Base64 subscription does not match VLESS TXT")
+              checksum = hashlib.sha256(feed.encode("utf-8")).hexdigest()
+              if checksum != status.get("subscription_sha256"):
+                  raise SystemExit("subscription checksum does not match status.json")
+              if not status.get("last_good_saved_at"):
+                  raise SystemExit("published feed has no last_good_saved_at timestamp")
+          elif encoded:
+              raise SystemExit("empty subscription must not have a Base64 payload")
+
+          print(f"Validated {len(uris)} VLESS entries")
+          PY
+
       - name: Save private runtime state
         uses: actions/cache/save@v6
         with:
@@ -112,3 +149,44 @@ jobs:
         uses: actions/deploy-pages@v5
         with:
           artifact_name: github-pages-${{ github.run_id }}
+
+      - name: Verify deployed Pages content
+        env:
+          PAGE_URL: ${{ steps.deployment.outputs.page_url }}
+        run: |
+          set -euo pipefail
+          test -n "$PAGE_URL"
+          PAGE_URL="${PAGE_URL%/}"
+          for attempt in 1 2 3; do
+            if curl --fail --location --silent --show-error "$PAGE_URL/status.json" --output /tmp/status.json; then
+              break
+            fi
+            sleep 10
+          done
+          CONTENT_TYPE="$(curl --fail --location --silent --show-error \
+            "$PAGE_URL/subscriptions/vless.txt" \
+            --output /tmp/live-vless.txt --write-out "%{content_type}")"
+          case "$CONTENT_TYPE" in
+            text/plain*|application/octet-stream*) ;;
+            *) echo "Unexpected subscription Content-Type: $CONTENT_TYPE"; exit 1 ;;
+          esac
+          python - <<'PY'
+          import hashlib
+          import json
+          from pathlib import Path
+
+          status = json.loads(Path("/tmp/status.json").read_text(encoding="utf-8"))
+          feed = Path("/tmp/live-vless.txt").read_text(encoding="utf-8")
+          lines = [line.strip() for line in feed.splitlines() if line.strip()]
+          uris = [line for line in lines if line.lower().startswith("vless://")]
+          invalid = [line for line in lines if not line.startswith("#") and not line.lower().startswith("vless://")]
+          if invalid:
+              raise SystemExit("deployed feed contains non-VLESS entries")
+          if len(uris) != int(status.get("published_nodes", -1)):
+              raise SystemExit("deployed feed count does not match status.json")
+          if uris:
+              digest = hashlib.sha256(feed.encode("utf-8")).hexdigest()
+              if digest != status.get("subscription_sha256"):
+                  raise SystemExit("deployed subscription checksum mismatch")
+          print(f"Pages smoke test passed: {len(uris)} VLESS entries")
+          PY

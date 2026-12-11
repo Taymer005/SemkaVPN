@@ -200,7 +200,7 @@ def test_pipeline_marks_health_degraded_when_some_nodes_fail(tmp_path, monkeypat
     assert status["nodes"]["suspect"] == 1
 
 
-def test_confirmed_failure_removes_previously_working_node_and_clears_stale_feed(tmp_path, monkeypatch):
+def test_single_failure_is_tolerated_until_failure_threshold(tmp_path, monkeypatch):
     from semkavpn import pipeline
 
     sources_file = tmp_path / "sources.yaml"
@@ -269,11 +269,11 @@ def test_confirmed_failure_removes_previously_working_node_and_clears_stale_feed
     )
 
     assert status["nodes"]["suspect"] == 1
-    assert status["published_nodes"] == 0
+    assert status["published_nodes"] == 1
     assert status["publication"] == "updated"
-    assert "vless://" not in (subscriptions / "vless.txt").read_text(encoding="utf-8")
-    assert (subscriptions / "vless.b64").read_text(encoding="utf-8") == ""
-    assert "vless://" not in (subscriptions / "all.txt").read_text(encoding="utf-8")
+    assert "node.example" in (subscriptions / "vless.txt").read_text(encoding="utf-8")
+    assert (subscriptions / "vless.b64").read_text(encoding="utf-8").strip()
+    assert "node.example" in (subscriptions / "all.txt").read_text(encoding="utf-8")
 
 
 def test_subscription_labels_use_country_and_independent_numbering():
@@ -631,7 +631,11 @@ def test_latest_inconclusive_probe_is_not_published(tmp_path, monkeypatch):
         now=now,
     )
     assert status["nodes"]["active"] == 1
-    assert status["published_nodes"] == 0
+    assert status["published_nodes"] == 1
+    assert status["publication"] == "updated"
+    assert "uncertain.example" in (
+        (tmp_path / "public" / "subscriptions" / "vless.txt").read_text(encoding="utf-8")
+    )
 
 
 def test_subscription_prefers_tcp_reality_within_each_country():
@@ -725,3 +729,100 @@ def test_xray_config_diagnostics_use_safe_specific_categories():
 
     for message, expected in cases.items():
         assert _diagnostic_bucket(ProbeResult("unknown", message=message)) == expected
+
+
+
+def test_pipeline_preserves_recent_retention_feed_without_resetting_its_timestamp(tmp_path, monkeypatch):
+    from semkavpn import pipeline
+
+    now = datetime(2026, 12, 12, 12, 0, tzinfo=UTC)
+    saved_at = "2026-12-12T08:00:00Z"
+    node = ParsedNode(
+        key="d" * 64,
+        uri="vless://44444444-4444-4444-8444-444444444444@retained.example:443?security=reality&type=tcp&fp=chrome",
+        protocol="vless",
+        host="retained.example",
+        port=443,
+        name="🇩🇪 Germany",
+        sources=("SemkaVPN retention feed",),
+    )
+    sources = [
+        {"name": "primary-feed", "url": "https://primary.example/list", "authorized": True},
+        {"name": "SemkaVPN retention", "url": "https://taymer005.github.io/SemkaVPN/subscriptions/vless.txt",
+         "fallback": True, "authorized": True},
+    ]
+    monkeypatch.setattr(pipeline, "load_sources", lambda *_args, **_kwargs: sources)
+    def fetch(source, **_kwargs):
+        if source.get("fallback"):
+            source["upstream_updated_at"] = saved_at
+            return [node], None
+        return [], "temporary upstream outage"
+    monkeypatch.setattr(pipeline, "fetch_source", fetch)
+
+    class UnknownChecker:
+        def check(self, _node):
+            return ProbeResult("unknown", message="runner network unavailable")
+
+    sources_file = tmp_path / "sources.yaml"
+    sources_file.write_text("sources: []\n", encoding="utf-8")
+    settings_file = tmp_path / "settings.yaml"
+    settings_file.write_text(
+        "collector:\n  max_sources: 5\n"
+        "probe:\n  max_checks_per_run: 10\n  new_nodes_per_run: 10\n"
+        "  concurrency: 2\n  node_timeout_seconds: 4\n"
+        "  failure_threshold: 3\n  active_grace_hours: 3\n"
+        "publisher:\n  min_active_nodes_to_replace: 1\n  max_output_nodes: 90\n",
+        encoding="utf-8",
+    )
+    output = tmp_path / "public"
+    status = pipeline.run_pipeline(
+        sources_file, settings_file, tmp_path / "state" / "nodes.json", output,
+        checker=UnknownChecker(), now=now,
+    )
+
+    feed = (output / "subscriptions" / "vless.txt").read_text(encoding="utf-8")
+    assert status["publication"] == "preserved_last_good"
+    assert status["last_good_saved_at"] == saved_at
+    assert status["published_nodes"] == 1
+    assert "retained.example" in feed
+    assert status["subscription_sha256"] == __import__("hashlib").sha256(feed.encode()).hexdigest()
+
+
+def test_pipeline_refuses_to_deploy_placeholder_when_sources_and_retention_are_unavailable(
+    tmp_path, monkeypatch
+):
+    import pytest
+
+    from semkavpn import pipeline
+
+    sources = [
+        {"name": "primary-feed", "url": "https://primary.example/list", "authorized": True},
+        {"name": "SemkaVPN retention", "url": "https://taymer005.github.io/SemkaVPN/subscriptions/vless.txt",
+         "fallback": True, "authorized": True},
+    ]
+    monkeypatch.setattr(pipeline, "load_sources", lambda *_args, **_kwargs: sources)
+    monkeypatch.setattr(pipeline, "fetch_source", lambda *_args, **_kwargs: ([], "network unavailable"))
+
+    sources_file = tmp_path / "sources.yaml"
+    sources_file.write_text("sources: []\n", encoding="utf-8")
+    settings_file = tmp_path / "settings.yaml"
+    settings_file.write_text(
+        "collector:\n  max_sources: 5\n"
+        "probe:\n  max_checks_per_run: 10\n  new_nodes_per_run: 10\n"
+        "  concurrency: 2\n  node_timeout_seconds: 4\n"
+        "  failure_threshold: 3\n  active_grace_hours: 3\n"
+        "publisher:\n  min_active_nodes_to_replace: 1\n  max_output_nodes: 90\n",
+        encoding="utf-8",
+    )
+    output = tmp_path / "public"
+    subscriptions = output / "subscriptions"
+    subscriptions.mkdir(parents=True)
+    (subscriptions / "vless.txt").write_text("keep-existing-feed", encoding="utf-8")
+
+    with pytest.raises(RuntimeError, match="refusing to deploy"):
+        pipeline.run_pipeline(
+            sources_file, settings_file, tmp_path / "state" / "nodes.json", output,
+            checker=PassingChecker(), now=datetime(2026, 12, 12, tzinfo=UTC),
+        )
+
+    assert (subscriptions / "vless.txt").read_text(encoding="utf-8") == "keep-existing-feed"

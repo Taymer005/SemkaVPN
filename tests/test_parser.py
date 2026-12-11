@@ -95,3 +95,19 @@ def test_custom_vless_identifier_is_accepted_when_short_enough():
 
 def test_custom_vless_identifier_over_29_utf8_bytes_is_rejected():
     assert parse_node("vless://this-custom-identifier-is-too-long@example.com:443?security=tls") is None
+
+
+
+def test_reality_fingerprint_variants_remain_distinct():
+    base = (
+        f"vless://{UUID}@reality.example:443?security=reality"
+        "&sni=www.example.com&pbk=Svl81isn16RPAFnjtmYw7A6TPnsEPLHuYYaJht65Rzc"
+        "&sid=abcd1234&type=tcp&flow=xtls-rprx-vision&fp="
+    )
+    chrome = parse_node(base + "chrome#Germany")
+    firefox = parse_node(base + "firefox#Germany")
+
+    assert chrome is not None and firefox is not None
+    assert chrome.key != firefox.key
+    assert "fp=chrome" in chrome.uri
+    assert "fp=firefox" in firefox.uri

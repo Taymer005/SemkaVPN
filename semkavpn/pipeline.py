@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import base64
+import hashlib
 import json
 import re
 from collections import Counter
@@ -16,6 +17,7 @@ from .collector import fetch_source, load_sources
 from .models import ProbeResult
 from .state import (
     active_records,
+    availability_score,
     candidate_keys,
     iso,
     load_state,
@@ -185,21 +187,18 @@ def _named_uri(uri: str, display_name: str) -> str:
 
 
 def _reliability_score(record: dict) -> float:
-    """Return the historical success ratio for a node's completed probes."""
-    successes = max(0, int(record.get("success_checks", 0) or 0))
-    failures = max(0, int(record.get("failure_checks", 0) or 0))
-    total = successes + failures
-    return successes / total if total else 0.0
+    """Use the recent 24-probe window, with a legacy lifetime fallback."""
+    return availability_score(record)
 
 
 def _subscription_uris(active: list[dict], discovered_by_key: dict) -> list[str]:
     ordered = sorted(
         active,
         key=lambda record: (
+            _transport_priority(discovered_by_key[record["key"]].uri),
             _country_priority(discovered_by_key[record["key"]].name),
             -_reliability_score(record),
             -int(record.get("success_checks", 0) or 0),
-            _transport_priority(discovered_by_key[record["key"]].uri),
             record.get("latency_ema_ms") is None,
             record.get("latency_ema_ms") if record.get("latency_ema_ms") is not None else float("inf"),
             record.get("key", ""),
@@ -219,6 +218,26 @@ def _subscription_uris(active: list[dict], discovered_by_key: dict) -> list[str]
 
 def _subscription_preamble() -> str:
     return "#profile-title: SemkaVPN - Free\n#profile-update-interval: 1\n"
+
+
+def _write_subscription_files(subscriptions_dir: Path, content: str) -> None:
+    """Write all public subscription formats from one validated VLESS snapshot."""
+    lines = [line.strip() for line in content.splitlines() if line.strip()]
+    uri_lines = [line for line in lines if line.lower().startswith("vless://")]
+    invalid = [
+        line for line in lines
+        if not line.startswith("#") and not line.lower().startswith("vless://")
+    ]
+    if invalid:
+        raise ValueError("refusing to publish a non-VLESS subscription line")
+    if len(uri_lines) != len(set(uri_lines)):
+        raise ValueError("refusing to publish duplicate VLESS entries")
+
+    encoded = base64.b64encode(content.encode("utf-8")).decode("ascii") + "\n" if uri_lines else ""
+    _atomic_write(subscriptions_dir / "all.txt", content)
+    _atomic_write(subscriptions_dir / "vless.txt", content)
+    _atomic_write(subscriptions_dir / "base64.txt", encoded)
+    _atomic_write(subscriptions_dir / "vless.b64", encoded)
 
 
 def _diagnostic_bucket(result: ProbeResult) -> str:
@@ -287,6 +306,8 @@ def run_pipeline(
 
     source_results: list[dict] = []
     discovered_by_key = {}
+    retention_nodes = []
+    retention_saved_at = None
     for source in sources:
         nodes, error = fetch_source(
             source,
@@ -302,6 +323,12 @@ def run_pipeline(
             "updated_at": source.get("upstream_updated_at"),
             "error": error,
         })
+        if source.get("fallback") and error is None:
+            retention_nodes = [
+                node for node in nodes
+                if node.protocol == "vless" and node.uri.lower().startswith("vless://")
+            ]
+            retention_saved_at = source.get("upstream_updated_at")
         for node in nodes:
             if node.protocol != "vless" or not node.uri.lower().startswith("vless://"):
                 continue
@@ -346,9 +373,9 @@ def run_pipeline(
             for source in source_names
         )
         return (
+            _transport_priority(str(record.get("uri", ""))),
             0 if stable_source else 1,
             _country_priority(str(record.get("name", ""))),
-            _transport_priority(str(record.get("uri", ""))),
         )
 
     keys = candidate_keys(
@@ -411,26 +438,27 @@ def run_pipeline(
     if max_latency_ms <= 0:
         raise ValueError("publisher.max_latency_ms must be positive")
     grace_hours = int(probe_cfg.get("active_grace_hours", 1))
-    # Retain recently successful nodes between probe rotations, but never
-    # publish a node after a confirmed failure. Unknown probe outcomes do not
-    # change an active node's status; a later successful probe can restore a
-    # suspect node to the published set.
+    # Retain recently verified nodes through transient failures. The configured
+    # failure threshold, recent-success window, and latency ceiling determine
+    # when a suspect node is removed from publication.
+    failure_threshold = int(probe_cfg.get("failure_threshold", 3))
     active = [
         dict(record)
         for record in active_records(state, grace_hours, now=now)
-        if record.get("status") == "active"
+        if record.get("status") in {"active", "suspect"}
+        and int(record.get("failure_streak", 0) or 0) < failure_threshold
         and record.get("key") in discovered_by_key
         and discovered_by_key[record["key"]].protocol == "vless"
         and discovered_by_key[record["key"]].uri.lower().startswith("vless://")
-        and record.get("last_probe_status") == "success"
+        and record.get("last_probe_status") in {"success", "failure", "unknown"}
         and isinstance(record.get("latency_ema_ms"), (int, float))
         and record["latency_ema_ms"] <= max_latency_ms
     ]
     active.sort(key=lambda record: (
+        _transport_priority(discovered_by_key[record["key"]].uri),
         _country_priority(discovered_by_key[record["key"]].name),
         -_reliability_score(record),
         -int(record.get("success_checks", 0) or 0),
-        _transport_priority(discovered_by_key[record["key"]].uri),
         record.get("latency_ema_ms") is None,
         record.get("latency_ema_ms") if record.get("latency_ema_ms") is not None else float("inf"),
         record.get("key", ""),
@@ -446,7 +474,6 @@ def run_pipeline(
     output_dir = Path(output_dir)
     subscriptions_dir = output_dir / "subscriptions"
     previous_feed = subscriptions_dir / "all.txt"
-    published = False
     source_errors = sum(1 for source in source_results if not source["ok"])
     primary_results = [
         result for source, result in zip(sources, source_results)
@@ -455,45 +482,62 @@ def run_pipeline(
     primary_sources_complete = bool(primary_results) and all(
         result["ok"] for result in primary_results
     )
-    retained_feed_available = any(
-        source.get("fallback", False) and result["ok"] and result["found"] > 0
-        for source, result in zip(sources, source_results)
+    retained_feed_available = bool(retention_nodes and retention_saved_at)
+    retention_error = next(
+        (
+            result["error"]
+            for source, result in zip(sources, source_results)
+            if source.get("fallback", False)
+        ),
+        None,
     )
-    # A complete primary refresh may replace the feed. If an upstream is down,
-    # a successfully fetched last-known-good SemkaVPN feed may still be
-    # revalidated and republished without losing nodes just because a source
-    # rotated or temporarily failed.
-    source_set_complete = primary_sources_complete or retained_feed_available
+    publication_kind = "preserved_previous_feed"
+    last_good_saved_at = None
+
     if not sources:
-        # Explicitly clear any feed left by an older deployment.
+        # Explicitly disable the public feed when no approved inputs are configured.
         inactive_notice = (
             "# SemkaVPN subscription is inactive. "
-            "No approved sources are configured.\\n"
+            "No approved sources are configured.\n"
         )
-        _atomic_write(previous_feed, inactive_notice)
-        _atomic_write(subscriptions_dir / "vless.txt", inactive_notice)
-        _atomic_write(subscriptions_dir / "vless.b64", "")
-        _atomic_write(subscriptions_dir / "base64.txt", "")
-    elif source_set_complete:
-        if len(active) >= int(publisher_cfg.get("min_active_nodes_to_replace", 1)):
-            uris = _subscription_uris(active, discovered_by_key)
-            if uris:
-                plain = _subscription_preamble() + "\n".join(uris) + "\n"
-                encoded = base64.b64encode(plain.encode("utf-8")).decode("ascii") + "\n"
-                _atomic_write(previous_feed, plain)
-                _atomic_write(subscriptions_dir / "base64.txt", encoded)
-                _atomic_write(subscriptions_dir / "vless.txt", plain)
-                _atomic_write(subscriptions_dir / "vless.b64", encoded)
-                published = True
-        if not published:
-            # All primary sources were refreshed, but no node passed the
-            # current publication policy. Do not leave a stale broken feed live.
-            inactive_notice = "# SemkaVPN has no currently verified VLESS nodes.\\n"
-            _atomic_write(previous_feed, inactive_notice)
-            _atomic_write(subscriptions_dir / "base64.txt", "")
-            _atomic_write(subscriptions_dir / "vless.txt", inactive_notice)
-            _atomic_write(subscriptions_dir / "vless.b64", "")
-            published = True
+        _write_subscription_files(subscriptions_dir, inactive_notice)
+        publication_kind = "disabled_no_sources"
+    else:
+        uris = _subscription_uris(active, discovered_by_key)
+        min_nodes = int(publisher_cfg.get("min_active_nodes_to_replace", 1))
+        if len(uris) >= min_nodes:
+            plain = _subscription_preamble() + "\n".join(uris) + "\n"
+            _write_subscription_files(subscriptions_dir, plain)
+            last_good_saved_at = iso(now)
+            publication_kind = "updated"
+        elif retained_feed_available:
+            # Keep the original timestamp from public status.json. Reusing the
+            # retention feed must never reset the six-hour freshness window.
+            retention_uris = list(dict.fromkeys(node.uri for node in retention_nodes))
+            if retention_uris:
+                plain = _subscription_preamble() + "\n".join(retention_uris) + "\n"
+                _write_subscription_files(subscriptions_dir, plain)
+                last_good_saved_at = retention_saved_at
+                publication_kind = "preserved_last_good"
+            elif primary_sources_complete:
+                inactive_notice = "# SemkaVPN has no currently verified VLESS nodes.\n"
+                _write_subscription_files(subscriptions_dir, inactive_notice)
+                publication_kind = "withdrawn_no_verified_nodes"
+        elif primary_sources_complete or (
+            retention_error and "source is older than" in retention_error
+        ):
+            # A complete fresh collection with no valid nodes, or an explicitly
+            # expired retention snapshot, must withdraw the public subscription.
+            inactive_notice = "# SemkaVPN has no currently verified VLESS nodes.\n"
+            _write_subscription_files(subscriptions_dir, inactive_notice)
+            publication_kind = "withdrawn_no_verified_nodes"
+        else:
+            # Do not publish the checked-in placeholder or erase the last live
+            # Pages deployment after a transient source/metadata outage.
+            raise RuntimeError(
+                "refresh is incomplete and no fresh or in-age retention feed is available; "
+                "refusing to deploy an empty or placeholder subscription"
+            )
 
     existing_count = _count_vless(previous_feed)
     counts = {
@@ -520,7 +564,12 @@ def run_pipeline(
         for result in results.values()
         if result.status != "success"
     )
-    published_count = len(active) if published else existing_count
+    published_count = existing_count
+    subscription_sha256 = (
+        hashlib.sha256(previous_feed.read_bytes()).hexdigest()
+        if existing_count and previous_feed.exists()
+        else None
+    )
     published_bytes = (
         previous_feed.stat().st_size
         if sources and previous_feed.exists()
@@ -550,8 +599,10 @@ def run_pipeline(
         "schema_version": 2,
         "generated_at": iso(now),
         "health": health,
-        "schedule": "every 30 minutes (GitHub Actions may delay scheduled runs)",
+        "schedule": "hourly (GitHub Actions may delay scheduled runs)",
         "last_node_success_at": last_success_at,
+        "last_good_saved_at": last_good_saved_at,
+        "subscription_sha256": subscription_sha256,
         "nodes": counts,
         "published_nodes": min(published_count, max_output),
         "target_nodes": max_output,
@@ -569,11 +620,7 @@ def run_pipeline(
         "sources_ok": len(sources) - source_errors,
         "sources_failed": source_errors,
         "sources": source_results,
-        "publication": (
-            "disabled_no_sources"
-            if not sources
-            else "updated" if published else "preserved_previous_feed"
-        ),
+        "publication": publication_kind,
         "subscription_bytes": published_bytes,
         "state_reconciliation": {
             "active_recent": counts["active"],
