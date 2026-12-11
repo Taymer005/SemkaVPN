@@ -1,4 +1,5 @@
 # Public feeds are attributed in source names and the public dashboard.
+# The upstream currently publishes two stable VLESS shards; only existing files are configured.
 sources:
   - name: "735754647/Free-Nodes public feed (MIT attribution)"
     url: "https://735754647.github.io/Free-Nodes/v2ray-raw.txt"
@@ -62,15 +63,6 @@ sources:
     max_nodes: 2000
     permission_basis: "Public S/A/B-grade stable subscription shard from an MIT-licensed repository; the upstream describes this collection as higher-quality nodes. SemkaVPN accepts VLESS entries only, retains attribution, and independently rechecks candidates through Xray. Individual server operators remain third parties."
 
-  - name: "Au1rxx/free-vpn-subscriptions stable quality shard 3 (MIT attribution)"
-    url: "https://raw.githubusercontent.com/Au1rxx/free-vpn-subscriptions/main/output/stable/v2ray-base64-0003.txt"
-    metadata_url: "https://raw.githubusercontent.com/Au1rxx/free-vpn-subscriptions/main/output/manifest.json"
-    updated_at_field: generated_at
-    max_age_hours: 36
-    enabled: true
-    authorized: true
-    max_nodes: 2000
-    permission_basis: "Public S/A/B-grade stable subscription shard from an MIT-licensed repository; the upstream describes this collection as higher-quality nodes. SemkaVPN accepts VLESS entries only, retains attribution, and independently rechecks candidates through Xray. Individual server operators remain third parties."
 
   - name: "SemkaVPN previous verified subscription (retention feed)"
     url: "https://taymer005.github.io/SemkaVPN/subscriptions/vless.txt"

@@ -76,7 +76,7 @@ def test_live_repository_uses_refreshed_checker_and_retention_feed(monkeypatch):
 
     sources = load_sources(source_file)
 
-    assert len(sources) == 8
+    assert len(sources) == 7
     assert sources[0]["name"] == "735754647/Free-Nodes public feed (MIT attribution)"
     assert sources[0]["url"] == "https://735754647.github.io/Free-Nodes/v2ray-raw.txt"
     assert sources[0]["authorized"] is True
@@ -97,7 +97,7 @@ def test_live_repository_uses_refreshed_checker_and_retention_feed(monkeypatch):
     assert sources[2]["json_sections"] == [
         "baltics", "finland", "germany", "sweden", "netherlands", "poland", "other_countries"
     ]
-    for index in range(4, 7):
+    for index in range(4, 6):
         assert sources[index]["name"].startswith(
             f"Au1rxx/free-vpn-subscriptions stable quality shard {index - 3}"
         )
@@ -109,8 +109,9 @@ def test_live_repository_uses_refreshed_checker_and_retention_feed(monkeypatch):
         assert sources[index]["url"].endswith(
             f"/output/stable/v2ray-base64-000{index - 3}.txt"
         )
-    assert sources[7]["fallback"] is True
-    assert sources[7]["url"] == "https://taymer005.github.io/SemkaVPN/subscriptions/vless.txt"
+    assert sources[6]["fallback"] is True
+    assert sources[6]["url"] == "https://taymer005.github.io/SemkaVPN/subscriptions/vless.txt"
+    assert all("shard 3" not in source["name"] for source in sources)
 
 
 
