@@ -831,7 +831,7 @@ def test_pipeline_refuses_to_deploy_placeholder_when_sources_and_retention_are_u
 
 def test_pipeline_does_not_restore_confirmed_dead_nodes_from_retention_feed(tmp_path, monkeypatch):
     from semkavpn import pipeline
-    from semkavpn.state import empty_state, iso, merge_discovered, record_probe, save_state
+    from semkavpn.state import empty_state, merge_discovered, record_probe, save_state
 
     now = datetime(2026, 12, 12, 16, 0, tzinfo=UTC)
     saved_at = "2026-12-12T14:00:00Z"
