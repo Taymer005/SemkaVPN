@@ -792,6 +792,7 @@ def test_pipeline_refuses_to_deploy_placeholder_when_sources_and_retention_are_u
     tmp_path, monkeypatch
 ):
     import pytest
+
     from semkavpn import pipeline
 
     sources = [
