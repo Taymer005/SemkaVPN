@@ -206,6 +206,8 @@ def _subscription_preamble() -> str:
 def _diagnostic_bucket(result: ProbeResult) -> str:
     message = (result.message or "").casefold()
     if result.status == "unknown":
+        if "xray config rejected" in message:
+            return "xray_config_invalid"
         if "unsupported or invalid" in message:
             return "invalid_or_unsupported_link"
         if "dns" in message or "resolve" in message:
