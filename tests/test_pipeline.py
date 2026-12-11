@@ -61,6 +61,8 @@ def test_pipeline_publishes_only_verified_vless_and_redacts_source_url(tmp_path,
     assert status["published_nodes"] == 1
     assert status["probe_results"]["success"] == 1
     assert status["latency_ms"]["average"] == 42.5
+    assert status["probe"]["environment"] == "GitHub Actions ubuntu-latest runner"
+    assert "does not prove availability" in status["probe"]["meaning"]
     assert status["state_reconciliation"]["active_recent"] == 1
     assert status["state_reconciliation"]["published_feed_vless_lines"] == 1
     assert "private-feed" in public_status
@@ -675,3 +677,34 @@ def test_transport_priority_keeps_tcp_reality_and_known_good_tls_xhttp_qq_first(
     assert _transport_priority(reality) == 0
     assert _transport_priority(known_good) == 1
     assert _transport_priority(other) == 2
+
+
+
+def test_subscription_uses_repeat_success_history_before_latency():
+    from urllib.parse import urlsplit
+
+    nodes = {
+        "new_fast": ParsedNode(
+            key="new_fast",
+            uri="vless://11111111-1111-4111-8111-111111111111@new-fast.example:443?security=reality&type=tcp",
+            protocol="vless", host="new-fast.example", port=443, name="🇩🇪 Germany",
+        ),
+        "repeat_stable": ParsedNode(
+            key="repeat_stable",
+            uri="vless://22222222-2222-4222-8222-222222222222@repeat-stable.example:443?security=reality&type=tcp",
+            protocol="vless", host="repeat-stable.example", port=443, name="🇩🇪 Germany",
+        ),
+    }
+    active = [
+        {
+            "key": "new_fast", "success_checks": 1, "failure_checks": 2,
+            "latency_ema_ms": 25.0,
+        },
+        {
+            "key": "repeat_stable", "success_checks": 8, "failure_checks": 0,
+            "latency_ema_ms": 180.0,
+        },
+    ]
+
+    ordered = _subscription_uris(active, nodes)
+    assert urlsplit(ordered[0]).hostname == "repeat-stable.example"

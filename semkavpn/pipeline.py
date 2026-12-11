@@ -184,11 +184,21 @@ def _named_uri(uri: str, display_name: str) -> str:
     ))
 
 
+def _reliability_score(record: dict) -> float:
+    """Return the historical success ratio for a node's completed probes."""
+    successes = max(0, int(record.get("success_checks", 0) or 0))
+    failures = max(0, int(record.get("failure_checks", 0) or 0))
+    total = successes + failures
+    return successes / total if total else 0.0
+
+
 def _subscription_uris(active: list[dict], discovered_by_key: dict) -> list[str]:
     ordered = sorted(
         active,
         key=lambda record: (
             _country_priority(discovered_by_key[record["key"]].name),
+            -_reliability_score(record),
+            -int(record.get("success_checks", 0) or 0),
             _transport_priority(discovered_by_key[record["key"]].uri),
             record.get("latency_ema_ms") is None,
             record.get("latency_ema_ms") if record.get("latency_ema_ms") is not None else float("inf"),
@@ -407,6 +417,9 @@ def run_pipeline(
     ]
     active.sort(key=lambda record: (
         _country_priority(discovered_by_key[record["key"]].name),
+        -_reliability_score(record),
+        -int(record.get("success_checks", 0) or 0),
+        _transport_priority(discovered_by_key[record["key"]].uri),
         record.get("latency_ema_ms") is None,
         record.get("latency_ema_ms") if record.get("latency_ema_ms") is not None else float("inf"),
         record.get("key", ""),
@@ -560,8 +573,13 @@ def run_pipeline(
         },
         "probe": {
             "engine": "Xray-core",
+            "environment": "GitHub Actions ubuntu-latest runner",
             "targets": ["https://www.gstatic.com/generate_204", "https://cp.cloudflare.com/generate_204"],
-            "meaning": "connectivity only; not a security or anonymity audit",
+            "meaning": (
+                "A successful check confirms only that a test HTTPS request passed through "
+                "this node from GitHub Actions. It does not prove availability from a user's "
+                "device or network and is not a security or anonymity audit."
+            ),
         },
         "protocol_policy": "VLESS only; every non-VLESS scheme is rejected.",
         "safety_notice": (

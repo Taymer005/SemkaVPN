@@ -87,7 +87,7 @@
   <section class="hero">
     <div class="eyebrow"><span class="dot"></span> Open source · VLESS network</div>
     <h1>Подписка.<br><span>Под контролем.</span></h1>
-    <p class="lead">SemkaVPN собирает VLESS из обновляемых фидов, проверяет соединение через Xray-core и обновляет подписку каждые 30 минут. Динамический JSON-фид tiagorrg/vless-checker обновляется каждые 30 минут. Недавно подтверждённые узлы сохраняются между запусками и перепроверяются в ротации; после первого подтверждённого отказа или неопределённой последней проверки узел снимается с публикации.</p>
+    <p class="lead">SemkaVPN собирает VLESS из обновляемых фидов, проверяет соединение через Xray-core из среды GitHub Actions и обновляет подписку каждые 30 минут. Недавно подтверждённые узлы сохраняются между запусками и перепроверяются в ротации. Проверка из GitHub Actions не гарантирует доступность сервера из сети или на устройстве пользователя.</p>
     <div class="statusline">
       <span id="health" class="badge warn">Загрузка статуса</span>
       <span id="updated" class="subtle">Получаем данные последней проверки…</span>
@@ -107,16 +107,16 @@
   </section>
 
   <section class="metrics" aria-label="Основные показатели">
-    <div class="panel metric"><label>В подписке</label><strong id="published">—</strong><small>из 90 возможных узлов</small></div>
-    <div class="panel metric"><label>Активные</label><strong id="active">—</strong><small>успешная проверка в окне 1 ч</small></div>
+    <div class="panel metric"><label>Опубликовано</label><strong id="published">—</strong><small>из <span id="target-inline">—</span> целевых узлов</small></div>
+    <div class="panel metric"><label>Успешные Actions</label><strong id="active">—</strong><small>успех в окне 1 ч</small></div>
     <div class="panel metric"><label>Повторная проверка</label><strong id="suspect">—</strong><small>временные сбои, не удалены</small></div>
     <div class="panel metric"><label>Задержка</label><strong id="latency">—</strong><small>медиана успешных проверок</small></div>
   </section>
 
   <section class="panel progresspanel">
-    <div class="row"><h2 class="section-title">Заполнение подписки</h2><span id="progress-label" class="muted">0 / 90</span></div>
+    <div class="row"><h2 class="section-title">Заполнение подписки</h2><span id="progress-label" class="muted">0 / —</span></div>
     <div class="track"><div id="progress" class="fill"></div></div>
-    <p class="muted" id="progress-note">Публикуются только проверенные VLESS-конфигурации. Фиктивные записи не добавляются.</p>
+    <p class="muted" id="progress-note">Публикуются VLESS-конфигурации, прошедшие тест из GitHub Actions. Это не подтверждает доступность из сети каждого пользователя.</p>
   </section>
 
   <div class="subgrid">
@@ -143,7 +143,7 @@
         <div class="detail"><span>Последний успех узла</span><b id="last-success">—</b></div>
         <div class="detail"><span>Причины отказов</span><b id="probe-diagnostics">—</b></div>
       </div>
-      <p class="muted" id="probe-note">Проверяется HTTPS-запрос через локальный SOCKS-inbound Xray-core.</p>
+      <p class="muted" id="probe-note">Проверка выполняется из среды GitHub Actions через локальный SOCKS-inbound Xray-core.</p>
     </section>
   </div>
 
@@ -211,11 +211,12 @@ fetch("status.json", {cache:"no-store"})
     const n = s.nodes || {}, p = s.probe_results || {}, l = s.latency_ms || {};
     const health = $("health");
     const states = {
-      operational:["В рабочем режиме","good"],
-      degraded:["Работает с ограничениями","warn"],
+      operational:["Проверки Actions без ошибок","good"],
+      degraded:["Есть ошибки проверок Actions","warn"],
       setup_required:["Ожидает подключения источников","warn"],
       waiting_for_first_run:["Ожидает первой проверки","warn"],
-      no_verified_nodes:["Нет подтверждённых узлов","bad"]
+      awaiting_refresh:["Ожидает обновления статуса","warn"],
+      no_verified_nodes:["Нет узлов, прошедших Actions-проверку","bad"]
     };
     const [label, cls] = states[s.health] || ["Статус неизвестен","warn"];
     health.textContent = label;
@@ -231,17 +232,33 @@ fetch("status.json", {cache:"no-store"})
     $("unknown").textContent = fmt(p.unknown ?? 0);
     $("source-health").textContent = fmt(s.sources_ok ?? 0) + " / " + fmt(s.sources_configured ?? 0);
     $("last-success").textContent = dateFmt(s.last_node_success_at);
+    const probeMeta = s.probe || {};
+    $("probe-note").textContent = "Среда: " + (probeMeta.environment || "GitHub Actions runner") + ". " + (probeMeta.meaning || "Результат не гарантирует доступность из сети пользователя.");
     const diag = s.probe_diagnostics || {};
-    $("probe-diagnostics").textContent = Object.entries(diag).map(([k,v]) => `${k}: ${v}`).join(" · ") || "Нет отказов";
-    const count = Math.min(90, Math.max(0, Number(s.published_nodes) || 0));
-    const target = Number(s.target_nodes) || 90;
+    const diagLabels = {
+      connection_timeout:"тайм-аут соединения",
+      connection_refused:"соединение отклонено",
+      tls_or_reality_handshake:"ошибка TLS/REALITY handshake",
+      proxy_connection_failed:"ошибка прокси-соединения",
+      proxy_request_failed:"ошибка HTTPS-запроса",
+      xray_config_invalid:"неверная конфигурация Xray",
+      xray_startup_or_config:"ошибка запуска Xray",
+      dns_resolution:"ошибка DNS",
+      invalid_or_unsupported_link:"неподдерживаемая ссылка",
+      checker_runtime_missing:"нет Xray или curl",
+      inconclusive_probe:"неопределённый результат"
+    };
+    $("probe-diagnostics").textContent = Object.entries(diag).map(([k,v]) => `${diagLabels[k] || k}: ${v}`).join(" · ") || "Нет отказов";
+    const target = Math.max(1, Number(s.target_nodes) || 150);
+    const count = Math.min(target, Math.max(0, Number(s.published_nodes) || 0));
+    $("target-inline").textContent = fmt(target);
     $("progress").style.width = Math.min(100, count / target * 100) + "%";
     $("progress-label").textContent = fmt(count) + " / " + fmt(target);
     $("progress-note").textContent = s.health === "setup_required"
       ? "Публичная раздача отключена: одобренные источники не подключены."
       : s.target_reached
-        ? "Цель достигнута: опубликовано 90 подтверждённых конфигураций."
-        : "До цели не хватает " + fmt(Math.max(0, target - count)) + " подтверждённых узлов. Фиктивные записи не добавляются.";
+        ? "Цель достигнута: опубликовано " + fmt(count) + " узлов, прошедших проверку из GitHub Actions."
+        : "До цели не хватает " + fmt(Math.max(0, target - count)) + " узлов, прошедших проверку из GitHub Actions.";
     $("source-count").textContent = fmt(s.sources_configured ?? 0) + " подключено";
     renderSources(s.sources);
     $("txt-url").textContent = new URL("subscriptions/vless.txt", location.href).href;
