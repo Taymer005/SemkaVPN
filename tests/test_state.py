@@ -209,9 +209,8 @@ def test_candidate_rotation_uses_optional_country_priority():
         "nl-node": {"status": "unverified", "last_checked_at": None, "country": "Netherlands"},
     }
 
-    priority = lambda record: (
-        {"Germany": 0, "Netherlands": 1}.get(record["country"], 2),
-    )
+    def priority(record):
+        return ({"Germany": 0, "Netherlands": 1}.get(record["country"], 2),)
     selected = candidate_keys(state, limit=2, new_node_budget=2, priority=priority)
 
     assert selected == ["de-node", "nl-node"]
