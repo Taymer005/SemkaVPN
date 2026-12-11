@@ -315,8 +315,17 @@ def run_pipeline(
         key: state["nodes"][key] for key in discovered_by_key if key in state["nodes"]
     }
     probe_state = {"schema_version": state.get("schema_version", 1), "nodes": current_nodes}
-    def probe_priority(record: dict) -> tuple[int, int]:
+    def probe_priority(record: dict) -> tuple[int, int, int]:
+        # Prefer the upstream's S/A/B-grade stable pool before general public
+        # feeds. Its nodes have already passed repeated HTTP-over-proxy checks;
+        # SemkaVPN still performs its own Xray probe before publication.
+        source_names = record.get("sources", [])
+        stable_source = any(
+            "au1rxx/free-vpn-subscriptions stable quality" in str(source).lower()
+            for source in source_names
+        )
         return (
+            0 if stable_source else 1,
             _country_priority(str(record.get("name", ""))),
             _transport_priority(str(record.get("uri", ""))),
         )

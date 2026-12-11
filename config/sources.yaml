@@ -42,35 +42,35 @@ sources:
     max_nodes: 40
     permission_basis: "Public VLESS catalog page intended for end-user key imports; SemkaVPN limits collection to the first public listing page, requests key detail pages sequentially with a small delay, retains source attribution, and independently checks every candidate through Xray. Automated republication permission is not explicitly documented by the site; disable this source if the operator objects or publishes restrictions."
 
-  - name: "Au1rxx/free-vpn-subscriptions VLESS shard 1 (MIT attribution)"
-    url: "https://raw.githubusercontent.com/Au1rxx/free-vpn-subscriptions/main/output/protocol/vless/v2ray-base64-0001.txt"
+  - name: "Au1rxx/free-vpn-subscriptions stable quality shard 1 (MIT attribution)"
+    url: "https://raw.githubusercontent.com/Au1rxx/free-vpn-subscriptions/main/output/stable/v2ray-base64-0001.txt"
     metadata_url: "https://raw.githubusercontent.com/Au1rxx/free-vpn-subscriptions/main/output/manifest.json"
     updated_at_field: generated_at
     max_age_hours: 36
     enabled: true
     authorized: true
     max_nodes: 2000
-    permission_basis: "Dedicated public VLESS shard from an MIT-licensed repository. SemkaVPN retains attribution and independently rechecks candidates through Xray. Individual server operators remain third parties."
+    permission_basis: "Public S/A/B-grade stable subscription shard from an MIT-licensed repository; the upstream describes this collection as higher-quality nodes. SemkaVPN accepts VLESS entries only, retains attribution, and independently rechecks candidates through Xray. Individual server operators remain third parties."
 
-  - name: "Au1rxx/free-vpn-subscriptions VLESS shard 2 (MIT attribution)"
-    url: "https://raw.githubusercontent.com/Au1rxx/free-vpn-subscriptions/main/output/protocol/vless/v2ray-base64-0002.txt"
+  - name: "Au1rxx/free-vpn-subscriptions stable quality shard 2 (MIT attribution)"
+    url: "https://raw.githubusercontent.com/Au1rxx/free-vpn-subscriptions/main/output/stable/v2ray-base64-0002.txt"
     metadata_url: "https://raw.githubusercontent.com/Au1rxx/free-vpn-subscriptions/main/output/manifest.json"
     updated_at_field: generated_at
     max_age_hours: 36
     enabled: true
     authorized: true
     max_nodes: 2000
-    permission_basis: "Dedicated public VLESS shard from an MIT-licensed repository. SemkaVPN retains attribution and independently rechecks candidates through Xray. Individual server operators remain third parties."
+    permission_basis: "Public S/A/B-grade stable subscription shard from an MIT-licensed repository; the upstream describes this collection as higher-quality nodes. SemkaVPN accepts VLESS entries only, retains attribution, and independently rechecks candidates through Xray. Individual server operators remain third parties."
 
-  - name: "Au1rxx/free-vpn-subscriptions VLESS shard 3 (MIT attribution)"
-    url: "https://raw.githubusercontent.com/Au1rxx/free-vpn-subscriptions/main/output/protocol/vless/v2ray-base64-0003.txt"
+  - name: "Au1rxx/free-vpn-subscriptions stable quality shard 3 (MIT attribution)"
+    url: "https://raw.githubusercontent.com/Au1rxx/free-vpn-subscriptions/main/output/stable/v2ray-base64-0003.txt"
     metadata_url: "https://raw.githubusercontent.com/Au1rxx/free-vpn-subscriptions/main/output/manifest.json"
     updated_at_field: generated_at
     max_age_hours: 36
     enabled: true
     authorized: true
     max_nodes: 2000
-    permission_basis: "Dedicated public VLESS shard from an MIT-licensed repository. SemkaVPN retains attribution and independently rechecks candidates through Xray. Individual server operators remain third parties."
+    permission_basis: "Public S/A/B-grade stable subscription shard from an MIT-licensed repository; the upstream describes this collection as higher-quality nodes. SemkaVPN accepts VLESS entries only, retains attribution, and independently rechecks candidates through Xray. Individual server operators remain third parties."
 
   - name: "SemkaVPN previous verified subscription (retention feed)"
     url: "https://taymer005.github.io/SemkaVPN/subscriptions/vless.txt"
