@@ -791,8 +791,8 @@ def test_pipeline_preserves_recent_retention_feed_without_resetting_its_timestam
 def test_pipeline_refuses_to_deploy_placeholder_when_sources_and_retention_are_unavailable(
     tmp_path, monkeypatch
 ):
-    from semkavpn import pipeline
     import pytest
+    from semkavpn import pipeline
 
     sources = [
         {"name": "primary-feed", "url": "https://primary.example/list", "authorized": True},

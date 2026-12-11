@@ -438,10 +438,9 @@ def run_pipeline(
     if max_latency_ms <= 0:
         raise ValueError("publisher.max_latency_ms must be positive")
     grace_hours = int(probe_cfg.get("active_grace_hours", 1))
-    # Retain recently successful nodes between probe rotations, but never
-    # publish a node after a confirmed failure. Unknown probe outcomes do not
-    # change an active node's status; a later successful probe can restore a
-    # suspect node to the published set.
+    # Retain recently verified nodes through transient failures. The configured
+    # failure threshold, recent-success window, and latency ceiling determine
+    # when a suspect node is removed from publication.
     failure_threshold = int(probe_cfg.get("failure_threshold", 3))
     active = [
         dict(record)

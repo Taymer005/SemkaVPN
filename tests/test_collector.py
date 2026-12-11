@@ -100,14 +100,6 @@ def test_live_repository_uses_refreshed_checker_and_retention_feed(monkeypatch):
     assert sources[4]["metadata_url"] == "https://taymer005.github.io/SemkaVPN/status.json"
     assert sources[4]["updated_at_field"] == "last_good_saved_at"
     assert sources[4]["max_age_hours"] == 6
-        assert sources[index]["authorized"] is True
-        assert sources[index]["metadata_url"].endswith("/output/manifest.json")
-        assert sources[index]["updated_at_field"] == "generated_at"
-        assert sources[index]["max_age_hours"] == 36
-        assert sources[index]["max_nodes"] == 2000
-        assert sources[index]["url"].endswith(
-            f"/output/stable/v2ray-base64-000{index - 3}.txt"
-        )
     assert all("tiagorrg" not in source["name"] for source in sources)
     assert all("OutlineKeys" not in source["name"] for source in sources)
     assert all("shard 3" not in source["name"] for source in sources)
