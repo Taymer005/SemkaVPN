@@ -63,7 +63,7 @@ def test_tcp_reality_irrelevant_host_and_path_variants_are_deduplicated():
         "&host=%2Ftelegram-junk&path=%2Fnot-a-tcp-option#Finland-19"
     )
     second = (
-        f"vless://{UUID}@example.com:443?type=raw&flow=xtls-rprx-vision"
+        f"vless://{UUID}@example.com:443?security=reality&type=raw&flow=xtls-rprx-vision"
         "&sid=abcd1234&pbk=Svl81isn16RPAFnjtmYw7A6TPnsEPLHuYYaJht65Rzc"
         "&fp=chrome&sni=www.cloudflare.com#Germany-variant"
     )
