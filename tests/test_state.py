@@ -40,6 +40,7 @@ def test_unknown_probe_does_not_increment_failure_streak():
     assert state["nodes"]["key"]["status"] == "suspect"
     assert state["nodes"]["key"]["failure_streak"] == 0
     assert state["nodes"]["key"]["failure_checks"] == 1
+    assert state["nodes"]["key"]["last_probe_status"] == "unknown"
 
 
 def test_only_vless_nodes_enter_runtime_state():
@@ -103,6 +104,8 @@ def test_load_state_repairs_legacy_records_missing_embedded_key(tmp_path):
     assert loaded["nodes"]["opaque-key"]["key"] == "opaque-key"
     assert loaded["nodes"]["opaque-key"]["failure_streak"] == 0
     assert loaded["nodes"]["opaque-key"]["status"] == "active"
+    # Without a last_checked_at timestamp, the latest result cannot be proven.
+    assert loaded["nodes"]["opaque-key"]["last_probe_status"] == "unknown"
 
 
 
@@ -176,3 +179,23 @@ def test_active_records_excludes_nodes_verified_more_than_two_hours_ago():
     active = active_records(state, grace_hours=2, now=now)
 
     assert [record["key"] for record in active] == ["fresh"]
+
+
+
+def test_last_probe_status_survives_private_state_cache(tmp_path):
+    from semkavpn.state import save_state
+
+    state = empty_state()
+    node = ParsedNode("key", "vless://id@example.com:443", "vless", "example.com", 443)
+    merge_discovered(state, [node])
+    record_probe(state, "key", ProbeResult("success", latency_ms=50.0), 3)
+    path = tmp_path / "nodes.json"
+
+    save_state(path, state)
+    loaded = load_state(path)
+    assert loaded["nodes"]["key"]["last_probe_status"] == "success"
+
+    record_probe(loaded, "key", ProbeResult("unknown", message="probe unavailable"), 3)
+    save_state(path, loaded)
+    loaded_again = load_state(path)
+    assert loaded_again["nodes"]["key"]["last_probe_status"] == "unknown"
