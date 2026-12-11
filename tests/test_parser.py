@@ -87,3 +87,11 @@ def test_websocket_path_remains_part_of_server_identity():
 
     assert a is not None and b is not None
     assert a.key != b.key
+
+
+def test_custom_vless_identifier_is_accepted_when_short_enough():
+    assert parse_node("vless://semka-node-19@example.com:443?security=tls") is not None
+
+
+def test_custom_vless_identifier_over_29_utf8_bytes_is_rejected():
+    assert parse_node("vless://this-custom-identifier-is-too-long@example.com:443?security=tls") is None
