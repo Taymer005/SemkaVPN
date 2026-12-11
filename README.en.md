@@ -13,7 +13,7 @@ Scan the QR code with Keeper or open the link. No amount is prefilled; choose th
 
 ## Current mode
 
-The public dashboard is deployed through GitHub Pages. The active source set contains two VLESS feeds and two stable shards from **[Au1rxx/free-vpn-subscriptions](https://github.com/Au1rxx/free-vpn-subscriptions)**. SemkaVPN checks VLESS nodes through Xray-core and refreshes the subscription hourly. Sources without clear downstream republication terms are disabled. The last published SemkaVPN feed is also reused as a retention source. Recently verified nodes remain available across upstream rotations and are rechecked over time; a confirmed failure immediately removes a node from the published subscription; a later successful probe can restore it. Output is capped at 90 nodes.
+The public dashboard is deployed through GitHub Pages. The active source set contains two VLESS feeds and one stable VLESS Base64 feed from **[Au1rxx/free-vpn-subscriptions](https://github.com/Au1rxx/free-vpn-subscriptions)**. Nodes are checked through Xray-core and the subscription refreshes hourly. The last successful subscription can be retained for up to six hours; its original publication time is stored in the public status file, so a lost GitHub Actions cache cannot reset its age. One failed probe marks a node suspect; three consecutive confirmed failures mark it dead. Output is capped at 150 nodes, with VLESS TCP REALITY preferred.
 
 - Status dashboard: https://taymer005.github.io/SemkaVPN/
 - Status JSON: https://taymer005.github.io/SemkaVPN/status.json
@@ -24,10 +24,10 @@ The public dashboard is deployed through GitHub Pages. The active source set con
 - Collects VLESS entries from configured feeds.
 - Parses VLESS URIs and Base64 subscriptions.
 - Checks connectivity through Xray-core, matching Happ's runtime.
-- Retains recently verified nodes between refreshes, even if they are omitted from the latest upstream snapshot.
-- Rotates a hourly probe budget across suspect, active, and new nodes; up to 300 new candidates are checked per run, within a 1000-check limit.
-- Removes a node from the published subscription immediately after a confirmed failure; a later successful probe can restore it. Inconclusive infrastructure errors do not count as node failures.
-- Selects up to 90 recently verified nodes and orders them by measured latency.
+- Retains previously verified nodes for a rolling three-hour success window, even if an upstream omits them from its latest snapshot.
+- Rotates up to 120 checks per hourly run across suspect, active, and new nodes; up to 30 new candidates are included, with 12 Xray probes running concurrently.
+- A single confirmed failure moves a node to suspect; three consecutive failures move it to dead. Inconclusive infrastructure errors do not count as node failures.
+- Selects up to 150 recently verified nodes, preferring TCP REALITY and ranking by country priority, recent reliability, and latency.
 - Publishes TXT and Base64 subscriptions at stable URLs.
 - Runs the refresh pipeline hourly.
 - Stores only anonymized health metadata in Actions Cache; raw URIs, UUIDs, server hosts, and feed URLs are not cached.
@@ -37,14 +37,14 @@ The public dashboard is deployed through GitHub Pages. The active source set con
 
 | Source | URL | Cap | Role |
 |---|---|---:|---|
+| OutlineKeys | https://outlinekeys.com/protocols/vless/ | disabled | no explicit bulk republication permission |
 | 735754647/Free-Nodes | https://735754647.github.io/Free-Nodes/v2ray-raw.txt | 1000 | public text feed |
 | indelingDanil/MyAppVPN-subs | https://raw.githubusercontent.com/indelingDanil/MyAppVPN-subs/output/vless.txt | 500 | VLESS feed |
-| tiagorrg/vless-checker | https://raw.githubusercontent.com/tiagorrg/vless-checker/main/docs/keys.json | 250 | JSON results refreshed hourly |
-| SemkaVPN previous subscription | https://taymer005.github.io/SemkaVPN/subscriptions/vless.txt | 90 | retention and re-checking |
+| Au1rxx/free-vpn-subscriptions | [stable VLESS feed](https://raw.githubusercontent.com/Au1rxx/free-vpn-subscriptions/main/output/stable/v2ray-base64-0001.txt) | 2000 | MIT-attributed upstream; Xray-rechecked |
+| tiagorrg/vless-checker | https://raw.githubusercontent.com/tiagorrg/vless-checker/main/docs/keys.json | disabled | not used by current source policy |
+| SemkaVPN previous subscription | https://taymer005.github.io/SemkaVPN/subscriptions/vless.txt | 200 | retention and re-checking for up to six hours |
 
-Only ordinary full-tunnel country groups are imported from the JSON feed. White-list routing groups are excluded. The collector validates the upstream `updated_at` timestamp and rejects data older than four hours.
-
-The tiagorrg checker code is MIT-licensed; its README identifies [igareck/vpn-configs-for-russia](https://github.com/igareck/vpn-configs-for-russia) as its upstream data source, and that repository is GPL-3.0. SemkaVPN preserves both attributions. These licenses do not audit individual servers or prove that each operator is affiliated with the feed owner. Servers are run by third parties.
+The Au1rxx stable feed uses the `generated_at` value from its manifest and is rejected when older than 36 hours. The SemkaVPN retention feed is accepted only when `status.json` contains a valid `last_good_saved_at` timestamp no older than six hours. This is a maximum retention age, not a guarantee of server availability. Upstream repository licenses cover published repository material, not the security or operation of every remote server. Third-party operators may observe connection metadata.
 
 The large morpheusadam REALITY bundle is disabled because it produced too many candidates for too few successful Xray checks. Other reviewed candidates remain disabled pending clearer redistribution terms. See [UPSTREAMS.md](UPSTREAMS.md).
 

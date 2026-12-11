@@ -464,6 +464,16 @@ def run_pipeline(
         record.get("key", ""),
     ))
     active = active[:max_output]
+    active_keys = {record["key"] for record in active}
+    verified_success_times = [
+        parsed
+        for record in active
+        if (parsed := parse_time(record.get("last_success_at"))) is not None
+    ]
+    latest_active_success_at = max(verified_success_times, default=None)
+    successful_active_keys = active_keys & {
+        key for key, result in results.items() if result.status == "success"
+    }
 
     # Prune only after current-run results have been converted into the
     # publication candidate list. Otherwise a just-checked key could be
@@ -508,21 +518,61 @@ def run_pipeline(
         if len(uris) >= min_nodes:
             plain = _subscription_preamble() + "\n".join(uris) + "\n"
             _write_subscription_files(subscriptions_dir, plain)
-            last_good_saved_at = iso(now)
-            publication_kind = "updated"
+            if successful_active_keys:
+                last_good_saved_at = iso(now)
+                publication_kind = "updated"
+            elif latest_active_success_at is not None:
+                # No fresh success in this run: use the last actual successful
+                # node check, never the current run's wall-clock time.
+                last_good_saved_at = iso(latest_active_success_at)
+                publication_kind = "preserved_last_good"
+            else:
+                raise RuntimeError(
+                    "active nodes have no recorded successful probe; "
+                    "refusing to publish unverified entries"
+                )
         elif retained_feed_available:
-            # Keep the original timestamp from public status.json. Reusing the
-            # retention feed must never reset the six-hour freshness window.
-            retention_uris = list(dict.fromkeys(node.uri for node in retention_nodes))
+            # Only entries with a recent successful probe in the private state
+            # may survive from the last-known-good feed. A lost cache creates
+            # unverified records, which must never be republished as healthy.
+            retention_uris = list(dict.fromkeys(
+                node.uri for node in retention_nodes if node.key in active_keys
+            ))
             if retention_uris:
                 plain = _subscription_preamble() + "\n".join(retention_uris) + "\n"
                 _write_subscription_files(subscriptions_dir, plain)
-                last_good_saved_at = retention_saved_at
+                if latest_active_success_at is None:
+                    raise RuntimeError(
+                        "retention entries have no recorded successful probe; "
+                        "refusing to extend subscription freshness"
+                    )
+                last_good_saved_at = iso(latest_active_success_at)
                 publication_kind = "preserved_last_good"
-            elif primary_sources_complete:
-                inactive_notice = "# SemkaVPN has no currently verified VLESS nodes.\n"
-                _write_subscription_files(subscriptions_dir, inactive_notice)
-                publication_kind = "withdrawn_no_verified_nodes"
+            else:
+                dead_retention_count = sum(
+                    1 for node in retention_nodes
+                    if (
+                        (record := state["nodes"].get(node.key)) is not None
+                        and (
+                            record.get("status") == "dead"
+                            or int(record.get("failure_streak", 0) or 0) >= failure_threshold
+                        )
+                    )
+                )
+                if dead_retention_count == len(retention_nodes):
+                    inactive_notice = "# SemkaVPN has no currently verified VLESS nodes.\n"
+                    _write_subscription_files(subscriptions_dir, inactive_notice)
+                    last_good_saved_at = None
+                    publication_kind = "withdrawn_confirmed_failures"
+                else:
+                    raise RuntimeError(
+                        "retention feed contains nodes without a recent successful probe; "
+                        "refusing to republish unverified entries"
+                    )
+        elif bool(results) and all(result.status == "unknown" for result in results.values()):
+            raise RuntimeError(
+                "all node probes were inconclusive; refusing to withdraw or extend the subscription"
+            )
         elif primary_sources_complete or (
             retention_error and "source is older than" in retention_error
         ):
