@@ -5,8 +5,8 @@ collector:
   user_agent: "SemkaVPN/0.3 (+https://github.com/Taymer005/SemkaVPN)"
 
 probe:
-  max_checks_per_run: 100
-  new_nodes_per_run: 70
+  max_checks_per_run: 140
+  new_nodes_per_run: 100
   concurrency: 12
   node_timeout_seconds: 200
   failure_threshold: 3
@@ -15,5 +15,5 @@ probe:
 
 publisher:
   min_active_nodes_to_replace: 1
-  max_output_nodes: 90
+  max_output_nodes: 150
   max_latency_ms: 2000
