@@ -377,6 +377,7 @@ def test_pipeline_keeps_recently_verified_nodes_not_checked_this_run(tmp_path, m
     state["nodes"][old.key]["latency_ema_ms"] = 320.0
     state["nodes"][old.key]["last_success_at"] = iso(now.replace(hour=22, day=10))
     state["nodes"][old.key]["last_checked_at"] = iso(now.replace(hour=22, day=10))
+    state["nodes"][old.key]["last_probe_status"] = "success"
     state_path = tmp_path / "state" / "nodes.json"
     save_state(state_path, state)
 
