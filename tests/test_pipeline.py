@@ -826,3 +826,79 @@ def test_pipeline_refuses_to_deploy_placeholder_when_sources_and_retention_are_u
         )
 
     assert (subscriptions / "vless.txt").read_text(encoding="utf-8") == "keep-existing-feed"
+
+
+
+def test_pipeline_does_not_restore_confirmed_dead_nodes_from_retention_feed(tmp_path, monkeypatch):
+    from semkavpn import pipeline
+    from semkavpn.state import empty_state, iso, merge_discovered, record_probe, save_state
+
+    now = datetime(2026, 12, 12, 16, 0, tzinfo=UTC)
+    saved_at = "2026-12-12T14:00:00Z"
+    node = ParsedNode(
+        key="e" * 64,
+        uri="vless://55555555-5555-4555-8555-555555555555@dead.example:443?security=reality&type=tcp&fp=chrome",
+        protocol="vless",
+        host="dead.example",
+        port=443,
+        name="🇩🇪 Germany",
+        sources=("SemkaVPN retention feed",),
+    )
+    state = empty_state()
+    merge_discovered(state, [node], now=now)
+    for _ in range(3):
+        record_probe(
+            state,
+            node.key,
+            ProbeResult("failure", message="confirmed connection failure"),
+            failure_threshold=3,
+            now=now,
+        )
+    assert state["nodes"][node.key]["status"] == "dead"
+    state_path = tmp_path / "state" / "nodes.json"
+    save_state(state_path, state)
+
+    sources = [
+        {"name": "primary-feed", "url": "https://primary.example/list", "authorized": True},
+        {
+            "name": "SemkaVPN retention",
+            "url": "https://taymer005.github.io/SemkaVPN/subscriptions/vless.txt",
+            "fallback": True,
+            "authorized": True,
+        },
+    ]
+    monkeypatch.setattr(pipeline, "load_sources", lambda *_args, **_kwargs: sources)
+
+    def fetch(source, **_kwargs):
+        if source.get("fallback"):
+            source["upstream_updated_at"] = saved_at
+            return [node], None
+        return [], "temporary upstream outage"
+
+    monkeypatch.setattr(pipeline, "fetch_source", fetch)
+
+    class UnknownChecker:
+        def check(self, _node):
+            return ProbeResult("unknown", message="runner network unavailable")
+
+    sources_file = tmp_path / "sources.yaml"
+    sources_file.write_text("sources: []\n", encoding="utf-8")
+    settings_file = tmp_path / "settings.yaml"
+    settings_file.write_text(
+        "collector:\n  max_sources: 5\n"
+        "probe:\n  max_checks_per_run: 10\n  new_nodes_per_run: 10\n"
+        "  concurrency: 2\n  node_timeout_seconds: 4\n"
+        "  failure_threshold: 3\n  active_grace_hours: 3\n"
+        "publisher:\n  min_active_nodes_to_replace: 1\n  max_output_nodes: 90\n",
+        encoding="utf-8",
+    )
+    status = pipeline.run_pipeline(
+        sources_file, settings_file, state_path, tmp_path / "public",
+        checker=UnknownChecker(), now=now,
+    )
+
+    feed = (tmp_path / "public" / "subscriptions" / "vless.txt").read_text(encoding="utf-8")
+    assert status["publication"] == "withdrawn_confirmed_failures"
+    assert status["published_nodes"] == 0
+    assert status["last_good_saved_at"] is None
+    assert "vless://" not in feed

@@ -513,16 +513,29 @@ def run_pipeline(
         elif retained_feed_available:
             # Keep the original timestamp from public status.json. Reusing the
             # retention feed must never reset the six-hour freshness window.
-            retention_uris = list(dict.fromkeys(node.uri for node in retention_nodes))
+            retention_uris = list(dict.fromkeys(
+                node.uri
+                for node in retention_nodes
+                if not (
+                    (record := state["nodes"].get(node.key))
+                    and (
+                        record.get("status") == "dead"
+                        or int(record.get("failure_streak", 0) or 0) >= failure_threshold
+                    )
+                )
+            ))
             if retention_uris:
                 plain = _subscription_preamble() + "\n".join(retention_uris) + "\n"
                 _write_subscription_files(subscriptions_dir, plain)
                 last_good_saved_at = retention_saved_at
                 publication_kind = "preserved_last_good"
-            elif primary_sources_complete:
+            else:
+                # The last-known-good snapshot is not allowed to resurrect nodes
+                # that have since reached the confirmed-failure threshold.
                 inactive_notice = "# SemkaVPN has no currently verified VLESS nodes.\n"
                 _write_subscription_files(subscriptions_dir, inactive_notice)
-                publication_kind = "withdrawn_no_verified_nodes"
+                last_good_saved_at = None
+                publication_kind = "withdrawn_confirmed_failures"
         elif primary_sources_complete or (
             retention_error and "source is older than" in retention_error
         ):
