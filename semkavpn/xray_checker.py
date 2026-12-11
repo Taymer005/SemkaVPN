@@ -272,7 +272,7 @@ class XrayChecker:
                         stderr=log_file,
                         stdin=subprocess.DEVNULL,
                     )
-                    deadline = time.monotonic() + 20
+                    deadline = time.monotonic() + 30
                     ready = False
                     while time.monotonic() < deadline:
                         if process.poll() is not None:
