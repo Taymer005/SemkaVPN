@@ -66,7 +66,7 @@ The probe engine is pinned Xray-core. The generated Xray profile mirrors the VLE
 - Up to 120 nodes are checked per hourly run, including up to 30 new candidates. Up to 12 Xray-core probes run concurrently; each node has a 45-second HTTPS probe deadline, in addition to bounded Xray startup and validation time.
 - Nodes are ranked using recent success history and measured latency.
 - A node remains eligible for publication for up to three hours after its last successful check. A single failed or inconclusive probe does not discard the most recent confirmed success; three consecutive failures mark a node dead.
-- The output is capped at 90 unique entries.
+- The output is capped at 150 unique entries.
 - A failed or incomplete upstream refresh must not erase the last known-good entries. The retained SemkaVPN feed may be rechecked and republished while primary sources are unavailable.
 - Stable TXT and Base64 subscription URLs are published through GitHub Pages.
 

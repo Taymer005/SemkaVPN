@@ -13,7 +13,7 @@ Scan the QR code with Keeper or open the link. No amount is prefilled; choose th
 
 ## Current mode
 
-The public dashboard is deployed through GitHub Pages. The active source set contains two VLESS feeds and one stable VLESS Base64 feed from **[Au1rxx/free-vpn-subscriptions](https://github.com/Au1rxx/free-vpn-subscriptions)**. Nodes are checked through Xray-core and the subscription refreshes hourly. The last successful subscription can be retained for up to six hours; its original publication time is stored in the public status file, so a lost GitHub Actions cache cannot reset its age. One failed probe marks a node suspect; three consecutive confirmed failures mark it dead. Output is capped at 150 nodes, with VLESS TCP REALITY preferred.
+The public dashboard is deployed through GitHub Pages. The active source set contains two VLESS feeds and one stable VLESS Base64 feed from **[Au1rxx/free-vpn-subscriptions](https://github.com/Au1rxx/free-vpn-subscriptions)**. Nodes are checked through Xray-core and the subscription refreshes hourly. The last successful subscription can be retained for up to six hours; the public status file stores the most recent successful node-verification time, so a lost GitHub Actions cache cannot reset its age. One failed probe marks a node suspect; three consecutive confirmed failures mark it dead. Output is capped at 150 nodes, with VLESS TCP REALITY preferred.
 
 - Status dashboard: https://taymer005.github.io/SemkaVPN/
 - Status JSON: https://taymer005.github.io/SemkaVPN/status.json
