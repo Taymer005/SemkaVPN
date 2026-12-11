@@ -162,7 +162,15 @@ def _transport_priority(uri: str) -> int:
     security = (query.get("security") or ["none"])[-1].lower()
     network = (query.get("type") or query.get("network") or ["tcp"])[-1].lower()
     network = {"raw": "tcp", "splithttp": "xhttp"}.get(network, network)
-    return 0 if security == "reality" and network == "tcp" else 1
+    fingerprint = (query.get("fp") or [""])[-1].lower()
+
+    # Keep the user's known-good TLS/XHTTP/QQ profile close to the preferred
+    # TCP REALITY group rather than burying it with unrelated transports.
+    if security == "reality" and network == "tcp":
+        return 0
+    if security == "tls" and network == "xhttp" and fingerprint == "qq":
+        return 1
+    return 2
 
 
 def _named_uri(uri: str, display_name: str) -> str:
