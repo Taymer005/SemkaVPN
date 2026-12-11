@@ -116,7 +116,14 @@ def parse_node(uri: str, source: str = "") -> ParsedNode | None:
         user_id = unquote(parts.username or "")
         if not user_id or parts.password is not None:
             return None
-        UUID(user_id)
+        try:
+            UUID(user_id)
+        except ValueError:
+            # Current Xray also accepts custom VLESS identifiers that map to
+            # UUIDv5, provided the UTF-8 value is shorter than 30 bytes.
+            encoded_id = user_id.encode("utf-8")
+            if len(encoded_id) >= 30 or any(ord(char) < 32 for char in user_id):
+                return None
         host = (parts.hostname or "").rstrip(".").lower()
         port = parts.port or 0
         if not _public_host(host) or not 1 <= port <= 65535:
