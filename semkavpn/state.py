@@ -71,6 +71,17 @@ def load_state(path: str | Path) -> dict:
         record.setdefault("latency_ema_ms", None)
         record.setdefault("last_checked_at", None)
         record.setdefault("last_success_at", None)
+        if "last_probe_status" not in record:
+            last_checked = parse_time(record.get("last_checked_at"))
+            last_success = parse_time(record.get("last_success_at"))
+            record["last_probe_status"] = (
+                "success"
+                if record.get("status") == "active"
+                and last_checked is not None
+                and last_success is not None
+                and last_success >= last_checked
+                else "unknown"
+            )
     return data
 
 
@@ -81,7 +92,7 @@ def save_state(path: str | Path, state: dict) -> None:
     safe_fields = {
         "key", "status", "failure_streak", "success_checks", "failure_checks",
         "latency_ema_ms", "first_seen_at", "last_seen_at",
-        "last_checked_at", "last_success_at",
+        "last_checked_at", "last_success_at", "last_probe_status",
     }
     safe_nodes = {
         key: {field: value for field, value in record.items() if field in safe_fields}
@@ -119,7 +130,8 @@ def merge_discovered(state: dict, discovered: list, now: datetime | None = None)
                 "sources": list(node.sources), "status": "unverified",
                 "failure_streak": 0, "success_checks": 0, "failure_checks": 0,
                 "latency_ema_ms": None, "first_seen_at": stamp, "last_seen_at": stamp,
-                "last_checked_at": None, "last_success_at": None, "last_error": "",
+                "last_checked_at": None, "last_success_at": None,
+                "last_probe_status": "unknown", "last_error": "",
             }
 
 
@@ -130,6 +142,7 @@ def record_probe(state: dict, key: str, result, failure_threshold: int, now: dat
     stamp = iso(now)
     record = state["nodes"][key]
     record["last_checked_at"] = stamp
+    record["last_probe_status"] = result.status
     if result.status == "success":
         record["status"] = "active"
         record["failure_streak"] = 0
