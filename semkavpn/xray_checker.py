@@ -265,6 +265,20 @@ class XrayChecker:
             config_path.write_text(json.dumps(config), encoding="utf-8")
             process = None
             try:
+                validation = subprocess.run(
+                    [self.binary, "-test", "-c", str(config_path)],
+                    capture_output=True,
+                    text=True,
+                    timeout=15,
+                    check=False,
+                )
+                if validation.returncode != 0:
+                    detail = (validation.stderr or validation.stdout or "configuration rejected").strip()
+                    return ProbeResult(
+                        "unknown",
+                        message=f"Xray config rejected: {detail[-240:]}"[:180],
+                    )
+
                 with log_path.open("w", encoding="utf-8") as log_file:
                     process = subprocess.Popen(
                         [self.binary, "run", "-c", str(config_path)],
