@@ -205,7 +205,7 @@ def build_xray_outbound(node: ParsedNode) -> dict | None:
 class XrayChecker:
     def __init__(
         self,
-        timeout_seconds: int = 14,
+        timeout_seconds: int = 200,
         test_url: str | None = None,
         binary: str = "xray",
     ):
@@ -272,7 +272,7 @@ class XrayChecker:
                         stderr=log_file,
                         stdin=subprocess.DEVNULL,
                     )
-                    deadline = time.monotonic() + 15
+                    deadline = time.monotonic() + 20
                     ready = False
                     while time.monotonic() < deadline:
                         if process.poll() is not None:
@@ -289,19 +289,26 @@ class XrayChecker:
                         return ProbeResult("unknown", message="Xray SOCKS listener did not start")
 
                     failures = []
+                    probe_deadline = time.monotonic() + self.timeout_seconds
                     for target in self.test_urls:
+                        remaining = probe_deadline - time.monotonic()
+                        if remaining <= 0:
+                            failures.append(f"{target}: overall probe timeout")
+                            break
                         probe_start = time.monotonic()
+                        connect_timeout = min(20.0, max(5.0, remaining))
                         try:
                             result = subprocess.run(
                                 [
                                     self.curl, "--disable", "--silent", "--show-error",
                                     "--output", os.devnull, "--write-out", "%{http_code}",
-                                    "--connect-timeout", "7", "--max-time", str(self.timeout_seconds),
+                                    "--connect-timeout", str(round(connect_timeout, 1)),
+                                    "--max-time", str(round(remaining, 1)),
                                     "--proxy", f"socks5h://127.0.0.1:{socks_port}", target,
                                 ],
                                 capture_output=True,
                                 text=True,
-                                timeout=self.timeout_seconds + 3,
+                                timeout=remaining + 3,
                                 check=False,
                             )
                         except subprocess.TimeoutExpired:
