@@ -495,46 +495,49 @@ def run_pipeline(
     last_good_saved_at = None
 
     if not sources:
-        # Explicitly clear any feed left by an older deployment.
+        # Explicitly disable the public feed when no approved inputs are configured.
         inactive_notice = (
             "# SemkaVPN subscription is inactive. "
             "No approved sources are configured.\n"
         )
         _write_subscription_files(subscriptions_dir, inactive_notice)
         publication_kind = "disabled_no_sources"
-    elif len(active) >= int(publisher_cfg.get("min_active_nodes_to_replace", 1)):
+    else:
         uris = _subscription_uris(active, discovered_by_key)
-        if uris:
+        min_nodes = int(publisher_cfg.get("min_active_nodes_to_replace", 1))
+        if len(uris) >= min_nodes:
             plain = _subscription_preamble() + "\n".join(uris) + "\n"
             _write_subscription_files(subscriptions_dir, plain)
             last_good_saved_at = iso(now)
             publication_kind = "updated"
         elif retained_feed_available:
-        # The public status document supplies the original verification time.
-        # Reusing a retention feed never resets its age and therefore cannot
-        # keep an old snapshot alive indefinitely after a cache loss.
-        retention_uris = list(dict.fromkeys(node.uri for node in retention_nodes))
-        if retention_uris:
-            plain = _subscription_preamble() + "\n".join(retention_uris) + "\n"
-            _write_subscription_files(subscriptions_dir, plain)
-            last_good_saved_at = retention_saved_at
-            publication_kind = "preserved_last_good"
+            # Keep the original timestamp from public status.json. Reusing the
+            # retention feed must never reset the six-hour freshness window.
+            retention_uris = list(dict.fromkeys(node.uri for node in retention_nodes))
+            if retention_uris:
+                plain = _subscription_preamble() + "\n".join(retention_uris) + "\n"
+                _write_subscription_files(subscriptions_dir, plain)
+                last_good_saved_at = retention_saved_at
+                publication_kind = "preserved_last_good"
+            elif primary_sources_complete:
+                inactive_notice = "# SemkaVPN has no currently verified VLESS nodes.\n"
+                _write_subscription_files(subscriptions_dir, inactive_notice)
+                publication_kind = "withdrawn_no_verified_nodes"
         elif primary_sources_complete or (
-        retention_error and "source is older than" in retention_error
-    ):
-        # A complete fresh collection with no valid nodes, or an explicitly
-        # expired retention snapshot, must withdraw the public subscription.
-        inactive_notice = "# SemkaVPN has no currently verified VLESS nodes.\n"
-        _write_subscription_files(subscriptions_dir, inactive_notice)
-        publication_kind = "withdrawn_no_verified_nodes"
-        last_good_saved_at = None
-    else:
-        # Do not publish the checked-in placeholder or erase the last live
-        # Pages deployment after a transient source/metadata outage.
-        raise RuntimeError(
-            "refresh is incomplete and no fresh or in-age retention feed is available; "
-            "refusing to deploy an empty or placeholder subscription"
-        )
+            retention_error and "source is older than" in retention_error
+        ):
+            # A complete fresh collection with no valid nodes, or an explicitly
+            # expired retention snapshot, must withdraw the public subscription.
+            inactive_notice = "# SemkaVPN has no currently verified VLESS nodes.\n"
+            _write_subscription_files(subscriptions_dir, inactive_notice)
+            publication_kind = "withdrawn_no_verified_nodes"
+        else:
+            # Do not publish the checked-in placeholder or erase the last live
+            # Pages deployment after a transient source/metadata outage.
+            raise RuntimeError(
+                "refresh is incomplete and no fresh or in-age retention feed is available; "
+                "refusing to deploy an empty or placeholder subscription"
+            )
 
     existing_count = _count_vless(previous_feed)
     counts = {
