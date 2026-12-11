@@ -199,3 +199,19 @@ def test_last_probe_status_survives_private_state_cache(tmp_path):
     save_state(path, loaded)
     loaded_again = load_state(path)
     assert loaded_again["nodes"]["key"]["last_probe_status"] == "unknown"
+
+
+def test_candidate_rotation_uses_optional_country_priority():
+    state = empty_state()
+    state["nodes"] = {
+        "us-node": {"status": "unverified", "last_checked_at": None, "country": "USA"},
+        "de-node": {"status": "unverified", "last_checked_at": None, "country": "Germany"},
+        "nl-node": {"status": "unverified", "last_checked_at": None, "country": "Netherlands"},
+    }
+
+    priority = lambda record: (
+        {"Germany": 0, "Netherlands": 1}.get(record["country"], 2),
+    )
+    selected = candidate_keys(state, limit=2, new_node_budget=2, priority=priority)
+
+    assert selected == ["de-node", "nl-node"]
