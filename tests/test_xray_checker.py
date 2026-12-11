@@ -138,3 +138,14 @@ def test_checker_reports_xray_config_error_before_starting_process(monkeypatch):
     assert result.status == "unknown"
     assert result.message.startswith("Xray config rejected:")
     assert "unknown field" in result.message
+
+
+def test_build_xray_tls_xhttp_qq_outbound():
+    result = build_xray_outbound(node(
+        f"vless://{UUID}@example.com:443?security=tls&sni=www.example.com"
+        "&fp=qq&type=xhttp&path=%2Fedge"
+    ))
+    assert result is not None
+    assert result["streamSettings"]["network"] == "xhttp"
+    assert result["streamSettings"]["tlsSettings"]["fingerprint"] == "qq"
+    assert result["streamSettings"]["xhttpSettings"]["path"] == "/edge"
