@@ -51,3 +51,39 @@ def test_base64_subscription_keeps_only_vless():
     nodes = parse_subscription(base64.b64encode(payload.encode()).decode(), "feed")
     assert len(nodes) == 1
     assert nodes[0].protocol == "vless"
+
+
+
+def test_tcp_reality_irrelevant_host_and_path_variants_are_deduplicated():
+    first = (
+        f"vless://{UUID}@192.0.2.10:443?security=reality"
+        "&sni=www.cloudflare.com&fp=chrome"
+        "&pbk=Svl81isn16RPAFnjtmYw7A6TPnsEPLHuYYaJht65Rzc"
+        "&sid=abcd1234&flow=xtls-rprx-vision&type=tcp"
+        "&host=%2Ftelegram-junk&path=%2Fnot-a-tcp-option#Finland-19"
+    )
+    second = (
+        f"vless://{UUID}@192.0.2.10:443?type=raw&flow=xtls-rprx-vision"
+        "&sid=abcd1234&pbk=Svl81isn16RPAFnjtmYw7A6TPnsEPLHuYYaJht65Rzc"
+        "&fp=chrome&sni=www.cloudflare.com#Germany-variant"
+    )
+
+    a = parse_node(first, "feed-a")
+    b = parse_node(second, "feed-b")
+
+    assert a is not None and b is not None
+    assert a.key == b.key
+    assert "host=" not in a.uri
+    assert "path=" not in a.uri
+    assert "type=tcp" in a.uri
+
+
+def test_websocket_path_remains_part_of_server_identity():
+    first = f"vless://{UUID}@192.0.2.10:443?security=tls&type=ws&path=%2Fone"
+    second = f"vless://{UUID}@192.0.2.10:443?security=tls&type=ws&path=%2Ftwo"
+
+    a = parse_node(first, "feed")
+    b = parse_node(second, "feed")
+
+    assert a is not None and b is not None
+    assert a.key != b.key
