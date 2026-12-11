@@ -630,3 +630,27 @@ def test_latest_inconclusive_probe_is_not_published(tmp_path, monkeypatch):
     )
     assert status["nodes"]["active"] == 1
     assert status["published_nodes"] == 0
+
+
+def test_subscription_prefers_tcp_reality_within_each_country():
+    from urllib.parse import urlsplit
+
+    nodes = {
+        "tls": ParsedNode(
+            key="tls",
+            uri="vless://11111111-1111-4111-8111-111111111111@tls.example:443?security=tls&type=tcp",
+            protocol="vless", host="tls.example", port=443, name="🇩🇪 Germany",
+        ),
+        "reality": ParsedNode(
+            key="reality",
+            uri="vless://22222222-2222-4222-8222-222222222222@reality.example:443?security=reality&type=tcp&flow=xtls-rprx-vision",
+            protocol="vless", host="reality.example", port=443, name="🇩🇪 Germany",
+        ),
+    }
+    active = [
+        {"key": "tls", "latency_ema_ms": 30.0},
+        {"key": "reality", "latency_ema_ms": 80.0},
+    ]
+
+    ordered = _subscription_uris(active, nodes)
+    assert urlsplit(ordered[0]).hostname == "reality.example"
