@@ -734,6 +734,7 @@ def test_xray_config_diagnostics_use_safe_specific_categories():
 
 def test_pipeline_preserves_recent_retention_feed_without_resetting_its_timestamp(tmp_path, monkeypatch):
     from semkavpn import pipeline
+    from semkavpn.state import empty_state, iso, merge_discovered, save_state
 
     now = datetime(2026, 12, 12, 12, 0, tzinfo=UTC)
     saved_at = "2026-12-12T08:00:00Z"
@@ -746,6 +747,18 @@ def test_pipeline_preserves_recent_retention_feed_without_resetting_its_timestam
         name="🇩🇪 Germany",
         sources=("SemkaVPN retention feed",),
     )
+    state = empty_state()
+    merge_discovered(state, [node], now=now)
+    record = state["nodes"][node.key]
+    record["status"] = "active"
+    record["success_checks"] = 3
+    record["latency_ema_ms"] = 80.0
+    record["last_success_at"] = iso(now - timedelta(hours=1))
+    record["last_checked_at"] = iso(now - timedelta(hours=1))
+    record["last_probe_status"] = "success"
+    state_path = tmp_path / "state" / "nodes.json"
+    save_state(state_path, state)
+
     sources = [
         {"name": "primary-feed", "url": "https://primary.example/list", "authorized": True},
         {"name": "SemkaVPN retention", "url": "https://taymer005.github.io/SemkaVPN/subscriptions/vless.txt",
@@ -776,7 +789,7 @@ def test_pipeline_preserves_recent_retention_feed_without_resetting_its_timestam
     )
     output = tmp_path / "public"
     status = pipeline.run_pipeline(
-        sources_file, settings_file, tmp_path / "state" / "nodes.json", output,
+        sources_file, settings_file, state_path, output,
         checker=UnknownChecker(), now=now,
     )
 
