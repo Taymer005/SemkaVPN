@@ -76,7 +76,7 @@ def test_live_repository_uses_refreshed_checker_and_retention_feed(monkeypatch):
 
     sources = load_sources(source_file)
 
-    assert len(sources) == 7
+    assert len(sources) == 5
     assert sources[0]["name"] == "735754647/Free-Nodes public feed (MIT attribution)"
     assert sources[0]["url"] == "https://735754647.github.io/Free-Nodes/v2ray-raw.txt"
     assert sources[0]["authorized"] is True
@@ -84,23 +84,22 @@ def test_live_repository_uses_refreshed_checker_and_retention_feed(monkeypatch):
     assert sources[1]["name"] == "indelingDanil/MyAppVPN-subs VLESS feed (MIT attribution)"
     assert sources[1]["authorized"] is True
     assert sources[1]["max_nodes"] == 500
-    assert sources[2]["name"] == "tiagorrg/vless-checker refreshed full-tunnel feed"
-    assert sources[2]["url"] == "https://raw.githubusercontent.com/tiagorrg/vless-checker/main/docs/keys.json"
-    assert sources[2]["format"] == "json"
-    assert sources[2]["authorized"] is True
-    assert sources[2]["max_age_hours"] == 72
-    assert sources[3]["name"] == "OutlineKeys public VLESS catalog (hourly upstream checks)"
-    assert sources[3]["format"] == "outlinekeys"
-    assert sources[3]["max_nodes"] == 40
-    assert sources[3]["max_age_hours"] == 2
-    assert sources[4]["name"].startswith("Au1rxx/free-vpn-subscriptions stable quality shard 1")
-    assert sources[2]["json_sections"] == [
-        "baltics", "finland", "germany", "sweden", "netherlands", "poland", "other_countries"
-    ]
-    for index in range(4, 6):
-        assert sources[index]["name"].startswith(
-            f"Au1rxx/free-vpn-subscriptions stable quality shard {index - 3}"
+    assert sources[2]["name"].startswith("Au1rxx/free-vpn-subscriptions stable quality shard 1")
+    assert sources[3]["name"].startswith("Au1rxx/free-vpn-subscriptions stable quality shard 2")
+    for index in range(2, 4):
+        assert sources[index]["authorized"] is True
+        assert sources[index]["metadata_url"].endswith("/output/manifest.json")
+        assert sources[index]["updated_at_field"] == "generated_at"
+        assert sources[index]["max_age_hours"] == 36
+        assert sources[index]["max_nodes"] == 2000
+        assert sources[index]["url"].endswith(
+            f"/output/stable/v2ray-base64-000{index - 1}.txt"
         )
+    assert sources[4]["fallback"] is True
+    assert sources[4]["url"] == "https://taymer005.github.io/SemkaVPN/subscriptions/vless.txt"
+    assert sources[4]["metadata_url"] == "https://taymer005.github.io/SemkaVPN/status.json"
+    assert sources[4]["updated_at_field"] == "last_good_saved_at"
+    assert sources[4]["max_age_hours"] == 6
         assert sources[index]["authorized"] is True
         assert sources[index]["metadata_url"].endswith("/output/manifest.json")
         assert sources[index]["updated_at_field"] == "generated_at"
@@ -109,8 +108,8 @@ def test_live_repository_uses_refreshed_checker_and_retention_feed(monkeypatch):
         assert sources[index]["url"].endswith(
             f"/output/stable/v2ray-base64-000{index - 3}.txt"
         )
-    assert sources[6]["fallback"] is True
-    assert sources[6]["url"] == "https://taymer005.github.io/SemkaVPN/subscriptions/vless.txt"
+    assert all("tiagorrg" not in source["name"] for source in sources)
+    assert all("OutlineKeys" not in source["name"] for source in sources)
     assert all("shard 3" not in source["name"] for source in sources)
 
 
