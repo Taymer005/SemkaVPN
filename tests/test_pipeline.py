@@ -708,3 +708,20 @@ def test_subscription_uses_repeat_success_history_before_latency():
 
     ordered = _subscription_uris(active, nodes)
     assert urlsplit(ordered[0]).hostname == "repeat-stable.example"
+
+
+
+def test_xray_config_diagnostics_use_safe_specific_categories():
+    from semkavpn.pipeline import _diagnostic_bucket
+
+    cases = {
+        "Xray config rejected: unknown field in generated profile": "xray_config_unknown_field",
+        "Xray config rejected: invalid character in JSON": "xray_config_parse_error",
+        "Xray config rejected: invalid REALITY public key": "xray_config_reality_settings",
+        "Xray config rejected: invalid TLS fingerprint": "xray_config_tls_settings",
+        "Xray config rejected: invalid xhttp transport mode": "xray_config_transport_settings",
+        "Xray config rejected: opaque configuration error": "xray_config_other",
+    }
+
+    for message, expected in cases.items():
+        assert _diagnostic_bucket(ProbeResult("unknown", message=message)) == expected

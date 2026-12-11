@@ -225,7 +225,18 @@ def _diagnostic_bucket(result: ProbeResult) -> str:
     message = (result.message or "").casefold()
     if result.status == "unknown":
         if "xray config rejected" in message:
-            return "xray_config_invalid"
+            detail = message.partition("xray config rejected:")[2] or message
+            if "unknown field" in detail or "unknown key" in detail:
+                return "xray_config_unknown_field"
+            if any(term in detail for term in ("invalid character", "unexpected end", "unmarshal", "json syntax", "parse error")):
+                return "xray_config_parse_error"
+            if any(term in detail for term in ("reality", "publickey", "public key", "shortid", "short id", "spiderx")):
+                return "xray_config_reality_settings"
+            if any(term in detail for term in ("tls", "fingerprint", "alpn")):
+                return "xray_config_tls_settings"
+            if any(term in detail for term in ("xhttp", "grpc", "websocket", "httpupgrade", "transport", "network")):
+                return "xray_config_transport_settings"
+            return "xray_config_other"
         if "unsupported or invalid" in message:
             return "invalid_or_unsupported_link"
         if "dns" in message or "resolve" in message:
