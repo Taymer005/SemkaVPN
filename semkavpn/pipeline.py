@@ -305,12 +305,18 @@ def run_pipeline(
         key: state["nodes"][key] for key in discovered_by_key if key in state["nodes"]
     }
     probe_state = {"schema_version": state.get("schema_version", 1), "nodes": current_nodes}
-    keys = candidate_keys(probe_state, check_limit, int(probe_cfg.get("new_nodes_per_run", 240)))
-    keys.sort(key=lambda key: (
-        _country_priority(discovered_by_key[key].name),
-        _transport_priority(discovered_by_key[key].uri),
-        key,
-    ))
+    def probe_priority(record: dict) -> tuple[int, int]:
+        return (
+            _country_priority(str(record.get("name", ""))),
+            _transport_priority(str(record.get("uri", ""))),
+        )
+
+    keys = candidate_keys(
+        probe_state,
+        check_limit,
+        int(probe_cfg.get("new_nodes_per_run", 240)),
+        priority=probe_priority,
+    )
     results: dict[str, ProbeResult] = {}
 
     with ThreadPoolExecutor(max_workers=concurrency) as executor:
