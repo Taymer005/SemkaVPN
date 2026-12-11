@@ -167,11 +167,17 @@ def record_probe(state: dict, key: str, result, failure_threshold: int, now: dat
         record["last_error"] = (result.message or "probe unavailable")[:180]
 
 
-def candidate_keys(state: dict, limit: int, new_node_budget: int = 20) -> list[str]:
+def candidate_keys(
+    state: dict,
+    limit: int,
+    new_node_budget: int = 20,
+    priority=None,
+) -> list[str]:
     nodes = state.get("nodes", {})
 
     def oldest(items):
         return sorted(items, key=lambda item: (
+            priority(item[1]) if priority else (),
             parse_time(item[1].get("last_checked_at")) or datetime.min.replace(tzinfo=UTC),
             item[0],
         ))
