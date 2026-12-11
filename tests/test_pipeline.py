@@ -272,7 +272,8 @@ def test_single_failure_is_tolerated_until_failure_threshold(tmp_path, monkeypat
 
     assert status["nodes"]["suspect"] == 1
     assert status["published_nodes"] == 1
-    assert status["publication"] == "updated"
+    assert status["publication"] == "preserved_last_good"
+    assert status["last_good_saved_at"] == "2026-12-10T00:45:00Z"
     assert "node.example" in (subscriptions / "vless.txt").read_text(encoding="utf-8")
     assert (subscriptions / "vless.b64").read_text(encoding="utf-8").strip()
     assert "node.example" in (subscriptions / "all.txt").read_text(encoding="utf-8")
@@ -579,7 +580,7 @@ def test_pipeline_publishes_up_to_200_verified_nodes(tmp_path, monkeypatch):
     assert "node0.example" in feed.splitlines()[2]
 
 
-def test_latest_inconclusive_probe_is_not_published(tmp_path, monkeypatch):
+def test_latest_inconclusive_probe_preserves_recently_verified_node(tmp_path, monkeypatch):
     from semkavpn import pipeline
     from semkavpn.state import empty_state, iso, merge_discovered, save_state
 
@@ -634,7 +635,8 @@ def test_latest_inconclusive_probe_is_not_published(tmp_path, monkeypatch):
     )
     assert status["nodes"]["active"] == 1
     assert status["published_nodes"] == 1
-    assert status["publication"] == "updated"
+    assert status["publication"] == "preserved_last_good"
+    assert status["last_good_saved_at"] == iso(now - timedelta(minutes=20))
     assert "uncertain.example" in (
         (tmp_path / "public" / "subscriptions" / "vless.txt").read_text(encoding="utf-8")
     )
