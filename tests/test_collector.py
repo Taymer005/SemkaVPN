@@ -93,19 +93,22 @@ def test_live_repository_uses_refreshed_checker_and_retention_feed(monkeypatch):
     assert sources[3]["format"] == "outlinekeys"
     assert sources[3]["max_nodes"] == 40
     assert sources[3]["max_age_hours"] == 2
-    assert sources[4]["name"].startswith("Au1rxx/free-vpn-subscriptions VLESS shard 1")
+    assert sources[4]["name"].startswith("Au1rxx/free-vpn-subscriptions stable quality shard 1")
     assert sources[2]["json_sections"] == [
         "baltics", "finland", "germany", "sweden", "netherlands", "poland", "other_countries"
     ]
     for index in range(4, 7):
         assert sources[index]["name"].startswith(
-            f"Au1rxx/free-vpn-subscriptions VLESS shard {index - 3}"
+            f"Au1rxx/free-vpn-subscriptions stable quality shard {index - 3}"
         )
         assert sources[index]["authorized"] is True
         assert sources[index]["metadata_url"].endswith("/output/manifest.json")
         assert sources[index]["updated_at_field"] == "generated_at"
         assert sources[index]["max_age_hours"] == 36
         assert sources[index]["max_nodes"] == 2000
+        assert sources[index]["url"].endswith(
+            f"/output/stable/v2ray-base64-000{index - 3}.txt"
+        )
     assert sources[7]["fallback"] is True
     assert sources[7]["url"] == "https://taymer005.github.io/SemkaVPN/subscriptions/vless.txt"
 
