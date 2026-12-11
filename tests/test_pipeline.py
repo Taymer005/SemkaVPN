@@ -921,6 +921,8 @@ def test_pipeline_does_not_restore_confirmed_dead_nodes_from_retention_feed(tmp_
 
 
 def test_pipeline_does_not_publish_unverified_retention_nodes_after_cache_loss(tmp_path, monkeypatch):
+    import pytest
+
     from semkavpn import pipeline
 
     now = datetime(2026, 12, 12, 17, 0, tzinfo=UTC)
