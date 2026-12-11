@@ -654,3 +654,24 @@ def test_subscription_prefers_tcp_reality_within_each_country():
 
     ordered = _subscription_uris(active, nodes)
     assert urlsplit(ordered[0]).hostname == "reality.example"
+
+
+def test_transport_priority_keeps_tcp_reality_and_known_good_tls_xhttp_qq_first():
+    from semkavpn.pipeline import _transport_priority
+
+    reality = (
+        "vless://11111111-1111-4111-8111-111111111111@example.com:443"
+        "?security=reality&type=tcp&flow=xtls-rprx-vision"
+    )
+    known_good = (
+        "vless://22222222-2222-4222-8222-222222222222@example.com:443"
+        "?security=tls&type=xhttp&fp=qq"
+    )
+    other = (
+        "vless://33333333-3333-4333-8333-333333333333@example.com:443"
+        "?security=tls&type=ws&fp=chrome"
+    )
+
+    assert _transport_priority(reality) == 0
+    assert _transport_priority(known_good) == 1
+    assert _transport_priority(other) == 2
