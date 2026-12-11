@@ -8,7 +8,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timedelta
 from pathlib import Path
 from statistics import median
-from urllib.parse import quote, urlsplit, urlunsplit
+from urllib.parse import parse_qs, quote, urlsplit, urlunsplit
 
 import yaml
 
@@ -157,6 +157,14 @@ def _country_priority(name: str) -> int:
         return len(_PREFERRED_COUNTRY_ORDER)
 
 
+def _transport_priority(uri: str) -> int:
+    query = parse_qs(urlsplit(uri).query, keep_blank_values=True)
+    security = (query.get("security") or ["none"])[-1].lower()
+    network = (query.get("type") or query.get("network") or ["tcp"])[-1].lower()
+    network = {"raw": "tcp", "splithttp": "xhttp"}.get(network, network)
+    return 0 if security == "reality" and network == "tcp" else 1
+
+
 def _named_uri(uri: str, display_name: str) -> str:
     parts = urlsplit(uri)
     return urlunsplit((
@@ -173,6 +181,7 @@ def _subscription_uris(active: list[dict], discovered_by_key: dict) -> list[str]
         active,
         key=lambda record: (
             _country_priority(discovered_by_key[record["key"]].name),
+            _transport_priority(discovered_by_key[record["key"]].uri),
             record.get("latency_ema_ms") is None,
             record.get("latency_ema_ms") if record.get("latency_ema_ms") is not None else float("inf"),
             record.get("key", ""),
@@ -297,6 +306,11 @@ def run_pipeline(
     }
     probe_state = {"schema_version": state.get("schema_version", 1), "nodes": current_nodes}
     keys = candidate_keys(probe_state, check_limit, int(probe_cfg.get("new_nodes_per_run", 240)))
+    keys.sort(key=lambda key: (
+        _country_priority(discovered_by_key[key].name),
+        _transport_priority(discovered_by_key[key].uri),
+        key,
+    ))
     results: dict[str, ProbeResult] = {}
 
     with ThreadPoolExecutor(max_workers=concurrency) as executor:
@@ -362,7 +376,7 @@ def run_pipeline(
         and record.get("key") in discovered_by_key
         and discovered_by_key[record["key"]].protocol == "vless"
         and discovered_by_key[record["key"]].uri.lower().startswith("vless://")
-        and not record.get("last_error")
+        and record.get("last_probe_status") == "success"
         and isinstance(record.get("latency_ema_ms"), (int, float))
         and record["latency_ema_ms"] <= max_latency_ms
     ]
