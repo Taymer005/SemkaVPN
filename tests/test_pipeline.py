@@ -1,6 +1,8 @@
 import json
 from datetime import UTC, datetime, timedelta
 
+import pytest
+
 from semkavpn.models import ParsedNode, ProbeResult
 from semkavpn.pipeline import _country_from_name, _subscription_uris, run_pipeline
 
@@ -919,7 +921,6 @@ def test_pipeline_does_not_restore_confirmed_dead_nodes_from_retention_feed(tmp_
 
 
 def test_pipeline_does_not_publish_unverified_retention_nodes_after_cache_loss(tmp_path, monkeypatch):
-    from pytest import raises
     from semkavpn import pipeline
 
     now = datetime(2026, 12, 12, 17, 0, tzinfo=UTC)
@@ -972,7 +973,7 @@ def test_pipeline_does_not_publish_unverified_retention_nodes_after_cache_loss(t
     subscriptions.mkdir(parents=True)
     (subscriptions / "vless.txt").write_text("existing-live-feed", encoding="utf-8")
 
-    with raises(RuntimeError, match="without a recent successful probe"):
+    with pytest.raises(RuntimeError, match="without a recent successful probe"):
         pipeline.run_pipeline(
             sources_file,
             settings_file,
