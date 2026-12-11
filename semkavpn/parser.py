@@ -45,10 +45,60 @@ def _public_host(host: str) -> bool:
 
 def _normal_uri(uri: str) -> tuple[str, str]:
     parts = urlsplit(uri)
-    query_items: list[tuple[str, str]] = []
-    for key, values in parse_qs(parts.query, keep_blank_values=True).items():
-        query_items.extend((key, value) for value in values)
-    query_items.sort()
+    query = {
+        key: values[-1]
+        for key, values in parse_qs(parts.query, keep_blank_values=True).items()
+        if values
+    }
+
+    # Normalize aliases so the same Xray profile has one stable identity.
+    aliases = {
+        "sni": ("serverName",),
+        "pbk": ("pb", "publicKey", "password"),
+        "sid": ("shortId",),
+        "spx": ("spiderX",),
+        "serviceName": ("service_name",),
+    }
+    for canonical, alternatives in aliases.items():
+        if not query.get(canonical):
+            for alternative in alternatives:
+                if query.get(alternative):
+                    query[canonical] = query[alternative]
+                    break
+        for alternative in alternatives:
+            query.pop(alternative, None)
+
+    network = (query.get("type") or query.get("network") or "tcp").strip().lower()
+    network = {"raw": "tcp", "splithttp": "xhttp"}.get(network, network)
+    query.pop("network", None)
+    query["type"] = network
+
+    security = (query.get("security") or "none").strip().lower()
+    query["security"] = security
+
+    # These options are not part of a RAW/TCP connection. Public feeds often
+    # vary them as junk metadata, creating dozens of fake "different" servers.
+    irrelevant_by_network = {
+        "tcp": {"host", "path", "authority", "serviceName", "mode", "extra"},
+        "ws": {"authority", "serviceName", "mode", "extra"},
+        "grpc": {"path", "extra"},
+        "xhttp": {"authority", "serviceName"},
+        "httpupgrade": {"authority", "serviceName", "mode", "extra"},
+    }
+    for key in irrelevant_by_network.get(network, set()):
+        query.pop(key, None)
+
+    if security != "reality":
+        for key in ("pbk", "sid", "spx"):
+            query.pop(key, None)
+    if security not in {"tls", "reality"}:
+        for key in ("sni", "fp", "alpn", "allowInsecure", "insecure"):
+            query.pop(key, None)
+    if security == "reality":
+        for key in ("alpn", "allowInsecure", "insecure"):
+            query.pop(key, None)
+
+    query_items = sorted(query.items())
     clean = urlunsplit(("vless", parts.netloc.lower(), parts.path, urlencode(query_items), ""))
     return clean, clean
 
