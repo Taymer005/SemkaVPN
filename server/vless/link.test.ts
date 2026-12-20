@@ -1,0 +1,26 @@
+import { describe, expect, it } from "vitest";
+import { buildSubscription, buildSubscriptionUrl, buildVlessLink, validateVlessNode, type VlessNode } from "./link";
+
+const base: VlessNode = { id: "nl-1", label: "Amsterdam", address: "vpn.example.com", port: 443, uuid: "11111111-1111-4111-8111-111111111111", network: "ws", security: "tls", healthy: true, tlsServerName: "vpn.example.com", path: "/edge", fingerprint: "chrome" };
+
+describe("VLESS configuration builder", () => {
+  it("builds a client-importable VLESS URI", () => {
+    const uri = buildVlessLink(base);
+    expect(uri).toContain("vless://11111111-1111-4111-8111-111111111111@vpn.example.com:443?");
+    expect(uri).toContain("type=ws");
+    expect(uri).toContain("security=tls");
+    expect(uri).toContain("path=%2Fedge");
+  });
+  it("requires security-specific settings", () => {
+    expect(validateVlessNode({ ...base, security: "reality", publicKey: undefined })).toContain("Reality public key, short id, and fingerprint are required");
+  });
+  it("excludes unhealthy nodes from subscriptions", () => {
+    const output = Buffer.from(buildSubscription([base, { ...base, id: "bad", healthy: false }]), "base64").toString("utf8");
+    expect(output.split("\n")).toHaveLength(1);
+    expect(output).toContain("vless://");
+  });
+  it("builds a per-user subscription URL", () => {
+    expect(buildSubscriptionUrl("https://vpn.example.com/", "user 1", "secret-token")).toBe("https://vpn.example.com/sub/user%201?token=secret-token");
+    expect(() => buildSubscriptionUrl("ftp://vpn.example.com", "u", "t")).toThrow();
+  });
+});

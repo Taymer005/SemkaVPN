@@ -5,13 +5,13 @@
 - **Frontend:** React 19, TypeScript, Wouter, Tailwind CSS, Lucide icons.
 - **Backend:** Express + tRPC with Manus authentication and protected procedures.
 - **Data:** Drizzle ORM over managed MySQL. Core entities will include VPN nodes, subscriptions, peers/configurations, rotation events, health checks, payments, and audit events.
-- **Control plane:** Node adapters isolate WireGuard operations from the API. A UTC rotation worker uses transactional/idempotent state transitions and advisory locking where available.
-- **Deployment:** WebDev container for the web/control plane. VPN tunnels themselves run on operator-provided Linux nodes with WireGuard; they are not placed on Cloudflare Workers or invented in the UI.
+- **Control plane:** Node adapters isolate VLESS/Xray control operations from the API. A UTC rotation worker uses transactional/idempotent state transitions and advisory locking where available.
+- **Deployment:** WebDev container for the web/control plane. VPN tunnels themselves run on operator-provided Linux nodes with VLESS-compatible servers such as Xray; they are not placed on Cloudflare Workers or invented in the UI.
 - **Secrets:** Environment/managed secret storage only. `PAYMENT_WALLET_ADDRESS` is public configuration; private keys and seeds are never accepted.
 
 ## Current implementation boundary
 
-The first slice delivers the production-shaped UI, honest empty infrastructure states, route manifest, health endpoint from the starter, and configuration requirements. It does not pretend that external WireGuard nodes, wallet, payment indexer, or client-side reconnection exist before they are configured.
+The first slice delivers the production-shaped UI, honest empty infrastructure states, route manifest, health endpoint from the starter, and configuration requirements. It does not pretend that external VLESS nodes, wallet, payment indexer, or client-side reconnection exist before they are configured.
 
 ## Design direction
 

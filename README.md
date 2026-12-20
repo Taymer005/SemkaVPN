@@ -1,25 +1,28 @@
 # SemkaVPN
 
-SemkaVPN is a mobile-first VPN control plane for WireGuard nodes, subscriptions, configuration delivery, health monitoring, payments, and automatic server rotation.
+SemkaVPN is a mobile-first, **VLESS-only** VPN control plane. WireGuard, OpenVPN, Shadowsocks, Hysteria2, VMess, Trojan, and other protocols are not supported.
 
 ## Current status
 
-The project currently includes:
+The project includes a responsive dashboard, honest not-configured infrastructure states, a tested 60-minute UTC rotation engine, VLESS URI/subscription builders, TON wallet QR support, route manifest, health endpoint, and automated tests. It does not invent endpoints, UUIDs, domains, TLS/Reality keys, or working server links.
 
-- A responsive SemkaVPN dashboard optimized for iPhone-sized screens.
-- Honest infrastructure states: no fake VPN nodes, fake connections, fake subscriptions, or fake payment confirmations.
-- A pure Server Rotation Engine with 60-minute UTC scheduling, health filtering, previous-node exclusion, load/latency scoring, failover, sole-node hold behavior, and duplicate-event protection.
-- Automated tests for the rotation engine and TON address validation.
-- The supplied public TON wallet address and a separate payment QR code.
-- A route manifest and `/api/health` readiness endpoint.
+The production VLESS path still requires real VPS nodes running a VLESS-compatible server such as Xray, operator-provided endpoint/domain, port, UUID issuance, transport, TLS/Reality settings, health checks, subscription hosting, and a client refresh strategy. Until these exist, VLESS actions remain unavailable rather than pretending to work.
 
-The following still require external infrastructure before production use: real WireGuard nodes, a control adapter for peer management, a compatible client-side reconnect strategy, subscription/payment rules, and a TON transaction indexer/API.
+## VLESS user flow
 
-## Stack
+For every active user, the backend will generate a unique `vless://` URI. The user can copy the URI, invoke an import action, copy the configuration, or scan a QR code containing the actual VLESS URI. The same user can receive a subscription URL whose base64-encoded VLESS list is regenerated when healthy servers or credentials change.
 
-React + TypeScript + Vite, Express + tRPC, Drizzle ORM + managed MySQL, Tailwind CSS, Lucide, and Vitest.
+Compatible clients include v2rayNG, v2rayN, Hiddify, NekoBox, and other clients that support the selected VLESS transport and security settings. Import compatibility must be tested against the actual client and server profile before a configuration is marked ready.
 
-## Local development
+## Rotation
+
+The rotation engine runs on a 60-minute UTC schedule, filters unhealthy nodes, avoids the previous node when alternatives exist, scores latency and load, supports immediate failover, and updates the user subscription output. If only one healthy node exists, it holds instead of faking a rotation. Event IDs and persisted state must make retries idempotent.
+
+## Payment wallet
+
+The configured public TON destination is `UQCS0hP75N7YMTd91tXhPATDMObzFqx0Dz-TBLAEi0iC4KSx`. It is a checksum-valid mainnet non-bounceable UQ-format address. The payment QR is separate from the VLESS QR. Payment remains pending until a real TON transaction verifier is configured.
+
+## Development
 
 ```bash
 pnpm install
@@ -29,31 +32,7 @@ pnpm build
 pnpm dev
 ```
 
-The development server listens on port 3000 by default.
-
-## Environment
-
-Copy `.env.example` into the deployment secret/config store. `PAYMENT_WALLET_ADDRESS` is a public destination and must never be replaced by a seed phrase or private key.
-
-The configured address is:
-
-`UQCS0hP75N7YMTd91tXhPATDMObzFqx0Dz-TBLAEi0iC4KSx`
-
-It is a checksum-valid, mainnet, non-bounceable TON user-friendly address (UQ format). Network/currency remain configuration values, and incoming payments are not marked as confirmed until a real verifier is configured.
-
-## Rotation model
-
-A rotation request reads the active healthy node pool, excludes the previous node where alternatives exist, scores latency and load, and chooses a candidate. If the current node fails, a failover can run immediately. If only the current node is healthy, the engine holds rather than pretending to rotate. Persist the selected node and event id in the database transactionally so retries are idempotent and restart-safe.
-
-A regular WireGuard profile cannot switch its own endpoint. Production rotation therefore needs a supported client component or a controlled configuration refresh/reconnect workflow; the dashboard does not claim this is complete before that component exists.
-
-## Adding real nodes
-
-Provide operator-managed Linux hosts with WireGuard, public endpoint information, health-check access, and a secure control credential. Store credentials only in managed secrets. Do not put private VPN keys in Git or the browser bundle.
-
-## Payment QR vs VPN QR
-
-The payment page uses a TON transfer URI and the configured public wallet address. A future WireGuard configuration QR must be generated from a peer configuration separately; these two QR codes must never be interchangeable.
+The development server uses port 3000 by default. Copy `.env.example` into the deployment secret/config store. Never put private keys, Reality private keys, seed phrases, or API secrets in Git or the browser bundle.
 
 ## Verification
 
