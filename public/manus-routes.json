@@ -1,0 +1,10 @@
+{
+  "routes": [
+    { "path": "/", "title": "Overview" },
+    { "path": "/connections", "title": "My connections" },
+    { "path": "/servers", "title": "Servers" },
+    { "path": "/payments", "title": "Payments" },
+    { "path": "/profile", "title": "Profile" },
+    { "path": "/admin", "title": "Admin" }
+  ]
+}
