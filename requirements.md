@@ -31,9 +31,9 @@ SemkaVPN is a VLESS-only VPN control platform with personalized configuration li
 
 - Persist users, subscriptions, VLESS nodes, per-user credentials, issued links, subscription versions, rotation events, health checks, payments, and audit events.
 - Rotation defaults to 60 minutes UTC, excludes the previous server when alternatives exist, skips unhealthy servers, supports early failover, updates subscription output, and is idempotent under concurrent execution.
-- The rotation engine and VLESS URI builder must be independently tested.
+- The rotation engine, VLESS URI builder, and 60-minute background scheduler must be independently tested.
 - Node records require operator-provided VLESS endpoint, transport, and security settings; adding a node must not require rewriting application code.
 
 ## Required external infrastructure
 
-Production requires real VPS nodes running a VLESS-compatible server such as Xray, plus operator-provided endpoint/domain, port, UUID issuance strategy, transport, TLS/Reality configuration, health-check access, and subscription hosting. Until supplied, no VLESS link is presented as working.
+A background scheduler must run without a browser and execute the rotation workflow every 60 minutes. Production requires real VPS nodes running a VLESS-compatible server such as Xray, plus operator-provided endpoint/domain, port, UUID issuance strategy, transport, TLS/Reality configuration, health-check access, and subscription hosting. Until supplied, no VLESS link is presented as working.

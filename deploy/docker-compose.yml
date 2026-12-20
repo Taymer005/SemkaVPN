@@ -1,0 +1,19 @@
+services:
+  semkavpn:
+    build:
+      context: ..
+      dockerfile: Dockerfile
+    env_file:
+      - ../.env
+    ports:
+      - "3000:3000"
+    restart: unless-stopped
+
+  # Optional local development service only. It has no public endpoint and is not a production node.
+  xray-dev:
+    image: ghcr.io/xtls/xray-core:latest
+    profiles: ["local-xray"]
+    volumes:
+      - ./xray/config.example.json:/etc/xray/config.json:ro
+    command: ["run", "-config", "/etc/xray/config.json"]
+    restart: unless-stopped

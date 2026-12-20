@@ -1,0 +1,6 @@
+{
+  "log": { "loglevel": "warning" },
+  "inbounds": [],
+  "outbounds": [{ "protocol": "freedom", "tag": "direct" }],
+  "routing": { "domainStrategy": "AsIs", "rules": [] }
+}

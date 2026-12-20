@@ -4,9 +4,9 @@ SemkaVPN is a mobile-first, **VLESS-only** VPN control plane. WireGuard, OpenVPN
 
 ## Current status
 
-The project includes a responsive dashboard, honest not-configured infrastructure states, a tested 60-minute UTC rotation engine, VLESS URI/subscription builders, TON wallet QR support, route manifest, health endpoint, and automated tests. It does not invent endpoints, UUIDs, domains, TLS/Reality keys, or working server links.
+The project includes a responsive dashboard, honest not-configured infrastructure states, a tested 60-minute UTC rotation engine, a background scheduler abstraction, VLESS URI/subscription builders, TON wallet QR support, route manifest, health endpoint, Docker Compose, and Xray/VLESS deployment templates. It does not invent endpoints, UUIDs, domains, TLS/Reality keys, or working server links.
 
-The production VLESS path still requires real VPS nodes running a VLESS-compatible server such as Xray, operator-provided endpoint/domain, port, UUID issuance, transport, TLS/Reality settings, health checks, subscription hosting, and a client refresh strategy. Until these exist, VLESS actions remain unavailable rather than pretending to work.
+The production VLESS path still requires real VPS nodes running a VLESS-compatible server such as Xray, operator-provided endpoint/domain, port, UUID issuance, transport, TLS/Reality settings, health checks, subscription hosting, and a client refresh strategy. Deployment templates are in `deploy/`; they do not create or claim production nodes. Until these exist, VLESS actions remain unavailable rather than pretending to work.
 
 ## VLESS user flow
 
