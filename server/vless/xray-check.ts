@@ -2,7 +2,7 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawn } from "node:child_process";
-import { createServer } from "node:net";
+import { Socket, createServer } from "node:net";
 import type { VlessNode } from "./link";
 
 export type XrayCheckResult = {
@@ -68,6 +68,28 @@ function waitForExit(child: ReturnType<typeof spawn>, timeoutMs: number): Promis
   });
 }
 
+async function waitForTcpPort(port: number, timeoutMs: number): Promise<void> {
+  const deadline = Date.now() + Math.min(timeoutMs, 5_000);
+  let lastError: unknown;
+  while (Date.now() < deadline) {
+    try {
+      await new Promise<void>((resolve, reject) => {
+        const socket = new Socket();
+        socket.setTimeout(250);
+        socket.once("connect", () => { socket.destroy(); resolve(); });
+        socket.once("timeout", () => { socket.destroy(); reject(new Error("SOCKS port readiness timeout")); });
+        socket.once("error", (error: Error) => { socket.destroy(); reject(error); });
+        socket.connect(port, "127.0.0.1");
+      });
+      return;
+    } catch (error) {
+      lastError = error;
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+  }
+  throw lastError instanceof Error ? lastError : new Error("Xray SOCKS inbound did not become ready");
+}
+
 export async function checkVlessWithXray(node: VlessNode, options: XrayCheckOptions = {}): Promise<XrayCheckResult> {
   const probeUrl = options.probeUrl ?? "https://www.gstatic.com/generate_204";
   const timeoutMs = Math.max(1_000, options.timeoutMs ?? 15_000);
@@ -89,6 +111,7 @@ export async function checkVlessWithXray(node: VlessNode, options: XrayCheckOpti
       });
     });
     if (xray.exitCode !== null) return { status: "unverified", reason: "Xray exited before probe; no VLESS connection was verified", probeUrl };
+    await waitForTcpPort(socksPort, timeoutMs);
     const curl = spawn(curlBinary, ["--fail", "--silent", "--show-error", "--max-time", String(Math.ceil(timeoutMs / 1000)), "--socks5-hostname", `127.0.0.1:${socksPort}`, probeUrl], { stdio: ["ignore", "ignore", "pipe"] });
     const result = await waitForExit(curl, timeoutMs);
     if (result.code === 0) return { status: "verified", reason: "HTTPS probe completed through a running Xray VLESS outbound", probeUrl, latencyMs: Date.now() - startedAt };
