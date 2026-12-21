@@ -1,0 +1,60 @@
+name: Hourly control-plane checks
+
+on:
+  workflow_dispatch:
+  schedule:
+    # GitHub Actions may delay scheduled workflows; this is not an exact-minute SLA.
+    - cron: "17 * * * *"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: semkavpn-control-plane
+  cancel-in-progress: false
+
+jobs:
+  verify-control-plane:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10.18.0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Typecheck
+        run: pnpm check
+
+      - name: Test
+        run: pnpm test
+
+      - name: Build
+        run: pnpm build
+
+      - name: Report infrastructure state
+        env:
+          INFRA_PROVIDER: ${{ secrets.INFRA_PROVIDER }}
+          INFRA_PROVIDER_API_KEY: ${{ secrets.INFRA_PROVIDER_API_KEY }}
+          VLESS_CONTROL_ENDPOINT: ${{ secrets.VLESS_CONTROL_ENDPOINT }}
+        run: |
+          if [ -z "$INFRA_PROVIDER" ] || [ -z "$INFRA_PROVIDER_API_KEY" ] || [ -z "$VLESS_CONTROL_ENDPOINT" ]; then
+            echo "SemkaVPN status: 0 owned VLESS nodes; no provider/control endpoint configured."
+            echo "No VPS, domain, paid API, or third-party subscription is created by this workflow."
+            exit 0
+          fi
+          echo "Provider credentials are present, but provider provisioning is fail-closed until an audited adapter is configured."
+          echo "No node is claimed as working by this workflow."
+          exit 0
