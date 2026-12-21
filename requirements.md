@@ -36,4 +36,4 @@ SemkaVPN is a VLESS-only VPN control platform with personalized configuration li
 
 ## Required external infrastructure
 
-A background scheduler must run without a browser and execute the rotation workflow every 60 minutes. Production requires real VPS nodes running a VLESS-compatible server such as Xray, plus operator-provided endpoint/domain, port, UUID issuance strategy, transport, TLS/Reality configuration, health-check access, and subscription hosting. Until supplied, no VLESS link is presented as working.
+A background scheduler must run without a browser and execute the rotation workflow every 60 minutes. Infrastructure provisioning must use provider adapters with cost estimates, API quotas, monthly budget caps, maximum node count, and fail-closed behavior when pricing or credentials are missing. Production requires real VPS nodes running a VLESS-compatible server such as Xray, plus operator-provided endpoint/domain, port, UUID issuance strategy, transport, TLS/Reality configuration, health-check access, and subscription hosting. Until supplied, no VLESS link is presented as working.

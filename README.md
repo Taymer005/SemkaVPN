@@ -6,7 +6,7 @@ SemkaVPN is a mobile-first, **VLESS-only** VPN control plane. WireGuard, OpenVPN
 
 The project includes a responsive dashboard, honest not-configured infrastructure states, a tested 60-minute UTC rotation engine, a background scheduler abstraction, VLESS URI/subscription builders, TON wallet QR support, route manifest, health endpoint, Docker Compose, and Xray/VLESS deployment templates. It does not invent endpoints, UUIDs, domains, TLS/Reality keys, or working server links.
 
-The production VLESS path still requires real VPS nodes running a VLESS-compatible server such as Xray, operator-provided endpoint/domain, port, UUID issuance, transport, TLS/Reality settings, health checks, subscription hosting, and a client refresh strategy. Deployment templates are in `deploy/`; they do not create or claim production nodes. Until these exist, VLESS actions remain unavailable rather than pretending to work.
+The production VLESS path still requires real VPS nodes running a VLESS-compatible server such as Xray, operator-provided endpoint/domain, port, UUID issuance, transport, TLS/Reality settings, health checks, subscription hosting, and a client refresh strategy. Deployment templates are in `deploy/`; they do not create or claim production nodes. Provider lifecycle planning and safe replacement logic are in `server/infrastructure/` and `deploy/providers.md`; provisioning remains fail-closed until a provider account, API credentials, and budget are explicitly configured. Until these exist, VLESS actions remain unavailable rather than pretending to work.
 
 ## VLESS user flow
 
@@ -16,7 +16,7 @@ Compatible clients include v2rayNG, v2rayN, Hiddify, NekoBox, and other clients 
 
 ## Rotation
 
-The rotation engine runs on a 60-minute UTC schedule, filters unhealthy nodes, avoids the previous node when alternatives exist, scores latency and load, supports immediate failover, and updates the user subscription output. If only one healthy node exists, it holds instead of faking a rotation. Event IDs and persisted state must make retries idempotent.
+The background scheduler runs a 60-minute UTC reconciliation cycle, filters unhealthy nodes, avoids the previous node when alternatives exist, scores latency and load, supports immediate failover, and updates the user subscription output. If only one healthy node exists, it holds instead of faking a rotation. Event IDs and persisted state must make retries idempotent.
 
 ## Payment wallet
 
