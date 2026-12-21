@@ -4,6 +4,8 @@ export type VlessSource = {
   id: string;
   url: string;
   permissionGranted: boolean;
+  rightsEvidenceUrl?: string;
+  attribution?: string;
   allowedProtocols: readonly ["vless"];
   allowedRegions?: readonly string[];
   deniedRegions?: readonly string[];
