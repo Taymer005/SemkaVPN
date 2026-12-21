@@ -1,0 +1,104 @@
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { spawn } from "node:child_process";
+import { createServer } from "node:net";
+import type { VlessNode } from "./link";
+
+export type XrayCheckResult = {
+  status: "verified" | "unverified" | "failed";
+  reason: string;
+  probeUrl: string;
+  latencyMs?: number;
+};
+
+export type XrayCheckOptions = {
+  xrayBinary?: string;
+  curlBinary?: string;
+  probeUrl?: string;
+  timeoutMs?: number;
+};
+
+function reserveLocalPort(): Promise<number> {
+  return new Promise((resolve, reject) => {
+    const server = createServer();
+    server.once("error", reject);
+    server.listen(0, "127.0.0.1", () => {
+      const address = server.address();
+      if (!address || typeof address === "string") {
+        server.close();
+        reject(new Error("Unable to reserve local port"));
+        return;
+      }
+      server.close((error) => (error ? reject(error) : resolve(address.port)));
+    });
+  });
+}
+
+function xrayConfig(node: VlessNode, socksPort: number): Record<string, unknown> {
+  const streamSettings: Record<string, unknown> = { network: node.network, security: node.security };
+  if (node.security === "tls") {
+    streamSettings.tlsSettings = { serverName: node.tlsServerName, fingerprint: node.fingerprint ?? "chrome", allowInsecure: false };
+  }
+  if (node.security === "reality") {
+    streamSettings.realitySettings = { serverName: node.tlsServerName, fingerprint: node.fingerprint ?? "chrome", publicKey: node.publicKey, shortId: node.shortId, spiderX: "/" };
+  }
+  if (node.network === "ws") streamSettings.wsSettings = { path: node.path, headers: node.tlsServerName ? { Host: node.tlsServerName } : {} };
+  if (node.network === "grpc") streamSettings.grpcSettings = { serviceName: node.serviceName, multiMode: false };
+  return {
+    log: { loglevel: "none" },
+    inbounds: [{ listen: "127.0.0.1", port: socksPort, protocol: "socks", settings: { auth: "noauth", udp: false } }],
+    outbounds: [
+      { protocol: "vless", settings: { vnext: [{ address: node.address, port: node.port, users: [{ id: node.uuid, encryption: "none" }] }] }, streamSettings },
+      { protocol: "freedom", tag: "direct" },
+    ],
+  };
+}
+
+function waitForExit(child: ReturnType<typeof spawn>, timeoutMs: number): Promise<{ code: number | null; signal: NodeJS.Signals | null }> {
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => {
+      child.kill("SIGTERM");
+      resolve({ code: null, signal: "SIGTERM" });
+    }, timeoutMs);
+    child.once("exit", (code, signal) => {
+      clearTimeout(timer);
+      resolve({ code, signal });
+    });
+  });
+}
+
+export async function checkVlessWithXray(node: VlessNode, options: XrayCheckOptions = {}): Promise<XrayCheckResult> {
+  const probeUrl = options.probeUrl ?? "https://www.gstatic.com/generate_204";
+  const timeoutMs = Math.max(1_000, options.timeoutMs ?? 15_000);
+  const xrayBinary = options.xrayBinary ?? "xray";
+  const curlBinary = options.curlBinary ?? "curl";
+  const tempDir = await mkdtemp(join(tmpdir(), "semkavpn-xray-"));
+  const configPath = join(tempDir, "config.json");
+  let xray: ReturnType<typeof spawn> | undefined;
+  try {
+    const socksPort = await reserveLocalPort();
+    await writeFile(configPath, JSON.stringify(xrayConfig(node, socksPort)), "utf8");
+    xray = spawn(xrayBinary, ["run", "-c", configPath], { stdio: ["ignore", "ignore", "pipe"] });
+    const startedAt = Date.now();
+    await new Promise<void>((resolve, reject) => {
+      const timer = setTimeout(() => resolve(), 500);
+      xray?.once("error", (error) => {
+        clearTimeout(timer);
+        reject(error);
+      });
+    });
+    if (xray.exitCode !== null) return { status: "unverified", reason: "Xray exited before probe; no VLESS connection was verified", probeUrl };
+    const curl = spawn(curlBinary, ["--fail", "--silent", "--show-error", "--max-time", String(Math.ceil(timeoutMs / 1000)), "--socks5-hostname", `127.0.0.1:${socksPort}`, probeUrl], { stdio: ["ignore", "ignore", "pipe"] });
+    const result = await waitForExit(curl, timeoutMs);
+    if (result.code === 0) return { status: "verified", reason: "HTTPS probe completed through a running Xray VLESS outbound", probeUrl, latencyMs: Date.now() - startedAt };
+    return { status: "failed", reason: "HTTPS probe failed through Xray; the node is not marked working", probeUrl };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Unknown Xray execution error";
+    if (message.includes("ENOENT")) return { status: "unverified", reason: "Xray or curl binary is unavailable; no VLESS connection was verified", probeUrl };
+    return { status: "failed", reason: `Xray verification failed: ${message}`, probeUrl };
+  } finally {
+    if (xray && xray.exitCode === null) xray.kill("SIGTERM");
+    await rm(tempDir, { recursive: true, force: true });
+  }
+}

@@ -4,9 +4,15 @@ SemkaVPN is a mobile-first, **VLESS-only** VPN control plane. WireGuard, OpenVPN
 
 ## Current status
 
-The project includes a responsive dashboard, honest not-configured infrastructure states, a tested 60-minute UTC rotation engine, a background scheduler abstraction, VLESS URI/subscription builders, TON wallet QR support, route manifest, health endpoint, Docker Compose, and Xray/VLESS deployment templates. It does not invent endpoints, UUIDs, domains, TLS/Reality keys, or working server links.
+The project includes a responsive dashboard, honest not-configured infrastructure states, a tested 60-minute UTC rotation engine, a background scheduler abstraction, VLESS URI/subscription builders, a universal VLESS/JSON/Base64 ingestion parser, a permission-gated source registry, a real Xray-to-HTTPS probe, TON wallet QR support, route manifest, health endpoint, Docker Compose, and Xray/VLESS deployment templates. It does not invent endpoints, UUIDs, domains, TLS/Reality keys, or working server links.
 
 The production VLESS path still requires real VPS nodes running a VLESS-compatible server such as Xray, operator-provided endpoint/domain, port, UUID issuance, transport, TLS/Reality settings, health checks, subscription hosting, and a client refresh strategy. Deployment templates are in `deploy/`; they do not create or claim production nodes. Provider lifecycle planning and safe replacement logic are in `server/infrastructure/` and `deploy/providers.md`; provisioning remains fail-closed until a provider account, API credentials, and budget are explicitly configured. Until these exist, VLESS actions remain unavailable rather than pretending to work.
+
+## Source ingestion and verification
+
+`server/vless/ingest.ts` extracts VLESS URIs from raw text, Base64 subscriptions, and common JSON outbounds, validates transport/security parameters, applies region filters, and deduplicates nodes. `server/vless/sources.ts` contains researched public feeds, but every one is disabled until endpoint-level publication permission is documented. A repository license or public raw URL is not treated as permission to redistribute third-party IPs, UUIDs, domains, or Reality keys.
+
+`server/vless/xray-check.ts` starts a local Xray SOCKS5 inbound and runs an HTTPS probe through the VLESS outbound. A syntactically valid URI, an open TCP port, or a source's claimed latency never marks a node healthy. If Xray is unavailable or the HTTPS probe fails, the node remains unverified/failed. Research notes and the current source decisions are in `research-source-generators.md`, `research-source-aggregators.md`, `research-source-checkers.md`, and `research-source-hosting.md`.
 
 ## VLESS user flow
 

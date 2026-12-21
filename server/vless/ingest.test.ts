@@ -1,0 +1,39 @@
+import { describe, expect, it } from "vitest";
+import { deduplicateVlessNodes, extractVlessUris, parseVlessPayload, type ParsedVlessNode, type VlessSource } from "./ingest";
+
+const source: VlessSource = { id: "approved-feed", url: "https://example.test/vless.txt", permissionGranted: true, allowedProtocols: ["vless"], deniedRegions: ["RU", "BY"] };
+const uri = "vless://11111111-1111-4111-8111-111111111111@vpn.example.com:443?type=ws&security=tls&sni=vpn.example.com&path=%2Fedge#Germany";
+
+function node(id: string): ParsedVlessNode {
+  return { id, label: "Germany", address: "vpn.example.com", port: 443, uuid: "11111111-1111-4111-8111-111111111111", network: "ws", security: "tls", healthy: false, tlsServerName: "vpn.example.com", path: "/edge", sourceId: "approved-feed", country: "DE", verified: false };
+}
+
+describe("VLESS source ingestion", () => {
+  it("extracts raw VLESS URI and decodes base64 subscriptions", () => {
+    const encoded = Buffer.from(`${uri}\n`, "utf8").toString("base64");
+    expect(extractVlessUris(encoded)).toEqual([uri]);
+  });
+
+  it("parses JSON outbounds containing a VLESS outbound", () => {
+    const payload = JSON.stringify({ outbounds: [{ type: "vless", tag: "Germany", server: "vpn.example.com", server_port: 443, uuid: "11111111-1111-4111-8111-111111111111", tls: { enabled: true, server_name: "vpn.example.com" }, transport: { type: "ws", path: "/edge" } }] });
+    const result = parseVlessPayload(payload, source);
+    expect(result.nodes).toHaveLength(1);
+    expect(result.nodes[0].network).toBe("ws");
+    expect(result.nodes[0].tlsServerName).toBe("vpn.example.com");
+  });
+
+  it("deduplicates equivalent nodes and blocks unapproved feeds", () => {
+    expect(deduplicateVlessNodes([node("one"), node("two")])).toHaveLength(1);
+    const blocked = parseVlessPayload(uri, { ...source, permissionGranted: false });
+    expect(blocked.nodes).toHaveLength(0);
+    expect(blocked.rejected[0].reason).toContain("permission");
+  });
+
+  it("rejects denied regions and invalid VLESS parameters", () => {
+    const denied = parseVlessPayload(uri.replace("&path=", "&country=Germany&path="), { ...source, deniedRegions: ["Germany"] });
+    expect(denied.nodes).toHaveLength(0);
+    expect(denied.rejected[0].reason).toContain("denied");
+    const invalid = parseVlessPayload(uri.replace("11111111-1111-4111-8111-111111111111", "not-a-uuid"), source);
+    expect(invalid.nodes).toHaveLength(0);
+  });
+});
