@@ -37,7 +37,20 @@ async function resolveHostAddresses(host: string): Promise<string[]> {
   return result.map((entry) => entry.address);
 }
 
+const COUNTRY_CACHE_TTL_MS = 24 * 60 * 60 * 1_000;
+const COUNTRY_CACHE_MAX_ENTRIES = 5_000;
+const countryCache = new Map<string, { country: string; expiresAt: number }>();
+let nextGeoRequestAt = 0;
+
 async function countryForIp(ip: string, fetchImpl: typeof fetch, timeoutMs: number): Promise<string> {
+  const cached = countryCache.get(ip);
+  if (cached && cached.expiresAt > Date.now()) return cached.country;
+
+  // The no-key public endpoint is deliberately queried serially at a conservative rate.
+  const waitMs = Math.max(0, nextGeoRequestAt - Date.now());
+  if (waitMs > 0) await new Promise((resolve) => setTimeout(resolve, waitMs));
+  nextGeoRequestAt = Date.now() + 1_100;
+
   const url = "https://ipwho.is/" + encodeURIComponent(ip) + "?fields=success,country_code";
   const response = await fetchImpl(url, {
     headers: { accept: "application/json" },
@@ -48,6 +61,11 @@ async function countryForIp(ip: string, fetchImpl: typeof fetch, timeoutMs: numb
   const countryCode = payload.country_code?.toUpperCase();
   if (payload.success !== true || !countryCode || !/^[A-Z]{2}$/.test(countryCode)) {
     throw new Error("Geolocation could not be verified");
+  }
+  countryCache.set(ip, { country: countryCode, expiresAt: Date.now() + COUNTRY_CACHE_TTL_MS });
+  if (countryCache.size > COUNTRY_CACHE_MAX_ENTRIES) {
+    const oldest = countryCache.keys().next().value;
+    if (oldest) countryCache.delete(oldest);
   }
   return countryCode;
 }
@@ -71,7 +89,10 @@ export async function geolocateVlessHost(host: string, options: GeoLookupOptions
 
   const fetchImpl = options.fetchImpl ?? fetch;
   const timeoutMs = Math.max(1_000, options.timeoutMs ?? 5_000);
-  const countries = await Promise.all(uniqueAddresses.map((address) => countryForIp(address, fetchImpl, timeoutMs)));
+  const countries: string[] = [];
+  for (const address of uniqueAddresses) {
+    countries.push(await countryForIp(address, fetchImpl, timeoutMs));
+  }
   const uniqueCountries = Array.from(new Set(countries));
   if (uniqueCountries.length !== 1) throw new Error("VLESS host resolves to multiple countries");
   return uniqueCountries[0];
