@@ -14,6 +14,14 @@ The production VLESS path still requires real VPS nodes running a VLESS-compatib
 
 `server/vless/xray-check.ts` starts a local Xray SOCKS5 inbound and runs an HTTPS probe through the VLESS outbound. A syntactically valid URI, an open TCP port, or a source's claimed latency never marks a node healthy. If Xray is unavailable or the HTTPS probe fails, the node remains unverified/failed. Research notes and the current source decisions are in `research-source-generators.md`, `research-source-aggregators.md`, `research-source-checkers.md`, and `research-source-hosting.md`.
 
+## Live VLESS pool refresh
+
+The deployed backend starts an initial refresh and then repeats every 60 minutes by default. It fetches up to 100 operator-approved HTTPS feeds, accepts only VLESS, deduplicates entries, resolves public IP geolocation, excludes Russia and Belarus, and verifies each remaining candidate with a real Xray HTTPS probe. The public URI country label is never trusted. Verified servers are sorted by measured latency, so the first subscription entry and `/api/vless/auto` always point to the current fastest verified node.
+
+Endpoints: `/api/vless/status`, `/api/vless/auto`, and `/sub/auto` (base64 VLESS subscription for HAPP-compatible clients). The pool is refreshed as one snapshot; if no server passes checks, endpoints return an unavailable status rather than a fake config.
+
+Five researched public feeds remain disabled until redistribution permission is explicitly attested. Add permitted feeds through `SEMKAVPN_VLESS_SOURCES_JSON`; format and policy are documented in [docs/vless-refresh.md](docs/vless-refresh.md). The Docker image includes a pinned Xray verifier. GitHub Actions validates the image; the hourly refresh itself runs in the deployed backend process.
+ 
 ## VLESS user flow
 
 For every active user, the backend will generate a unique `vless://` URI. The user can copy the URI, invoke an import action, copy the configuration, or scan a QR code containing the actual VLESS URI. The same user can receive a subscription URL whose base64-encoded VLESS list is regenerated when healthy servers or credentials change.
