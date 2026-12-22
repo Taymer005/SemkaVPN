@@ -1,0 +1,144 @@
+import { buildSubscription, type VlessNode } from "./link";
+import { deduplicateVlessNodes, type ParsedVlessNode, type VlessSource } from "./ingest";
+import { geolocateVlessHost } from "./geo";
+import { checkVlessWithXray, type XrayCheckResult } from "./xray-check";
+import { fetchApprovedVlessSource, getConfiguredVlessSources } from "./sources";
+
+export type VerifiedVlessNode = Omit<ParsedVlessNode, "verified" | "healthy" | "country"> & {
+  verified: true;
+  healthy: true;
+  country: string;
+  latencyMs: number;
+  checkedAt: string;
+};
+
+export type VlessPoolSnapshot = {
+  checkedAt: string;
+  sourceCount: number;
+  enabledSourceCount: number;
+  fetchedSourceCount: number;
+  candidateCount: number;
+  deduplicatedCount: number;
+  geolocatedCount: number;
+  verifiedCount: number;
+  rejectedCount: number;
+  fastest: VerifiedVlessNode | null;
+  servers: VerifiedVlessNode[];
+  subscription: string;
+};
+
+export type RefreshVlessPoolOptions = {
+  fetchImpl?: typeof fetch;
+  geolocate?: (host: string) => Promise<string>;
+  checkNode?: (node: VlessNode) => Promise<XrayCheckResult>;
+  fetchConcurrency?: number;
+  geoConcurrency?: number;
+  verifyConcurrency?: number;
+  maxCandidates?: number;
+  deniedCountries?: readonly string[];
+  probeTimeoutMs?: number;
+  now?: () => Date;
+};
+
+async function mapConcurrent<T, R>(items: readonly T[], limit: number, mapper: (item: T, index: number) => Promise<R>): Promise<R[]> {
+  const results = new Array<R>(items.length);
+  let cursor = 0;
+  const workerCount = Math.min(items.length, Math.max(1, Math.floor(limit)));
+  await Promise.all(Array.from({ length: workerCount }, async () => {
+    while (true) {
+      const index = cursor++;
+      if (index >= items.length) return;
+      results[index] = await mapper(items[index], index);
+    }
+  }));
+  return results;
+}
+
+function sourceFailure(source: VlessSource, reason: string) {
+  return {
+    fetched: false,
+    nodes: [] as ParsedVlessNode[],
+    rejected: [{ sourceId: source.id, reason }],
+  };
+}
+
+export async function refreshVlessPool(
+  sources: readonly VlessSource[] = getConfiguredVlessSources(),
+  options: RefreshVlessPoolOptions = {},
+): Promise<VlessPoolSnapshot> {
+  const checkedAt = (options.now?.() ?? new Date()).toISOString();
+  const enabledSources = sources.filter((source) =>
+    source.permissionGranted &&
+    source.allowedProtocols.length === 1 &&
+    source.allowedProtocols[0] === "vless" &&
+    new URL(source.url).protocol === "https:"
+  );
+  const fetchImpl = options.fetchImpl ?? fetch;
+
+  const fetched = await mapConcurrent(enabledSources, options.fetchConcurrency ?? 4, async (source) => {
+    try {
+      return await fetchApprovedVlessSource(source, fetchImpl);
+    } catch (error) {
+      return sourceFailure(source, error instanceof Error ? error.message : "Source fetch failed");
+    }
+  });
+
+  const candidates = fetched.flatMap((result) => result.nodes);
+  const unique = deduplicateVlessNodes(candidates).slice(0, Math.max(1, options.maxCandidates ?? 250));
+  const geolocate = options.geolocate ?? ((host: string) => geolocateVlessHost(host));
+  const deniedCountries = new Set((options.deniedCountries ?? ["RU", "BY"]).map((code) => code.toUpperCase()));
+
+  const located = await mapConcurrent(unique, options.geoConcurrency ?? 5, async (node) => {
+    try {
+      const country = (await geolocate(node.address)).toUpperCase();
+      if (!/^[A-Z]{2}$/.test(country) || deniedCountries.has(country)) return null;
+      return { node, country };
+    } catch {
+      return null;
+    }
+  });
+  const eligible = located.filter((entry): entry is { node: ParsedVlessNode; country: string } => entry !== null);
+
+  const checkNode = options.checkNode ?? ((node: VlessNode) =>
+    checkVlessWithXray(node, { timeoutMs: options.probeTimeoutMs ?? 12_000 }));
+  const checked = await mapConcurrent(eligible, options.verifyConcurrency ?? 4, async ({ node, country }) => {
+    try {
+      const result = await checkNode(node);
+      if (result.status !== "verified" || typeof result.latencyMs !== "number" || !Number.isFinite(result.latencyMs) || result.latencyMs < 0) return null;
+      return {
+        ...node,
+        country,
+        healthy: true as const,
+        verified: true as const,
+        latencyMs: result.latencyMs,
+        checkedAt,
+      };
+    } catch {
+      return null;
+    }
+  });
+
+  const servers = checked.filter((node): node is VerifiedVlessNode => node !== null);
+  servers.sort((a, b) => a.latencyMs - b.latencyMs || a.label.localeCompare(b.label) || a.id.localeCompare(b.id));
+  const fastest = servers[0] ?? null;
+  const rejectedCount =
+    fetched.reduce((sum, result) => sum + result.rejected.length, 0) +
+    Math.max(0, candidates.length - unique.length) +
+    Math.max(0, unique.length - eligible.length) +
+    Math.max(0, eligible.length - servers.length);
+
+  return {
+    checkedAt,
+    sourceCount: sources.length,
+    enabledSourceCount: enabledSources.length,
+    fetchedSourceCount: fetched.filter((result) => result.fetched).length,
+    candidateCount: candidates.length,
+    deduplicatedCount: Math.max(0, candidates.length - unique.length),
+    geolocatedCount: eligible.length,
+    verifiedCount: servers.length,
+    rejectedCount,
+    fastest,
+    servers,
+    subscription: buildSubscription(servers as VlessNode[]),
+  };
+}
