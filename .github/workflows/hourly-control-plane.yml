@@ -2,6 +2,10 @@ name: Hourly control-plane checks
 
 on:
   workflow_dispatch:
+  push:
+    branches: [main, "feat/**"]
+  pull_request:
+    branches: [main]
   schedule:
     # GitHub Actions may delay scheduled workflows; this is not an exact-minute SLA.
     - cron: "17 * * * *"
@@ -44,17 +48,19 @@ jobs:
       - name: Build
         run: pnpm build
 
+      - name: Build production Docker image (includes pinned Xray verifier)
+        run: docker build --tag semkavpn:ci .
+
       - name: Report infrastructure state
         env:
           INFRA_PROVIDER: ${{ secrets.INFRA_PROVIDER }}
           INFRA_PROVIDER_API_KEY: ${{ secrets.INFRA_PROVIDER_API_KEY }}
           VLESS_CONTROL_ENDPOINT: ${{ secrets.VLESS_CONTROL_ENDPOINT }}
         run: |
+          echo "CI completed. The live VLESS pool refresh runs inside each deployed SemkaVPN server process."
+          echo "This workflow does not claim that any public endpoint is reachable or safe."
           if [ -z "$INFRA_PROVIDER" ] || [ -z "$INFRA_PROVIDER_API_KEY" ] || [ -z "$VLESS_CONTROL_ENDPOINT" ]; then
-            echo "SemkaVPN status: 0 owned VLESS nodes; no provider/control endpoint configured."
-            echo "No VPS, domain, paid API, or third-party subscription is created by this workflow."
-            exit 0
+            echo "Owned provider nodes: 0 configured. No VPS, domain, paid API, or automatic billing is created by CI."
+          else
+            echo "Provider credentials detected; provisioning remains fail-closed until an audited adapter is configured."
           fi
-          echo "Provider credentials are present, but provider provisioning is fail-closed until an audited adapter is configured."
-          echo "No node is claimed as working by this workflow."
-          exit 0
