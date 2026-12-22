@@ -37,6 +37,36 @@ const nav = [
 
 const PAYMENT_WALLET_ADDRESS = "UQCS0hP75N7YMTd91tXhPATDMObzFqx0Dz-TBLAEi0iC4KSx";
 
+type VlessStatusNode = {
+  id: string;
+  label: string;
+  address: string;
+  country: string;
+  latencyMs: number;
+  sourceId: string;
+  checkedAt: string;
+};
+
+type VlessPoolStatus = {
+  checkedAt: string | null;
+  sourceCount: number;
+  enabledSourceCount: number;
+  fetchedSourceCount: number;
+  candidateCount: number;
+  geolocatedCount: number;
+  verifiedCount: number;
+  rejectedCount: number;
+  lastError: string | null;
+  fastest: Omit<VlessStatusNode, "sourceId" | "checkedAt"> | null;
+  servers: VlessStatusNode[];
+};
+
+type VlessAutoServer = {
+  selection: "fastest-verified";
+  checkedAt: string;
+  server: Omit<VlessStatusNode, "sourceId" | "checkedAt"> & { uri: string };
+};
+
 function SignalMark({ small = false }: { small?: boolean }) {
   return (
     <div className={`signal-mark ${small ? "signal-mark-small" : ""}`} aria-hidden="true">
@@ -54,7 +84,15 @@ export default function Home() {
   const [mobileNav, setMobileNav] = useState(false);
   const [copied, setCopied] = useState(false);
   const [walletQr, setWalletQr] = useState("");
+  const [vlessQr, setVlessQr] = useState("");
+  const [poolStatus, setPoolStatus] = useState<VlessPoolStatus | null>(null);
+  const [autoServer, setAutoServer] = useState<VlessAutoServer | null>(null);
+  const [poolLoading, setPoolLoading] = useState(true);
+  const [poolError, setPoolError] = useState<string | null>(null);
   const activeLabel = useMemo(() => nav.find((item) => item.path === activePath)?.label ?? "Overview", [activePath]);
+  const lastRefreshText = poolStatus?.checkedAt
+    ? new Date(poolStatus.checkedAt).toLocaleTimeString("en-GB", { timeZone: "UTC", hour: "2-digit", minute: "2-digit" }) + " UTC"
+    : "Not checked";
 
   const copyWallet = async () => {
     const value = PAYMENT_WALLET_ADDRESS;
@@ -69,6 +107,74 @@ export default function Home() {
       .then(setWalletQr)
       .catch(() => setWalletQr(""));
   }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    let timer: number | undefined;
+    const loadPool = async () => {
+      try {
+        const statusResponse = await fetch("/api/vless/status", { cache: "no-store" });
+        if (!statusResponse.ok) throw new Error(`Pool status returned HTTP ${statusResponse.status}`);
+        const status = await statusResponse.json() as VlessPoolStatus;
+        const autoResponse = await fetch("/api/vless/auto", { cache: "no-store" });
+        const automatic = autoResponse.ok ? await autoResponse.json() as VlessAutoServer : null;
+        if (cancelled) return;
+        setPoolStatus(status);
+        setAutoServer(automatic);
+        setPoolError(status.lastError);
+      } catch (error) {
+        if (cancelled) return;
+        setPoolError(error instanceof Error ? error.message : "Unable to load VLESS pool status");
+      } finally {
+        if (!cancelled) {
+          setPoolLoading(false);
+          timer = window.setTimeout(loadPool, 20_000);
+        }
+      }
+    };
+    void loadPool();
+    return () => {
+      cancelled = true;
+      if (timer !== undefined) window.clearTimeout(timer);
+    };
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    if (!autoServer?.server.uri) {
+      setVlessQr("");
+      return () => { active = false; };
+    }
+    QRCode.toDataURL(autoServer.server.uri, { width: 180, margin: 1, color: { dark: "#07111f", light: "#ffffff" } })
+      .then((value) => { if (active) setVlessQr(value); })
+      .catch(() => { if (active) setVlessQr(""); });
+    return () => { active = false; };
+  }, [autoServer?.server.uri]);
+
+  const copyVless = async () => {
+    if (!autoServer) return;
+    try {
+      await navigator.clipboard.writeText(autoServer.server.uri);
+      toast.success("Fastest VLESS link copied");
+    } catch {
+      toast.error("Clipboard access is unavailable");
+    }
+  };
+
+  const copySubscription = async () => {
+    if (!poolStatus?.verifiedCount) return;
+    try {
+      await navigator.clipboard.writeText(`${window.location.origin}/sub/auto`);
+      toast.success("HAPP subscription URL copied");
+    } catch {
+      toast.error("Clipboard access is unavailable");
+    }
+  };
+
+  const openFastest = () => {
+    if (!autoServer) return;
+    window.location.href = autoServer.server.uri;
+  };
 
   return (
     <div className="app-shell">
@@ -98,14 +204,14 @@ export default function Home() {
           <section className="page-heading"><div><p className="eyebrow">SUNDAY · 20 DECEMBER 2026</p><h1>Your connection, under control.</h1><p className="heading-copy">A clear view of your VPN infrastructure and connection state.</p></div><button className="outline-button"><Activity size={16} /> System status <span className="status-dot amber" /></button></section>
 
           <section className="hero-grid">
-            <div className="status-hero"><div className="orbit orbit-one" /><div className="orbit orbit-two" /><div className="hero-top"><div><StatusPill tone="amber">Setup required</StatusPill><h2>No active connection</h2><p>Connect a real VLESS node to begin.</p></div><div className="signal-orb"><Signal size={25} /></div></div><div className="hero-divider" /><div className="hero-meta"><div><span>Current server</span><strong>—</strong></div><div><span>Next rotation</span><strong>Not scheduled</strong></div><div><span>Protocol</span><strong>VLESS <small>only</small></strong></div></div><button className="primary-button" onClick={() => toast.info("No VLESS nodes are configured yet", { description: "Add a real VLESS node in Admin console to enable connections." })}><Zap size={16} fill="currentColor" /> Connect VPN <ArrowUpRight size={15} /></button></div>
-            <div className="side-stack"><div className="metric-card"><div className="card-label"><span>Available nodes</span><span className="label-icon"><Globe2 size={15} /></span></div><div className="metric-value">0 <small>/ 0</small></div><p className="metric-note"><CircleAlert size={14} /> No production nodes connected</p></div><div className="metric-card"><div className="card-label"><span>Rotation engine</span><span className="label-icon"><Clock3 size={15} /></span></div><div className="metric-value metric-text">60 <small>min interval</small></div><p className="metric-note"><span className="mini-dot amber" /> Waiting for first healthy node</p></div></div>
+            <div className="status-hero"><div className="orbit orbit-one" /><div className="orbit orbit-two" /><div className="hero-top"><div><StatusPill tone={autoServer ? "green" : "amber"}>{autoServer ? "Fastest server selected" : poolLoading ? "Checking VLESS pool" : "No verified servers"}</StatusPill><h2>{autoServer ? "Fastest node ready" : poolLoading ? "Checking server pool" : "No active connection"}</h2><p>{autoServer ? `${autoServer.server.label} · ${autoServer.server.country} · ${autoServer.server.latencyMs} ms` : poolError ?? "No server has passed the real VLESS tunnel check yet."}</p></div><div className="signal-orb"><Signal size={25} /></div></div><div className="hero-divider" /><div className="hero-meta"><div><span>Fastest server</span><strong>{autoServer?.server.label ?? "—"}</strong></div><div><span>Last pool refresh</span><strong>{lastRefreshText}</strong></div><div><span>Protocol</span><strong>VLESS <small>only</small></strong></div></div><button className="primary-button" disabled={!autoServer} onClick={openFastest}><Zap size={16} fill="currentColor" /> Open fastest in HAPP <ArrowUpRight size={15} /></button></div>
+            <div className="side-stack"><div className="metric-card"><div className="card-label"><span>Verified nodes</span><span className="label-icon"><Globe2 size={15} /></span></div><div className="metric-value">{poolStatus?.verifiedCount ?? 0} <small>/ {poolStatus?.candidateCount ?? 0}</small></div><p className="metric-note"><CircleAlert size={14} /> {poolStatus?.geolocatedCount ?? 0} passed geo filter</p></div><div className="metric-card"><div className="card-label"><span>Auto-selection</span><span className="label-icon"><Clock3 size={15} /></span></div><div className="metric-value metric-text">60 <small>min interval</small></div><p className="metric-note"><span className="mini-dot amber" /> Updates after every completed refresh</p></div></div>
           </section>
 
           <section className="section-header"><div><p className="eyebrow">OPERATIONS</p><h3>What needs your attention</h3></div><span className="section-count">2 items</span></section>
           <section className="attention-grid"><div className="attention-card attention-amber"><div className="attention-icon"><KeyRound size={18} /></div><div><h4>Connect your first node</h4><p>VLESS endpoint, UUID, transport, and TLS/Reality settings are required before issuing a client configuration.</p><button className="text-button" onClick={() => setActivePath("/admin")}>Open VLESS setup <ArrowUpRight size={14} /></button></div></div><div className="attention-card"><div className="attention-icon attention-icon-muted"><WalletCards size={18} /></div><div><h4>Wallet configured · TON</h4><p>Public address is ready. Automatic payment confirmation is not configured yet.</p><button className="text-button" onClick={copyWallet}>{copied ? <><Check size={14} /> Copied</> : <><Copy size={14} /> Copy address</>}</button></div></div></section>
 
-          <section className="lower-grid"><div className="activity-card"><div className="card-heading"><div><p className="eyebrow">RECENT ACTIVITY</p><h3>Rotation history</h3></div><button className="icon-button"><ArrowUpRight size={16} /></button></div><div className="empty-state"><div className="empty-icon"><ScanLine size={20} /></div><strong>No VLESS configuration yet</strong><span>Add a healthy node to enable links, subscription, and QR import.</span><div className="vless-actions"><button className="secondary-button" disabled><Copy size={14} /> Copy VLESS link</button><button className="secondary-button" disabled><Copy size={14} /> Copy config</button><button className="secondary-button" disabled><ArrowUpRight size={14} /> Open in client</button><button className="secondary-button" disabled><QrCode size={14} /> Get QR</button><button className="secondary-button" disabled><Network size={14} /> Get subscription</button></div></div></div><div className="activity-card wallet-card"><div><p className="eyebrow">PAYMENT WALLET · TON</p><h3>Send only to this address</h3></div><div className="wallet-content">{walletQr ? <img className="wallet-qr" src={walletQr} alt="TON payment wallet QR code" /> : <div className="wallet-qr wallet-qr-loading"><QrCode size={28} /></div>}<div className="wallet-details"><StatusPill tone="green">TON · UQ format</StatusPill><code>{PAYMENT_WALLET_ADDRESS}</code><button className="text-button" onClick={copyWallet}>{copied ? <><Check size={14} /> Copied</> : <><Copy size={14} /> Copy address</>}</button></div></div><p className="wallet-warning">Payment remains pending until a real TON transaction verifier confirms it.</p></div></section>
+          <section className="lower-grid"><div className="activity-card"><div className="card-heading"><div><p className="eyebrow">AUTO SERVER</p><h3>Fastest verified VLESS node</h3></div><StatusPill tone={autoServer ? "green" : "muted"}>{autoServer ? `${autoServer.server.latencyMs} ms` : "Unavailable"}</StatusPill></div><div className="empty-state"><div className="empty-icon"><ScanLine size={20} /></div><strong>{autoServer ? autoServer.server.label : poolLoading ? "Checking server pool…" : "No VLESS configuration yet"}</strong><span>{autoServer ? `${autoServer.server.country} · ${poolStatus?.verifiedCount ?? 0} verified servers · selected automatically by measured latency.` : "Only real Xray-verified VLESS nodes are shown here. The first server is always the fastest."}</span>{vlessQr && <img src={vlessQr} alt="Fastest VLESS server QR code" style={{ width: 144, height: 144, borderRadius: 12, marginTop: 16, background: "#ffffff" }} />}<div className="vless-actions"><button className="secondary-button" disabled={!autoServer} onClick={copyVless}><Copy size={14} /> Copy fastest link</button><button className="secondary-button" disabled={!autoServer} onClick={openFastest}><ArrowUpRight size={14} /> Open in client</button><button className="secondary-button" disabled={!poolStatus?.verifiedCount} onClick={copySubscription}><Network size={14} /> Copy HAPP subscription</button><button className="secondary-button" disabled={!autoServer || !vlessQr} onClick={() => toast.info("Scan the QR code with a VLESS-compatible client.")}><QrCode size={14} /> Get QR</button></div></div></div><div className="activity-card wallet-card"><div><p className="eyebrow">PAYMENT WALLET · TON</p><h3>Send only to this address</h3></div><div className="wallet-content">{walletQr ? <img className="wallet-qr" src={walletQr} alt="TON payment wallet QR code" /> : <div className="wallet-qr wallet-qr-loading"><QrCode size={28} /></div>}<div className="wallet-details"><StatusPill tone="green">TON · UQ format</StatusPill><code>{PAYMENT_WALLET_ADDRESS}</code><button className="text-button" onClick={copyWallet}>{copied ? <><Check size={14} /> Copied</> : <><Copy size={14} /> Copy address</>}</button></div></div><p className="wallet-warning">Payment remains pending until a real TON transaction verifier confirms it.</p></div></section>
           <footer><span><SignalMark small /> SemkaVPN control plane</span><span>UTC · Honest infrastructure by default</span></footer>
         </div>
       </main>
