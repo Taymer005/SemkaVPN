@@ -102,7 +102,6 @@ export async function checkVlessWithXray(node: VlessNode, options: XrayCheckOpti
     const socksPort = await reserveLocalPort();
     await writeFile(configPath, JSON.stringify(xrayConfig(node, socksPort)), "utf8");
     xray = spawn(xrayBinary, ["run", "-c", configPath], { stdio: ["ignore", "ignore", "pipe"] });
-    const startedAt = Date.now();
     await new Promise<void>((resolve, reject) => {
       const timer = setTimeout(() => resolve(), 500);
       xray?.once("error", (error) => {
@@ -113,6 +112,7 @@ export async function checkVlessWithXray(node: VlessNode, options: XrayCheckOpti
     if (xray.exitCode !== null) return { status: "unverified", reason: "Xray exited before probe; no VLESS connection was verified", probeUrl };
     await waitForTcpPort(socksPort, timeoutMs);
     const curl = spawn(curlBinary, ["--fail", "--silent", "--show-error", "--max-time", String(Math.ceil(timeoutMs / 1000)), "--socks5-hostname", `127.0.0.1:${socksPort}`, probeUrl], { stdio: ["ignore", "ignore", "pipe"] });
+    const startedAt = Date.now();
     const result = await waitForExit(curl, timeoutMs);
     if (result.code === 0) return { status: "verified", reason: "HTTPS probe completed through a running Xray VLESS outbound", probeUrl, latencyMs: Date.now() - startedAt };
     return { status: "failed", reason: "HTTPS probe failed through Xray; the node is not marked working", probeUrl };
