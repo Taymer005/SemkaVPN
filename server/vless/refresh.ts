@@ -86,7 +86,7 @@ export async function refreshVlessPool(
   const candidates = fetched.flatMap((result) => result.nodes);
   const unique = deduplicateVlessNodes(candidates).slice(0, Math.max(1, options.maxCandidates ?? 250));
   const geolocate = options.geolocate ?? ((host: string) => geolocateVlessHost(host));
-  const deniedCountries = new Set((options.deniedCountries ?? ["RU", "BY"]).map((code) => code.toUpperCase()));
+  const deniedCountries = new Set(["RU", "BY", ...(options.deniedCountries ?? [])].map((code) => code.toUpperCase()));
 
   const located = await mapConcurrent(unique, options.geoConcurrency ?? 5, async (node) => {
     try {
