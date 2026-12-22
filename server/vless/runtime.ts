@@ -21,6 +21,7 @@ let lastError: string | null = null;
 let refreshInFlight: Promise<VlessPoolSnapshot> | null = null;
 let refreshTimer: NodeJS.Timeout | null = null;
 let runtimeGeneration = 0;
+let runtimeStarted = false;
 
 export async function refreshVlessRuntime(): Promise<VlessPoolSnapshot> {
   if (refreshInFlight) return refreshInFlight;
@@ -41,7 +42,8 @@ export async function refreshVlessRuntime(): Promise<VlessPoolSnapshot> {
 }
 
 export function startVlessRefreshRuntime(intervalMinutes = 60): () => void {
-  if (runtimeGeneration !== 0) return () => stopVlessRefreshRuntime();
+  if (runtimeStarted) return () => stopVlessRefreshRuntime();
+  runtimeStarted = true;
   const generation = ++runtimeGeneration;
   const intervalMs = Math.max(1, Math.floor(intervalMinutes)) * 60_000;
 
@@ -70,6 +72,7 @@ export function startVlessRefreshRuntime(intervalMinutes = 60): () => void {
 }
 
 export function stopVlessRefreshRuntime(): void {
+  runtimeStarted = false;
   runtimeGeneration += 1;
   if (refreshTimer) clearTimeout(refreshTimer);
   refreshTimer = null;
