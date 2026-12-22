@@ -1,0 +1,60 @@
+# Live VLESS pool refresh
+
+## Runtime behavior
+
+When the SemkaVPN backend starts, it immediately refreshes the VLESS pool. After each completed refresh it waits 60 minutes by default and starts another cycle. Set `SEMKAVPN_VLESS_REFRESH_MINUTES` to an integer from 1 to 1440 to change the interval. Refresh cycles never overlap.
+
+A cycle:
+
+1. Fetches configured HTTPS feeds in parallel, with bounded concurrency and response-size/time limits.
+2. Parses only VLESS links and supported VLESS JSON outbounds. Other protocols are discarded.
+3. Deduplicates candidates.
+4. Resolves each endpoint to public IP addresses and determines the country from IP geolocation. Country labels embedded in a VLESS URI are ignored.
+5. Rejects Russia (`RU`), Belarus (`BY`), private/reserved IPs, unresolved hosts, and ambiguous multi-country DNS results. Other verified countries are eligible.
+6. Starts Xray for each candidate and sends a real HTTPS probe through its VLESS tunnel. A URI parse, open port, or claimed source latency is not enough.
+7. Publishes only successful probes, sorted by measured probe latency (lowest first).
+
+The first entry in the subscription and the `/api/vless/auto` result are always the fastest currently verified node. Both are derived from the same in-memory pool snapshot, so a completed hourly refresh updates auto-selection and subscription output together. If no node passes checks, the auto endpoint and subscription return HTTP 503 rather than a made-up config.
+
+## Endpoints
+
+- `GET /api/vless/status` — counts, last refresh time, rejected count, fastest node metadata, and current verified list. UUIDs and link credentials are not included.
+- `GET /api/vless/auto` — the fastest currently verified node, including an importable VLESS URI.
+- `GET /sub/auto` — base64-encoded VLESS subscription, fastest node first. Use this URL as the subscription URL in a compatible client such as HAPP.
+
+All three endpoints use `Cache-Control: no-store`.
+
+## Add many sources
+
+The repository includes five researched public feed candidates. They remain disabled by default because public visibility or an MIT/Apache/GPL license for the repository code does not establish a right to republish the underlying third-party proxy endpoints.
+
+To add feeds, set `SEMKAVPN_VLESS_SOURCES_JSON` in the backend deployment environment. It accepts up to 100 objects. Every source must use HTTPS and include a terms/evidence URL, attribution, and an explicit operator attestation that the feed owner permits automated retrieval and redistribution:
+
+```json
+[
+  {
+    "id": "approved-feed-1",
+    "url": "https://example.net/vless.txt",
+    "permissionGranted": true,
+    "rightsEvidenceUrl": "https://example.net/terms",
+    "attribution": "Example feed — https://example.net"
+  },
+  {
+    "id": "approved-feed-2",
+    "url": "https://another.example/subscription",
+    "permissionGranted": true,
+    "rightsEvidenceUrl": "https://another.example/redistribution-policy",
+    "attribution": "Another feed — https://another.example"
+  }
+]
+```
+
+The loader forces `allowedProtocols: ["vless"]` and `deniedRegions: ["RU", "BY"]` regardless of extra fields supplied in JSON. Invalid feed definitions fail closed. The `permissionGranted` value is an operator attestation, not automatic legal verification of a source's terms.
+
+## Production image and deployment
+
+The production Docker image installs `curl` and the official Xray binary for amd64/arm64. The release version is pinned and its archive SHA-256 is checked during image build. Rebuild and redeploy the backend image for the verifier to become available.
+
+The scheduled GitHub Actions workflow validates typecheck, tests, build, and the production Docker image. The live hourly pool refresh is performed by the running backend process, not by the CI workflow. The process must remain deployed and running for automatic refresh.
+
+The active server pool is held in process memory. A restart immediately triggers a fresh check; no stale or unverified server is served while the pool is empty. This implementation does not provision VPS resources or make unknown public proxies trustworthy. Public third-party nodes can be unstable and should not be used for sensitive traffic.
