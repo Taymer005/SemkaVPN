@@ -20,6 +20,7 @@ let currentPool: VlessPoolSnapshot = EMPTY_POOL;
 let lastError: string | null = null;
 let refreshInFlight: Promise<VlessPoolSnapshot> | null = null;
 let refreshTimer: NodeJS.Timeout | null = null;
+let runtimeGeneration = 0;
 
 export async function refreshVlessRuntime(): Promise<VlessPoolSnapshot> {
   if (refreshInFlight) return refreshInFlight;
@@ -40,23 +41,37 @@ export async function refreshVlessRuntime(): Promise<VlessPoolSnapshot> {
 }
 
 export function startVlessRefreshRuntime(intervalMinutes = 60): () => void {
-  if (refreshTimer) return () => stopVlessRefreshRuntime();
+  if (runtimeGeneration !== 0) return () => stopVlessRefreshRuntime();
+  const generation = ++runtimeGeneration;
   const intervalMs = Math.max(1, Math.floor(intervalMinutes)) * 60_000;
-  void refreshVlessRuntime().catch((error) => {
-    console.error("[SemkaVPN] Initial VLESS refresh failed:", error);
-  });
-  refreshTimer = setInterval(() => {
-    void refreshVlessRuntime().catch((error) => {
-      console.error("[SemkaVPN] Scheduled VLESS refresh failed:", error);
-    });
-  }, intervalMs);
-  refreshTimer.unref?.();
+
+  const scheduleNext = () => {
+    if (runtimeGeneration !== generation) return;
+    refreshTimer = setTimeout(() => {
+      refreshTimer = null;
+      void runCycle();
+    }, intervalMs);
+    refreshTimer.unref?.();
+  };
+
+  const runCycle = async () => {
+    try {
+      await refreshVlessRuntime();
+    } catch (error) {
+      console.error("[SemkaVPN] VLESS refresh failed:", error);
+    } finally {
+      // Schedule one full interval after the previous run completes; never overlap refreshes.
+      scheduleNext();
+    }
+  };
+
+  void runCycle();
   return () => stopVlessRefreshRuntime();
 }
 
 export function stopVlessRefreshRuntime(): void {
-  if (!refreshTimer) return;
-  clearInterval(refreshTimer);
+  runtimeGeneration += 1;
+  if (refreshTimer) clearTimeout(refreshTimer);
   refreshTimer = null;
 }
 
