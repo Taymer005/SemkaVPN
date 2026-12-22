@@ -29,10 +29,10 @@ describe("VLESS source ingestion", () => {
     expect(blocked.rejected[0].reason).toContain("permission");
   });
 
-  it("rejects denied regions and invalid VLESS parameters", () => {
-    const denied = parseVlessPayload(uri.replace("&path=", "&country=Germany&path="), { ...source, deniedRegions: ["Germany"] });
-    expect(denied.nodes).toHaveLength(0);
-    expect(denied.rejected[0].reason).toContain("denied");
+  it("ignores untrusted country labels and rejects invalid VLESS parameters", () => {
+    const claimedRussia = parseVlessPayload(uri.replace("&path=", "&country=RU&path="), source);
+    expect(claimedRussia.nodes).toHaveLength(1);
+    expect(claimedRussia.nodes[0].country).toBeUndefined();
     const invalid = parseVlessPayload(uri.replace("11111111-1111-4111-8111-111111111111", "not-a-uuid"), source);
     expect(invalid.nodes).toHaveLength(0);
   });
