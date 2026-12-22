@@ -1,22 +1,179 @@
 import { parseVlessPayload, type IngestResult, type VlessSource } from "./ingest";
 
+/**
+ * Public repositories are discovery candidates, not proof of redistribution rights.
+ * Keep them disabled until the owner explicitly authorizes republishing their
+ * generated endpoint data, not merely reuse of their source code.
+ */
 export const researchedSources: readonly VlessSource[] = [
-  { id: "tiagorrg-vless-checker", url: "https://tiagorrg.github.io/vless-checker/keys.json", permissionGranted: false, allowedProtocols: ["vless"], deniedRegions: ["RU", "BY", "KZ", "AM", "AZ", "GE", "KG", "MD", "TJ", "TM", "UZ"] },
-  { id: "gfpcom-free-proxy-list", url: "https://raw.githubusercontent.com/gfpcom/free-proxy-list/main/vless.txt", permissionGranted: false, allowedProtocols: ["vless"], deniedRegions: ["RU", "BY", "KZ", "AM", "AZ", "GE", "KG", "MD", "TJ", "TM", "UZ"] },
-  { id: "fastnodes-vless", url: "https://raw.githubusercontent.com/rtwo2/FastNodes/outputs/protocols/vless.txt", permissionGranted: false, rightsEvidenceUrl: "https://raw.githubusercontent.com/rtwo2/FastNodes/main/DATA-TERMS.md", attribution: "FastNodes — https://github.com/rtwo2/FastNodes", allowedProtocols: ["vless"], deniedRegions: ["RU", "BY", "KZ", "AM", "AZ", "GE", "KG", "MD", "TJ", "TM", "UZ"] },
-  { id: "au1rxx-free-vpn-subscriptions", url: "https://raw.githubusercontent.com/Au1rxx/free-vpn-subscriptions/main/output/v2ray-base64.txt", permissionGranted: false, allowedProtocols: ["vless"], deniedRegions: ["RU", "BY", "KZ", "AM", "AZ", "GE", "KG", "MD", "TJ", "TM", "UZ"] },
-  { id: "0xradikal-free-v2ray-configs", url: "https://raw.githubusercontent.com/0xRadikal/Free-v2ray-Configs/main/verified/configs_base64.txt", permissionGranted: false, rightsEvidenceUrl: "https://github.com/0xRadikal/Free-v2ray-Configs", attribution: "0xRadikal/Free-v2ray-Configs — https://github.com/0xRadikal/Free-v2ray-Configs", allowedProtocols: ["vless"], deniedRegions: ["RU", "BY", "KZ", "AM", "AZ", "GE", "KG", "MD", "TJ", "TM", "UZ"] },
+  {
+    id: "tiagorrg-vless-checker",
+    url: "https://tiagorrg.github.io/vless-checker/keys.json",
+    permissionGranted: false,
+    allowedProtocols: ["vless"],
+    deniedRegions: ["RU", "BY"],
+  },
+  {
+    id: "gfpcom-free-proxy-list",
+    url: "https://raw.githubusercontent.com/gfpcom/free-proxy-list/main/vless.txt",
+    permissionGranted: false,
+    allowedProtocols: ["vless"],
+    deniedRegions: ["RU", "BY"],
+  },
+  {
+    id: "fastnodes-vless",
+    url: "https://raw.githubusercontent.com/rtwo2/FastNodes/outputs/protocols/vless.txt",
+    permissionGranted: false,
+    rightsEvidenceUrl: "https://raw.githubusercontent.com/rtwo2/FastNodes/main/DATA-TERMS.md",
+    attribution: "FastNodes — https://github.com/rtwo2/FastNodes",
+    allowedProtocols: ["vless"],
+    deniedRegions: ["RU", "BY"],
+  },
+  {
+    id: "au1rxx-free-vpn-subscriptions",
+    url: "https://raw.githubusercontent.com/Au1rxx/free-vpn-subscriptions/main/output/v2ray-base64.txt",
+    permissionGranted: false,
+    allowedProtocols: ["vless"],
+    deniedRegions: ["RU", "BY"],
+  },
+  {
+    id: "0xradikal-free-v2ray-configs",
+    url: "https://raw.githubusercontent.com/0xRadikal/Free-v2ray-Configs/main/verified/configs_base64.txt",
+    permissionGranted: false,
+    rightsEvidenceUrl: "https://github.com/0xRadikal/Free-v2ray-Configs",
+    attribution: "0xRadikal/Free-v2ray-Configs — https://github.com/0xRadikal/Free-v2ray-Configs",
+    allowedProtocols: ["vless"],
+    deniedRegions: ["RU", "BY"],
+  },
 ];
 
 export type SourceFetchResult = IngestResult & { fetched: boolean; reason?: string };
 
-export async function fetchApprovedVlessSource(source: VlessSource, fetchImpl: typeof fetch = fetch): Promise<SourceFetchResult> {
-  if (!source.permissionGranted) return { fetched: false, nodes: [], rejected: [{ sourceId: source.id, reason: "Source permission is not granted" }], reason: "disabled until endpoint publication rights are documented" };
-  const response = await fetchImpl(source.url, { headers: { accept: "text/plain, application/json" }, redirect: "error" });
-  if (!response.ok) return { fetched: false, nodes: [], rejected: [{ sourceId: source.id, reason: `Source returned HTTP ${response.status}` }], reason: "source fetch failed" };
+type ConfiguredSource = {
+  id: string;
+  url: string;
+  permissionGranted: true;
+  rightsEvidenceUrl: string;
+  attribution: string;
+};
+
+function isHttpsUrl(value: unknown): value is string {
+  if (typeof value !== "string") return false;
+  try {
+    return new URL(value).protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Additional feeds are operator-configured in SEMKAVPN_VLESS_SOURCES_JSON.
+ * Setting permissionGranted=true is an explicit operator attestation that the
+ * feed owner permits automated retrieval AND redistribution of endpoint data.
+ */
+export function getConfiguredVlessSources(
+  raw = process.env.SEMKAVPN_VLESS_SOURCES_JSON,
+): VlessSource[] {
+  const configured: ConfiguredSource[] = [];
+  if (raw?.trim()) {
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(raw);
+    } catch {
+      throw new Error("SEMKAVPN_VLESS_SOURCES_JSON must contain valid JSON");
+    }
+    if (!Array.isArray(parsed) || parsed.length > 100) {
+      throw new Error("SEMKAVPN_VLESS_SOURCES_JSON must be an array of at most 100 feeds");
+    }
+    for (const [index, item] of parsed.entries()) {
+      if (!item || typeof item !== "object" || Array.isArray(item)) {
+        throw new Error(`VLESS source ${index + 1} must be an object`);
+      }
+      const source = item as Record<string, unknown>;
+      if (source.permissionGranted !== true) {
+        throw new Error(`VLESS source ${index + 1} is not explicitly authorized for redistribution`);
+      }
+      if (typeof source.id !== "string" || !/^[a-z0-9][a-z0-9._-]{1,63}$/i.test(source.id)) {
+        throw new Error(`VLESS source ${index + 1} has an invalid id`);
+      }
+      if (!isHttpsUrl(source.url)) {
+        throw new Error(`VLESS source ${source.id} must use an HTTPS feed URL`);
+      }
+      if (!isHttpsUrl(source.rightsEvidenceUrl)) {
+        throw new Error(`VLESS source ${source.id} must include an HTTPS rights-evidence URL`);
+      }
+      if (typeof source.attribution !== "string" || source.attribution.trim().length < 3 || source.attribution.length > 300) {
+        throw new Error(`VLESS source ${source.id} must include a short attribution`);
+      }
+      configured.push({
+        id: source.id,
+        url: source.url,
+        permissionGranted: true,
+        rightsEvidenceUrl: source.rightsEvidenceUrl,
+        attribution: source.attribution.trim(),
+      });
+    }
+  }
+
+  const seenIds = new Set<string>();
+  const seenUrls = new Set<string>();
+  const custom: VlessSource[] = [];
+  for (const source of configured) {
+    const normalizedUrl = new URL(source.url).toString();
+    if (seenIds.has(source.id) || seenUrls.has(normalizedUrl)) continue;
+    seenIds.add(source.id);
+    seenUrls.add(normalizedUrl);
+    custom.push({
+      ...source,
+      allowedProtocols: ["vless"],
+      deniedRegions: ["RU", "BY"],
+    });
+  }
+  return [...researchedSources, ...custom];
+}
+
+export async function fetchApprovedVlessSource(
+  source: VlessSource,
+  fetchImpl: typeof fetch = fetch,
+): Promise<SourceFetchResult> {
+  if (!source.permissionGranted) {
+    return {
+      fetched: false,
+      nodes: [],
+      rejected: [{ sourceId: source.id, reason: "Source permission is not granted" }],
+      reason: "disabled until endpoint publication rights are documented",
+    };
+  }
+  const response = await fetchImpl(source.url, {
+    headers: { accept: "text/plain, application/json" },
+    redirect: "error",
+    signal: AbortSignal.timeout(15_000),
+  });
+  if (!response.ok) {
+    return {
+      fetched: false,
+      nodes: [],
+      rejected: [{ sourceId: source.id, reason: `Source returned HTTP ${response.status}` }],
+      reason: "source fetch failed",
+    };
+  }
   const contentLength = Number(response.headers.get("content-length") ?? "0");
-  if (contentLength > 5_000_000) return { fetched: false, nodes: [], rejected: [{ sourceId: source.id, reason: "Source exceeds 5 MB safety limit" }], reason: "source too large" };
+  if (contentLength > 5_000_000) {
+    return {
+      fetched: false,
+      nodes: [],
+      rejected: [{ sourceId: source.id, reason: "Source exceeds 5 MB safety limit" }],
+      reason: "source too large",
+    };
+  }
   const payload = await response.text();
-  if (payload.length > 5_000_000) return { fetched: false, nodes: [], rejected: [{ sourceId: source.id, reason: "Source exceeds 5 MB safety limit" }], reason: "source too large" };
+  if (payload.length > 5_000_000) {
+    return {
+      fetched: false,
+      nodes: [],
+      rejected: [{ sourceId: source.id, reason: "Source exceeds 5 MB safety limit" }],
+      reason: "source too large",
+    };
+  }
   return { fetched: true, ...parseVlessPayload(payload, source) };
 }
