@@ -88,7 +88,7 @@ export async function refreshVlessPool(
   const geolocate = options.geolocate ?? ((host: string) => geolocateVlessHost(host));
   const deniedCountries = new Set(["RU", "BY", ...(options.deniedCountries ?? [])].map((code) => code.toUpperCase()));
 
-  const located = await mapConcurrent(unique, options.geoConcurrency ?? 5, async (node) => {
+  const located = await mapConcurrent(unique, options.geoConcurrency ?? 1, async (node) => {
     try {
       const country = (await geolocate(node.address)).toUpperCase();
       if (!/^[A-Z]{2}$/.test(country) || deniedCountries.has(country)) return null;
