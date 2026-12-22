@@ -41,6 +41,23 @@ describe("hourly VLESS pool refresh", () => {
     expect(result.subscription.length).toBeGreaterThan(0);
   });
 
+  it("keeps the Russia and Belarus block mandatory even when extra regions are denied", async () => {
+    const payload = "vless://" + uuid + "@blocked.example:443?type=tcp&security=none#Blocked";
+    const result = await refreshVlessPool(sources, {
+      fetchImpl: async () => new Response(payload, { status: 200 }),
+      geolocate: async () => "RU",
+      deniedCountries: ["DE"],
+      checkNode: async () => ({
+        status: "verified",
+        reason: "test",
+        probeUrl: "https://probe.example/",
+        latencyMs: 25,
+      }),
+    });
+    expect(result.verifiedCount).toBe(0);
+    expect(result.fastest).toBeNull();
+  });
+
   it("does not fetch sources unless publication permission is explicitly enabled", async () => {
     let calls = 0;
     const result = await refreshVlessPool([{ ...sources[0], permissionGranted: false }], {
