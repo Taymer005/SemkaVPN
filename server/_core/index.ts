@@ -7,6 +7,7 @@ import { publicPlatformScript } from "./publicConfig";
 import { appRouter } from "../routers";
 import { createContext } from "./context";
 import { serveStatic, setupVite } from "./vite";
+import { getVlessAutoServer, getVlessRuntimeStatus, getVlessSubscription, startVlessRefreshRuntime } from "../vless/runtime";
 
 async function startServer() {
   const app = express();
@@ -15,6 +16,28 @@ async function startServer() {
   app.use(express.json({ limit: "50mb" }));
   app.use(express.urlencoded({ limit: "50mb", extended: true }));
   app.get("/api/health", (_req, res) => res.json({ status: "ok" }));
+  app.get("/api/vless/status", (_req, res) => {
+    res.set("Cache-Control", "no-store").json(getVlessRuntimeStatus());
+  });
+  app.get("/api/vless/auto", (_req, res) => {
+    const selected = getVlessAutoServer();
+    if (!selected) {
+      res.set("Cache-Control", "no-store").status(503).json({
+        error: "No verified VLESS nodes are currently available",
+        status: getVlessRuntimeStatus(),
+      });
+      return;
+    }
+    res.set("Cache-Control", "no-store").json(selected);
+  });
+  app.get("/sub/auto", (_req, res) => {
+    const subscription = getVlessSubscription();
+    if (!subscription) {
+      res.set("Cache-Control", "no-store").status(503).type("text/plain").send("No verified VLESS nodes are currently available.");
+      return;
+    }
+    res.set("Cache-Control", "no-store").type("text/plain").send(subscription);
+  });
   app.get("/manus-routes.json", (_req, res) => res.json({
     routes: [
       { path: "/", title: "Overview" },
@@ -46,6 +69,11 @@ async function startServer() {
 
   const port = Number(process.env.PORT || "3000");
   if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error("Invalid PORT");
+  const refreshMinutes = Number(process.env.SEMKAVPN_VLESS_REFRESH_MINUTES ?? "60");
+  if (!Number.isInteger(refreshMinutes) || refreshMinutes < 1 || refreshMinutes > 1440) {
+    throw new Error("SEMKAVPN_VLESS_REFRESH_MINUTES must be an integer from 1 to 1440");
+  }
+  startVlessRefreshRuntime(refreshMinutes);
   server.on("error", error => { console.error("Server failed:", error.message); process.exit(1); });
   server.listen(port, "0.0.0.0", () => console.log(`Server listening on port ${port}`));
 }
