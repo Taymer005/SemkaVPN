@@ -65,7 +65,6 @@ function fromVlessUri(uri: string, sourceId: string, index: number): ParsedVless
   const security = (parsed.searchParams.get("security") ?? "none") as VlessNode["security"];
   if (!["none", "tls", "reality"].includes(security)) throw new Error(`Unsupported VLESS security: ${security}`);
   const label = decodeURIComponent(parsed.hash.replace(/^#/, "")) || `Imported VLESS #${index + 1}`;
-  const country = parsed.searchParams.get("country") ?? undefined;
   const node: ParsedVlessNode = {
     id: `${sourceId}-${index + 1}`,
     label,
@@ -76,7 +75,6 @@ function fromVlessUri(uri: string, sourceId: string, index: number): ParsedVless
     security,
     healthy: false,
     sourceId,
-    country,
     verified: false,
     tlsServerName: asString(parsed.searchParams.get("sni") ?? parsed.searchParams.get("host")),
     path: asString(parsed.searchParams.get("path")),
