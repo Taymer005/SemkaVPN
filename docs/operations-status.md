@@ -1,12 +1,23 @@
 # Operational status
 
-Последняя проверка: 22 декабря 2026 года.
+Последняя проверка кода: 23 декабря 2026 года.
 
-- Owned VLESS/Xray nodes: **0**.
-- Fully VLESS-verified nodes: **0**.
-- Connected third-party sources: **0**.
-- Published working HAPP subscription: **нет**.
-- Paid resources, cards, VPS, domains, provider APIs and automatic billing used: **нет**.
-- GitHub Actions workflow: подготовлен для hourly control-plane checks и manual dispatch; расписание может задерживаться.
+## Implemented in branch `feat/live-vless-refresh-auto-fastest`
 
-Workflow намеренно не создаёт фиктивные VLESS-ссылки. Он запускает typecheck, tests и build, а без настроенного provider adapter сообщает нулевое состояние. Для рабочего сервиса нужны собственные или явно разрешённые узлы, проверенный Xray/VLESS tunnel, endpoint подписки и секреты, добавленные в GitHub Actions Secrets без публикации в репозитории.
+- Backend VLESS refresh: initial run at startup, then one cycle 60 minutes after each completed refresh (configurable).
+- VLESS-only ingestion, deduplication, bounded feed fetch, actual public-IP geolocation, mandatory exclusion of RU/BY, and real Xray-to-HTTPS verification.
+- Fastest verified node is first in the subscription and returned by `GET /api/vless/auto`.
+- New subscription endpoint: `GET /sub/auto`; status endpoint: `GET /api/vless/status`.
+- Docker image installs pinned Xray and curl for the real tunnel verifier.
+- 5 researched source candidates remain disabled pending endpoint redistribution permission. The runtime can accept up to 100 explicitly authorized feed definitions.
+- GitHub Actions validates changes on pushes/PRs and builds the production Docker image; scheduled CI is not confused with the backend's live refresh timer.
+
+## Live infrastructure status
+
+- Owned VLESS/Xray nodes: **0 known**.
+- Enabled third-party feeds by default: **0**.
+- Verified live nodes: **not yet measured in this branch**.
+- HAPP subscription: **not available until at least one source is configured and passes the Xray check**.
+- Paid VPS, domains, provider APIs or automatic billing created by this code: **none**.
+
+The code does not fabricate nodes. Feed permission and successful Xray verification are required before a config can appear in the subscription. A running backend deployment is required for hourly refresh; GitHub Actions alone does not host the VLESS pool.
