@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fetchApprovedVlessSource, researchedSources } from "./sources";
+import { fetchApprovedVlessSource, getConfiguredVlessSources, researchedSources } from "./sources";
 
 const response = (body: string, init: ResponseInit = {}) => new Response(body, { status: 200, headers: { "content-type": "text/plain" }, ...init });
 
@@ -17,6 +17,38 @@ describe("VLESS source registry", () => {
     const result = await fetchApprovedVlessSource(source, async () => response(uri));
     expect(result.fetched).toBe(true);
     expect(result.nodes).toHaveLength(1);
+  });
+
+  it("accepts only explicitly authorized HTTPS feeds and forces VLESS-only plus RU/BY exclusion", () => {
+    const feeds = getConfiguredVlessSources(JSON.stringify([{
+      id: "approved-partner-feed",
+      url: "https://partner.example/vless.txt",
+      permissionGranted: true,
+      rightsEvidenceUrl: "https://partner.example/terms",
+      attribution: "Partner feed",
+      allowedProtocols: ["vmess", "trojan"],
+      deniedRegions: [],
+    }]));
+    const custom = feeds.find((source) => source.id === "approved-partner-feed");
+    expect(custom?.permissionGranted).toBe(true);
+    expect(custom?.allowedProtocols).toEqual(["vless"]);
+    expect(custom?.deniedRegions).toEqual(["RU", "BY"]);
+  });
+
+  it("rejects custom feeds without explicit permission or rights evidence", () => {
+    expect(() => getConfiguredVlessSources(JSON.stringify([{
+      id: "unapproved-feed",
+      url: "https://feed.example/vless.txt",
+      permissionGranted: false,
+      rightsEvidenceUrl: "https://feed.example/terms",
+      attribution: "Feed",
+    }]))).toThrow("not explicitly authorized");
+    expect(() => getConfiguredVlessSources(JSON.stringify([{
+      id: "no-terms-feed",
+      url: "https://feed.example/vless.txt",
+      permissionGranted: true,
+      attribution: "Feed",
+    }]))).toThrow("rights-evidence");
   });
 
   it("rejects oversized feeds before parsing", async () => {
