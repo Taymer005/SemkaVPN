@@ -34,6 +34,6 @@ describe("VLESS endpoint geolocation", () => {
 
   it("fails closed when the geolocation service cannot establish a country", async () => {
     const fetchImpl = vi.fn(async () => new Response(JSON.stringify({ success: false }), { status: 200 }));
-    await expect(geolocateVlessHost("1.1.1.1", { fetchImpl })).rejects.toThrow("could not be verified");
+    await expect(geolocateVlessHost("9.9.9.9", { fetchImpl })).rejects.toThrow("could not be verified");
   });
 });
