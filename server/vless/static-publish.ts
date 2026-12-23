@@ -16,6 +16,7 @@ export type StaticVlessStatus = {
   candidateCount: number;
   geolocatedCount: number;
   verifiedCount: number;
+  lastKnownVerifiedCount: number;
   rejectedCount: number;
   lastError: string | null;
   fastest: {
@@ -78,7 +79,18 @@ export function createStaticVlessArtifacts(
   intervalMinutes = 60,
   lastError: string | null = null,
 ): StaticVlessArtifacts {
-  const fastest = snapshot.fastest;
+  const checkedAtMs = Date.parse(snapshot.checkedAt);
+  const ageMs = generatedAt.getTime() - checkedAtMs;
+  const stale = Boolean(lastError) ||
+    !snapshot.checkedAt ||
+    !Number.isFinite(checkedAtMs) ||
+    ageMs < 0 ||
+    ageMs > MAX_POOL_AGE_MS;
+
+  // A stale snapshot is diagnostic data only. Never expose its old URI or
+  // subscription credentials as a currently usable public configuration.
+  const publishable = !stale;
+  const fastest = publishable ? snapshot.fastest : null;
   const publicNode = (node: NonNullable<VlessPoolSnapshot["fastest"]>) => ({
     id: node.id,
     label: node.label,
@@ -90,10 +102,7 @@ export function createStaticVlessArtifacts(
   return {
     status: {
       checkedAt: snapshot.checkedAt,
-      stale: !snapshot.checkedAt ||
-        !Number.isFinite(Date.parse(snapshot.checkedAt)) ||
-        generatedAt.getTime() - Date.parse(snapshot.checkedAt) < 0 ||
-        generatedAt.getTime() - Date.parse(snapshot.checkedAt) > MAX_POOL_AGE_MS,
+      stale,
       lastAttemptStartedAt: snapshot.checkedAt,
       nextRefreshAt: new Date(generatedAt.getTime() + intervalMinutes * 60_000).toISOString(),
       refreshInProgress: false,
@@ -105,15 +114,16 @@ export function createStaticVlessArtifacts(
       fetchedSourceCount: snapshot.fetchedSourceCount,
       candidateCount: snapshot.candidateCount,
       geolocatedCount: snapshot.geolocatedCount,
-      verifiedCount: snapshot.verifiedCount,
+      verifiedCount: publishable ? snapshot.verifiedCount : 0,
+      lastKnownVerifiedCount: snapshot.verifiedCount,
       rejectedCount: snapshot.rejectedCount,
       lastError,
       fastest: fastest ? publicNode(fastest) : null,
-      servers: snapshot.servers.map((node) => ({
+      servers: publishable ? snapshot.servers.map((node) => ({
         ...publicNode(node),
         sourceId: node.sourceId,
         checkedAt: node.checkedAt,
-      })),
+      })) : [],
     },
     auto: fastest ? {
       selection: "fastest-verified",
