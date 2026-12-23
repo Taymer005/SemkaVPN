@@ -1,0 +1,135 @@
+import { buildVlessLink } from "./link";
+import type { VlessPoolSnapshot, VlessSourceDiagnostic } from "./refresh";
+
+export type StaticVlessStatus = {
+  checkedAt: string;
+  stale: boolean;
+  lastAttemptStartedAt: string;
+  nextRefreshAt: string;
+  refreshInProgress: false;
+  consecutiveFailures: number;
+  lastRefreshDurationMs: number;
+  sourceDiagnostics: VlessSourceDiagnostic[];
+  sourceCount: number;
+  enabledSourceCount: number;
+  fetchedSourceCount: number;
+  candidateCount: number;
+  geolocatedCount: number;
+  verifiedCount: number;
+  rejectedCount: number;
+  lastError: string | null;
+  fastest: {
+    id: string;
+    label: string;
+    address: string;
+    country: string;
+    latencyMs: number;
+  } | null;
+  servers: Array<{
+    id: string;
+    label: string;
+    address: string;
+    country: string;
+    latencyMs: number;
+    sourceId: string;
+    checkedAt: string;
+  }>;
+};
+
+export type StaticVlessArtifacts = {
+  status: StaticVlessStatus;
+  auto: {
+    selection: "fastest-verified";
+    checkedAt: string;
+    server: {
+      id: string;
+      label: string;
+      address: string;
+      country: string;
+      latencyMs: number;
+      uri: string;
+    };
+  } | null;
+  subscription: string;
+};
+
+const EMPTY_SNAPSHOT: VlessPoolSnapshot = {
+  checkedAt: "",
+  durationMs: 0,
+  sourceDiagnostics: [],
+  sourceCount: 0,
+  enabledSourceCount: 0,
+  fetchedSourceCount: 0,
+  candidateCount: 0,
+  deduplicatedCount: 0,
+  geolocatedCount: 0,
+  verifiedCount: 0,
+  rejectedCount: 0,
+  fastest: null,
+  servers: [],
+  subscription: "",
+};
+
+export function createStaticVlessArtifacts(
+  snapshot: VlessPoolSnapshot,
+  generatedAt = new Date(),
+  intervalMinutes = 60,
+  lastError: string | null = null,
+): StaticVlessArtifacts {
+  const fastest = snapshot.fastest;
+  const publicNode = (node: NonNullable<VlessPoolSnapshot["fastest"]>) => ({
+    id: node.id,
+    label: node.label,
+    address: node.address,
+    country: node.country,
+    latencyMs: node.latencyMs,
+  });
+
+  return {
+    status: {
+      checkedAt: snapshot.checkedAt,
+      stale: false,
+      lastAttemptStartedAt: snapshot.checkedAt,
+      nextRefreshAt: new Date(generatedAt.getTime() + intervalMinutes * 60_000).toISOString(),
+      refreshInProgress: false,
+      consecutiveFailures: lastError ? 1 : 0,
+      lastRefreshDurationMs: snapshot.durationMs,
+      sourceDiagnostics: snapshot.sourceDiagnostics,
+      sourceCount: snapshot.sourceCount,
+      enabledSourceCount: snapshot.enabledSourceCount,
+      fetchedSourceCount: snapshot.fetchedSourceCount,
+      candidateCount: snapshot.candidateCount,
+      geolocatedCount: snapshot.geolocatedCount,
+      verifiedCount: snapshot.verifiedCount,
+      rejectedCount: snapshot.rejectedCount,
+      lastError,
+      fastest: fastest ? publicNode(fastest) : null,
+      servers: snapshot.servers.map((node) => ({
+        ...publicNode(node),
+        sourceId: node.sourceId,
+        checkedAt: node.checkedAt,
+      })),
+    },
+    auto: fastest ? {
+      selection: "fastest-verified",
+      checkedAt: snapshot.checkedAt,
+      server: {
+        ...publicNode(fastest),
+        uri: buildVlessLink(fastest),
+      },
+    } : null,
+    subscription: fastest ? snapshot.subscription : "",
+  };
+}
+
+export function createUnavailableStaticVlessArtifacts(
+  error: string,
+  generatedAt = new Date(),
+): StaticVlessArtifacts {
+  const checkedAt = generatedAt.toISOString();
+  const unavailable = {
+    ...EMPTY_SNAPSHOT,
+    checkedAt,
+  };
+  return createStaticVlessArtifacts(unavailable, generatedAt, 60, error.slice(0, 500));
+}

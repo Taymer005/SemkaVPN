@@ -1,0 +1,83 @@
+name: Publish SemkaVPN to GitHub Pages
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "17 * * * *"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: semkavpn-pages
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10.18.0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Install pinned Xray verifier
+        run: |
+          curl -fsSLo /tmp/xray.zip "https://github.com/XTLS/Xray-core/releases/download/v26.12.22/Xray-linux-64.zip"
+          echo "70d9c5eaee8950b117c1a00ee118ae1e65d3bfd4217c7447a4b37b0cb9d7d34e  /tmp/xray.zip" | sha256sum -c -
+          sudo unzip -q /tmp/xray.zip xray -d /usr/local/bin
+          sudo chmod 0755 /usr/local/bin/xray
+          xray version
+
+      - name: Typecheck and test
+        run: |
+          pnpm check
+          pnpm test
+
+      - name: Build static dashboard
+        run: pnpm build:static
+        env:
+          VITE_SEMKAVPN_STATIC: "true"
+          VITE_SEMKAVPN_BASE: "/SemkaVPN/"
+
+      - name: Refresh and write public pool artifacts
+        run: pnpm publish:static-vless
+        env:
+          SEMKAVPN_VLESS_SOURCES_JSON: ${{ secrets.SEMKAVPN_VLESS_SOURCES_JSON }}
+          SEMKAVPN_VLESS_REFRESH_MINUTES: "60"
+
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@v5
+        with:
+          enablement: true
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist/public
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

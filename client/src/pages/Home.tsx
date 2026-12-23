@@ -132,15 +132,29 @@ export default function Home() {
     let timer: number | undefined;
     const loadPool = async () => {
       try {
-        const statusResponse = await fetch("/api/vless/status", { cache: "no-store" });
+        const staticSite = import.meta.env.VITE_SEMKAVPN_STATIC === "true";
+        const cacheBust = staticSite ? `?t=${Date.now()}` : "";
+        const statusUrl = staticSite
+          ? `${import.meta.env.BASE_URL}api/vless/status.json${cacheBust}`
+          : "/api/vless/status";
+        const autoUrl = staticSite
+          ? `${import.meta.env.BASE_URL}api/vless/auto.json${cacheBust}`
+          : "/api/vless/auto";
+        const statusResponse = await fetch(statusUrl, { cache: "no-store" });
         if (!statusResponse.ok) throw new Error(`Pool status returned HTTP ${statusResponse.status}`);
         const status = await statusResponse.json() as VlessPoolStatus;
-        const autoResponse = await fetch("/api/vless/auto", { cache: "no-store" });
-        const automatic = autoResponse.ok ? await autoResponse.json() as VlessAutoServer : null;
+        const autoResponse = await fetch(autoUrl, { cache: "no-store" });
+        const automatic = autoResponse.ok ? await autoResponse.json() as VlessAutoServer | null : null;
+        const checkedAt = status.checkedAt ? Date.parse(status.checkedAt) : Number.NaN;
+        const ageMs = Date.now() - checkedAt;
+        const stale = status.stale || !Number.isFinite(checkedAt) || ageMs < 0 || ageMs > 90 * 60_000;
+        const safeStatus = stale
+          ? { ...status, stale: true, verifiedCount: 0, fastest: null, servers: [] }
+          : status;
         if (cancelled) return;
-        setPoolStatus(status);
-        setAutoServer(automatic);
-        setPoolError(status.lastError);
+        setPoolStatus(safeStatus);
+        setAutoServer(stale ? null : automatic);
+        setPoolError(safeStatus.lastError ?? (stale ? "The latest pool snapshot is older than 90 minutes; no servers are available." : null));
       } catch (error) {
         if (cancelled) return;
         setPoolStatus(null);
@@ -185,7 +199,10 @@ export default function Home() {
   const copySubscription = async () => {
     if (!poolStatus?.verifiedCount) return;
     try {
-      await navigator.clipboard.writeText(`${window.location.origin}/sub/auto`);
+      const subscriptionPath = import.meta.env.VITE_SEMKAVPN_STATIC === "true"
+        ? `${import.meta.env.BASE_URL}sub/auto.txt`
+        : "/sub/auto";
+      await navigator.clipboard.writeText(new URL(subscriptionPath, window.location.origin).toString());
       toast.success("HAPP subscription URL copied");
     } catch {
       toast.error("Clipboard access is unavailable");
