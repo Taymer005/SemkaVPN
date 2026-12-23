@@ -24,6 +24,7 @@ let refreshInFlight: Promise<VlessPoolSnapshot> | null = null;
 let refreshTimer: NodeJS.Timeout | null = null;
 let runtimeGeneration = 0;
 let runtimeStarted = false;
+let consecutiveFailures = 0;
 
 function isCurrentPoolFresh(): boolean {
   if (!currentPool.checkedAt) return false;
@@ -58,23 +59,30 @@ export function startVlessRefreshRuntime(intervalMinutes = 60): () => void {
   const generation = ++runtimeGeneration;
   const intervalMs = Math.max(1, Math.floor(intervalMinutes)) * 60_000;
 
-  const scheduleNext = () => {
+  const scheduleNext = (delayMs = intervalMs) => {
     if (runtimeGeneration !== generation) return;
     refreshTimer = setTimeout(() => {
       refreshTimer = null;
       void runCycle();
-    }, intervalMs);
+    }, delayMs);
     refreshTimer.unref?.();
   };
 
   const runCycle = async () => {
+    let succeeded = false;
     try {
       await refreshVlessRuntime();
+      succeeded = true;
+      consecutiveFailures = 0;
     } catch (error) {
+      consecutiveFailures = Math.min(consecutiveFailures + 1, 7);
       console.error("[SemkaVPN] VLESS refresh failed:", error);
     } finally {
-      // Schedule one full interval after the previous run completes; never overlap refreshes.
-      scheduleNext();
+      // Successful cycles stay hourly. Failures use bounded exponential backoff
+      // (1, 2, 4, 8, 16, 32, then at most 60 minutes) instead of waiting an hour
+      // after a temporary source or GeoIP outage. Cycles never overlap.
+      const retryDelayMs = Math.min(intervalMs, 60_000 * 2 ** Math.max(0, consecutiveFailures - 1));
+      scheduleNext(succeeded ? intervalMs : retryDelayMs);
     }
   };
 
@@ -84,6 +92,7 @@ export function startVlessRefreshRuntime(intervalMinutes = 60): () => void {
 
 export function stopVlessRefreshRuntime(): void {
   runtimeStarted = false;
+  consecutiveFailures = 0;
   runtimeGeneration += 1;
   if (refreshTimer) clearTimeout(refreshTimer);
   refreshTimer = null;
