@@ -9,6 +9,7 @@ export type VlessSource = {
   allowedProtocols: readonly ["vless"];
   allowedRegions?: readonly string[];
   deniedRegions?: readonly string[];
+  minRefreshMinutes?: number;
 };
 
 export type ParsedVlessNode = VlessNode & {
@@ -154,7 +155,7 @@ export function parseVlessPayload(payload: string, source: VlessSource): IngestR
 export function deduplicateVlessNodes(nodes: ParsedVlessNode[]): ParsedVlessNode[] {
   const seen = new Set<string>();
   return nodes.filter((node) => {
-    const key = [node.address.toLowerCase(), node.port, node.uuid.toLowerCase(), node.network, node.security, node.tlsServerName ?? "", node.path ?? "", node.publicKey ?? "", node.shortId ?? ""].join("|");
+    const key = [node.address.toLowerCase(), node.port, node.uuid.toLowerCase(), node.network, node.security, node.tlsServerName ?? "", node.path ?? "", node.flow ?? "", node.publicKey ?? "", node.shortId ?? ""].join("|");
     if (seen.has(key)) return false;
     seen.add(key);
     return true;
