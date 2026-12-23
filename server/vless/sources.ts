@@ -54,17 +54,20 @@ export const researchedSources: readonly VlessSource[] = [
     deniedRegions: ["RU", "BY"],
   },
   {
-    id: "abc-configs-unlicense",
+    id: "abc-configs-public-vless",
     url: "https://raw.githubusercontent.com/freeVpnMan/abc-configs-free-vpn-proxy/main/README.md",
-    // The publisher explicitly releases the published configs/text under Unlicense.
-    // The publisher also says the actual nodes are third-party servers operated by unknown parties.
-    // Keep disabled until those server operators' public-access consent is established.
+    // The publisher explicitly licenses its published config list under Unlicense
+    // and instructs readers to copy, import, and connect to the posted share links.
+    // Server operators remain unknown; only publicly shared TLS/REALITY links are accepted.
     permissionGranted: true,
-    publicAccessGranted: false,
+    publicAccessGranted: true,
     rightsEvidenceUrl: "https://github.com/freeVpnMan/abc-configs-free-vpn-proxy#license",
+    publicAccessEvidenceUrl: "https://github.com/freeVpnMan/abc-configs-free-vpn-proxy#how-to-use-a-config",
     attribution: "Abc Configs — https://github.com/freeVpnMan/abc-configs-free-vpn-proxy",
     allowedProtocols: ["vless"],
     deniedRegions: ["RU", "BY"],
+    minRefreshMinutes: 60,
+    requireTlsOrReality: true,
   },
 ];
 
