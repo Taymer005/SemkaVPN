@@ -209,17 +209,18 @@ export async function refreshVlessPool(
       return { sourceId: node.sourceId, rejection: "geo" as const };
     }
   });
-  const eligible = located.flatMap((result) => {
-    if ("entry" in result) {
+  const eligible: Array<{ node: ParsedVlessNode; country: string }> = [];
+  for (const result of located) {
+    if ("entry" in result && result.entry) {
       incrementSourceDiagnostic(result.sourceId, "geolocatedCount");
-      return [result.entry];
+      eligible.push(result.entry);
+      continue;
     }
     incrementSourceDiagnostic(
       result.sourceId,
       result.rejection === "region" ? "regionRejectedCount" : "geoErrorCount",
     );
-    return [];
-  });
+  }
 
   const checkNode = options.checkNode ?? ((node: VlessNode) =>
     checkVlessWithXray(node, { timeoutMs: options.probeTimeoutMs ?? 12_000 }));
