@@ -1,3 +1,6 @@
+import { lookup } from "node:dns/promises";
+import { isIP } from "node:net";
+import { isPublicIpAddress } from "./geo";
 import { parseVlessPayload, type IngestResult, type VlessSource } from "./ingest";
 
 /**
@@ -65,10 +68,32 @@ type ConfiguredSource = {
 function isHttpsUrl(value: unknown): value is string {
   if (typeof value !== "string") return false;
   try {
-    return new URL(value).protocol === "https:";
+    const url = new URL(value);
+    const hostname = url.hostname.replace(/^\\[|\\]$/g, "");
+    return url.protocol === "https:" &&
+      hostname.length > 0 &&
+      !url.username &&
+      !url.password &&
+      !url.hash &&
+      (isIP(hostname) === 0 || isPublicIpAddress(hostname));
   } catch {
     return false;
   }
+}
+
+async function resolveFeedAddresses(hostname: string): Promise<string[]> {
+  if (isIP(hostname) !== 0) return [hostname];
+  const resolved = await lookup(hostname, { all: true, verbatim: true });
+  return resolved.map((entry) => entry.address);
+}
+
+function sourceFailure(sourceId: string, reason: string): SourceFetchResult {
+  return {
+    fetched: false,
+    nodes: [],
+    rejected: [{ sourceId, reason }],
+    reason,
+  };
 }
 
 /**
@@ -144,6 +169,7 @@ export function getConfiguredVlessSources(
 export async function fetchApprovedVlessSource(
   source: VlessSource,
   fetchImpl: typeof fetch = fetch,
+  resolveAddresses: (hostname: string) => Promise<string[]> = resolveFeedAddresses,
 ): Promise<SourceFetchResult> {
   if (!source.permissionGranted) {
     return {
@@ -152,6 +178,22 @@ export async function fetchApprovedVlessSource(
       rejected: [{ sourceId: source.id, reason: "Source permission is not granted" }],
       reason: "disabled until endpoint publication rights are documented",
     };
+  }
+  let feedUrl: URL;
+  try {
+    feedUrl = new URL(source.url);
+  } catch {
+    return sourceFailure(source.id, "Source URL is invalid");
+  }
+  if (!isHttpsUrl(source.url)) return sourceFailure(source.id, "Source must use a public HTTPS URL without embedded credentials");
+  try {
+    const hostname = feedUrl.hostname.replace(/^\\[|\\]$/g, "");
+    const addresses = Array.from(new Set(await resolveAddresses(hostname)));
+    if (addresses.length === 0 || addresses.some((address) => !isPublicIpAddress(address))) {
+      return sourceFailure(source.id, "Source host resolves to a private, reserved, or non-public IP address");
+    }
+  } catch {
+    return sourceFailure(source.id, "Source host could not be resolved to public IP addresses");
   }
   const cacheKey = `${source.id}|${source.url}`;
   const minRefreshMs = Math.max(0, source.minRefreshMinutes ?? 0) * 60_000;
