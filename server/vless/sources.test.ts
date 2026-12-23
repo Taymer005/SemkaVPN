@@ -13,7 +13,7 @@ describe("VLESS source registry", () => {
   });
 
   it("fetches and parses only an explicitly approved source", async () => {
-    const source = { ...researchedSources[0], permissionGranted: true };
+    const source = { ...researchedSources[0], permissionGranted: true, publicAccessGranted: true };
     const uri = "vless://11111111-1111-4111-8111-111111111111@vpn.example.com:443?type=ws&security=tls&sni=vpn.example.com&path=%2Fedge#DE";
     const result = await fetchApprovedVlessSource(source, async () => response(uri), publicResolve);
     expect(result.fetched).toBe(true);
@@ -101,7 +101,7 @@ describe("VLESS source registry", () => {
   });
 
   it("rejects feeds that resolve to private addresses before making an HTTP request", async () => {
-    const source = { ...researchedSources[0], permissionGranted: true };
+    const source = { ...researchedSources[0], permissionGranted: true, publicAccessGranted: true };
     let fetchCalls = 0;
     const result = await fetchApprovedVlessSource(
       source,
@@ -117,7 +117,7 @@ describe("VLESS source registry", () => {
   });
 
   it("rejects oversized feeds before parsing", async () => {
-    const source = { ...researchedSources[0], permissionGranted: true };
+    const source = { ...researchedSources[0], permissionGranted: true, publicAccessGranted: true };
     const result = await fetchApprovedVlessSource(source, async () => response("small", { headers: { "content-length": "5000001" } }), publicResolve);
     expect(result.fetched).toBe(false);
     expect(result.reason).toContain("large");
