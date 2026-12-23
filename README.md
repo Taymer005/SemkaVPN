@@ -4,7 +4,7 @@ SemkaVPN is a mobile-first, **VLESS-only** VPN control plane. WireGuard, OpenVPN
 
 ## Current status
 
-The project includes a responsive dashboard, honest not-configured infrastructure states, a tested 60-minute UTC rotation engine, a background scheduler abstraction, VLESS URI/subscription builders, a universal VLESS/JSON/Base64 ingestion parser, a permission-gated source registry, a real Xray-to-HTTPS probe, TON wallet QR support, route manifest, health endpoint, Docker Compose, and Xray/VLESS deployment templates. It does not invent endpoints, UUIDs, domains, TLS/Reality keys, or working server links.
+The project includes a responsive dashboard, explicit not-configured infrastructure states, a 60-minute VLESS pool refresh runtime, VLESS URI/subscription builders, a VLESS/JSON/Base64 ingestion parser, a permission-gated source registry, a real Xray-to-HTTPS probe, TON wallet QR support, a route manifest, a health endpoint, Docker Compose, and Xray/VLESS deployment templates. The refresh runtime verifies configured sources; it does not provision servers, invent credentials, or force a connected client to switch servers.
 
 The production VLESS path still requires real VPS nodes running a VLESS-compatible server such as Xray, operator-provided endpoint/domain, port, UUID issuance, transport, TLS/Reality settings, health checks, subscription hosting, and a client refresh strategy. Deployment templates are in `deploy/`; they do not create or claim production nodes. Provider lifecycle planning and safe replacement logic are in `server/infrastructure/` and `deploy/providers.md`; provisioning remains fail-closed until a provider account, API credentials, and budget are explicitly configured. Until these exist, VLESS actions remain unavailable rather than pretending to work.
 
@@ -24,13 +24,13 @@ Five researched public feeds remain disabled until redistribution permission is 
  
 ## VLESS user flow
 
-For every active user, the backend will generate a unique `vless://` URI. The user can copy the URI, invoke an import action, copy the configuration, or scan a QR code containing the actual VLESS URI. The same user can receive a subscription URL whose base64-encoded VLESS list is regenerated when healthy servers or credentials change.
+`GET /api/vless/auto` returns the fastest node from the current verified pool. `GET /sub/auto` is a shared pool subscription containing all currently verified nodes, sorted by measured latency with the fastest first. The current implementation does not issue unique per-user UUIDs or private subscriptions. The dashboard can open the fastest VLESS link in HAPP or provide the subscription URL and QR code when a verified node exists.
 
 Compatible clients include v2rayNG, v2rayN, Hiddify, NekoBox, and other clients that support the selected VLESS transport and security settings. Import compatibility must be tested against the actual client and server profile before a configuration is marked ready.
 
 ## Rotation
 
-The background scheduler runs a 60-minute UTC reconciliation cycle, filters unhealthy nodes, avoids the previous node when alternatives exist, scores latency and load, supports immediate failover, and updates the user subscription output. If only one healthy node exists, it holds instead of faking a rotation. Event IDs and persisted state must make retries idempotent.
+The deployed backend performs an initial pool refresh at startup, then starts another refresh 60 minutes after the previous cycle completes (configurable with `SEMKAVPN_VLESS_REFRESH_MINUTES`). Each completed cycle replaces the published snapshot and sorts verified nodes by measured probe latency. The API's auto-selection points to the fastest node in that snapshot. This does not force HAPP or another client to reconnect or switch an already active connection; the client must refresh its subscription and apply the new selection according to its own behavior.
 
 ## Payment wallet
 
