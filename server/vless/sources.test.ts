@@ -19,6 +19,21 @@ describe("VLESS source registry", () => {
     expect(result.nodes).toHaveLength(1);
   });
 
+  it("caches a feed within its declared minimum refresh interval", async () => {
+    const source = { ...researchedSources[0], id: "cache-window-test", permissionGranted: true, minRefreshMinutes: 720 };
+    let calls = 0;
+    const fetchImpl = async () => {
+      calls += 1;
+      return response("vless://11111111-1111-4111-8111-111111111111@vpn.example.com:443?type=ws&security=tls&sni=vpn.example.com&path=%2Fedge#DE");
+    };
+    const first = await fetchApprovedVlessSource(source, fetchImpl);
+    const second = await fetchApprovedVlessSource(source, fetchImpl);
+    expect(first.fetched).toBe(true);
+    expect(second.fetched).toBe(true);
+    expect(calls).toBe(1);
+    expect(second.reason).toContain("cached");
+  });
+
   it("accepts only explicitly authorized HTTPS feeds and forces VLESS-only plus RU/BY exclusion", () => {
     const feeds = getConfiguredVlessSources(JSON.stringify([{
       id: "approved-partner-feed",
@@ -26,6 +41,7 @@ describe("VLESS source registry", () => {
       permissionGranted: true,
       rightsEvidenceUrl: "https://partner.example/terms",
       attribution: "Partner feed",
+      minRefreshMinutes: 720,
       allowedProtocols: ["vmess", "trojan"],
       deniedRegions: [],
     }]));
@@ -33,6 +49,18 @@ describe("VLESS source registry", () => {
     expect(custom?.permissionGranted).toBe(true);
     expect(custom?.allowedProtocols).toEqual(["vless"]);
     expect(custom?.deniedRegions).toEqual(["RU", "BY"]);
+    expect(custom?.minRefreshMinutes).toBe(720);
+  });
+
+  it("rejects invalid source refresh intervals", () => {
+    expect(() => getConfiguredVlessSources(JSON.stringify([{
+      id: "too-fast-feed",
+      url: "https://feed.example/vless.txt",
+      permissionGranted: true,
+      rightsEvidenceUrl: "https://feed.example/terms",
+      attribution: "Feed",
+      minRefreshMinutes: 5,
+    }]))).toThrow("minRefreshMinutes");
   });
 
   it("rejects custom feeds without explicit permission or rights evidence", () => {
