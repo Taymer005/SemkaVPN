@@ -61,6 +61,7 @@ export const researchedSources: readonly VlessSource[] = [
     // Server operators remain unknown; only publicly shared TLS/REALITY links are accepted.
     permissionGranted: true,
     publicAccessGranted: true,
+    publicAccessBasis: "publisher-public-share",
     rightsEvidenceUrl: "https://github.com/freeVpnMan/abc-configs-free-vpn-proxy#license",
     publicAccessEvidenceUrl: "https://github.com/freeVpnMan/abc-configs-free-vpn-proxy#how-to-use-a-config",
     attribution: "Abc Configs — https://github.com/freeVpnMan/abc-configs-free-vpn-proxy",
@@ -136,8 +137,9 @@ function sourceFailure(sourceId: string, reason: string): SourceFetchResult {
 /**
  * Additional feeds are operator-configured in SEMKAVPN_VLESS_SOURCES_JSON.
  * permissionGranted records feed-owner redistribution permission.
- * publicAccessGranted records server-operator permission for public end-user access.
- * Both require a separate public HTTPS evidence URL in configured feeds.
+ * publicAccessGranted records an auditable public-use basis. Built-in feeds may rely on
+ * explicit publisher instructions for public-share links; custom feeds must supply
+ * separate server-operator evidence and receive publicAccessBasis=operator-consent.
  */
 export function getConfiguredVlessSources(
   raw = process.env.SEMKAVPN_VLESS_SOURCES_JSON,
@@ -187,6 +189,7 @@ export function getConfiguredVlessSources(
         url: source.url,
         permissionGranted: true,
         publicAccessGranted: true,
+        publicAccessBasis: "operator-consent",
         rightsEvidenceUrl: source.rightsEvidenceUrl,
         publicAccessEvidenceUrl: source.publicAccessEvidenceUrl,
         attribution: source.attribution.trim(),
