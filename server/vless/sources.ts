@@ -155,7 +155,7 @@ export function getConfiguredVlessSources(
         throw new Error(`VLESS source ${source.id} must use an HTTPS feed URL`);
       }
       if (!isHttpsUrl(source.rightsEvidenceUrl)) {
-        throw new Error(`VLESS source ${source.id} must include an HTTPS feed-redistribution evidence URL`);
+        throw new Error(`VLESS source ${source.id} must include an HTTPS rights-evidence URL for feed redistribution`);
       }
       if (!isHttpsUrl(source.publicAccessEvidenceUrl)) {
         throw new Error(`VLESS source ${source.id} must include an HTTPS server-operator public-access evidence URL`);
