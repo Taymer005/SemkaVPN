@@ -28,7 +28,7 @@ All three endpoints use `Cache-Control: no-store`. The source diagnostics distin
 
 The repository includes five researched public feed candidates. They remain disabled by default because public visibility or an MIT/Apache/GPL license for the repository code does not establish a right to republish the underlying third-party proxy endpoints.
 
-To add feeds, set `SEMKAVPN_VLESS_SOURCES_JSON` in the backend deployment environment. It accepts up to 100 objects. Every source must use HTTPS and include a terms/evidence URL, attribution, and an explicit operator attestation that the feed owner permits automated retrieval and redistribution:
+To add feeds, set `SEMKAVPN_VLESS_SOURCES_JSON` in the backend deployment environment. It accepts up to 100 objects. Every source must use HTTPS and include attribution, two independent permission attestations, and two separate public HTTPS evidence URLs: one showing that the feed owner permits automated retrieval and redistribution, and another showing that the server operators permit public end-user access:
 
 ```json
 [
@@ -37,6 +37,7 @@ To add feeds, set `SEMKAVPN_VLESS_SOURCES_JSON` in the backend deployment enviro
     "url": "https://example.net/vless.txt",
     "permissionGranted": true,
     "rightsEvidenceUrl": "https://example.net/terms",
+    "publicAccessEvidenceUrl": "https://example.net/server-operator-consent",
     "attribution": "Example feed — https://example.net"
   },
   {
@@ -44,12 +45,17 @@ To add feeds, set `SEMKAVPN_VLESS_SOURCES_JSON` in the backend deployment enviro
     "url": "https://another.example/subscription",
     "permissionGranted": true,
     "rightsEvidenceUrl": "https://another.example/redistribution-policy",
+    "publicAccessEvidenceUrl": "https://another.example/operator-public-access",
     "attribution": "Another feed — https://another.example"
   }
 ]
 ```
 
-The loader forces `allowedProtocols: ["vless"]` and `deniedRegions: ["RU", "BY"]` regardless of extra fields supplied in JSON. Invalid feed definitions fail closed. The `permissionGranted` value is an operator attestation, not automatic legal verification of a source's terms.
+The loader forces `allowedProtocols: ["vless"]` and `deniedRegions: ["RU", "BY"]` regardless of extra fields supplied in JSON. Invalid feed definitions fail closed. `permissionGranted` and `publicAccessGranted` are separate operator attestations, and the loader requires separate HTTPS evidence URLs for both. The checks do not automatically verify the legal effect or completeness of the linked evidence.
+
+### Propose an authorized source
+
+Use the repository's [authorized VLESS feed issue form](../.github/ISSUE_TEMPLATE/authorized-vless-feed.yml) to submit the feed URL, attribution, and separate public evidence for redistribution and server-operator access. Do not post VLESS URIs, UUIDs, private keys, or full subscription contents in an issue. A proposal is not enabled automatically; a maintainer must review the evidence and add the approved entry to the deployment secret.
 
 ## Production image and deployment
 

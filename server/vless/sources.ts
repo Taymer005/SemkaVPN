@@ -67,6 +67,7 @@ type ConfiguredSource = {
   permissionGranted: true;
   publicAccessGranted: true;
   rightsEvidenceUrl: string;
+  publicAccessEvidenceUrl: string;
   attribution: string;
   minRefreshMinutes?: number;
 };
@@ -118,8 +119,9 @@ function sourceFailure(sourceId: string, reason: string): SourceFetchResult {
 
 /**
  * Additional feeds are operator-configured in SEMKAVPN_VLESS_SOURCES_JSON.
- * Setting permissionGranted=true is an explicit operator attestation that the
- * feed owner permits automated retrieval AND redistribution of endpoint data.
+ * permissionGranted records feed-owner redistribution permission.
+ * publicAccessGranted records server-operator permission for public end-user access.
+ * Both require a separate public HTTPS evidence URL in configured feeds.
  */
 export function getConfiguredVlessSources(
   raw = process.env.SEMKAVPN_VLESS_SOURCES_JSON,
@@ -153,7 +155,10 @@ export function getConfiguredVlessSources(
         throw new Error(`VLESS source ${source.id} must use an HTTPS feed URL`);
       }
       if (!isHttpsUrl(source.rightsEvidenceUrl)) {
-        throw new Error(`VLESS source ${source.id} must include an HTTPS rights-evidence URL`);
+        throw new Error(`VLESS source ${source.id} must include an HTTPS feed-redistribution evidence URL`);
+      }
+      if (!isHttpsUrl(source.publicAccessEvidenceUrl)) {
+        throw new Error(`VLESS source ${source.id} must include an HTTPS server-operator public-access evidence URL`);
       }
       if (typeof source.attribution !== "string" || source.attribution.trim().length < 3 || source.attribution.length > 300) {
         throw new Error(`VLESS source ${source.id} must include a short attribution`);
@@ -167,6 +172,7 @@ export function getConfiguredVlessSources(
         permissionGranted: true,
         publicAccessGranted: true,
         rightsEvidenceUrl: source.rightsEvidenceUrl,
+        publicAccessEvidenceUrl: source.publicAccessEvidenceUrl,
         attribution: source.attribution.trim(),
         ...(typeof source.minRefreshMinutes === "number" ? { minRefreshMinutes: source.minRefreshMinutes } : {}),
       });

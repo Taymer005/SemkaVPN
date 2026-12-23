@@ -10,7 +10,7 @@ The production VLESS path still requires real VPS nodes running a VLESS-compatib
 
 ## Source ingestion and verification
 
-`server/vless/ingest.ts` extracts VLESS URIs from raw text, Base64 subscriptions, and common JSON outbounds, validates transport/security parameters, applies region filters, and deduplicates nodes. `server/vless/sources.ts` contains researched public feeds, but every one is disabled until endpoint-level publication permission is documented. A repository license or public raw URL is not treated as permission to redistribute third-party IPs, UUIDs, domains, or Reality keys.
+`server/vless/ingest.ts` extracts VLESS URIs from raw text, Base64 subscriptions, and common JSON outbounds, validates transport/security parameters, applies region filters, and deduplicates nodes. `server/vless/sources.ts` contains researched public feeds, but every one is disabled until endpoint-level publication permission is documented. A repository license or public raw URL is not treated as permission to redistribute third-party IPs, UUIDs, domains, or Reality keys. Feed redistribution and public use of the underlying servers require separate operator attestations and separate HTTPS evidence URLs. Propose candidates through the [authorized feed issue form](.github/ISSUE_TEMPLATE/authorized-vless-feed.yml); never publish raw VLESS links or UUIDs in issues.
 
 `server/vless/xray-check.ts` starts a local Xray SOCKS5 inbound and runs an HTTPS probe through the VLESS outbound. A syntactically valid URI, an open TCP port, or a source's claimed latency never marks a node healthy. If Xray is unavailable or the HTTPS probe fails, the node remains unverified/failed. Research notes and the current source decisions are in `research-source-generators.md`, `research-source-aggregators.md`, `research-source-checkers.md`, and `research-source-hosting.md`.
 
@@ -24,7 +24,7 @@ Five researched public feeds remain disabled until redistribution permission is 
  
 ## VLESS user flow
 
-`GET /api/vless/auto` returns the fastest node from the current verified pool. `GET /sub/auto` is a shared pool subscription containing all currently verified nodes, sorted by measured latency with the fastest first. The current implementation does not issue unique per-user UUIDs or private subscriptions. The dashboard can open the fastest VLESS link in HAPP or provide the subscription URL and QR code when a verified node exists.
+`GET /api/vless/auto` returns the fastest node from the current verified pool. `GET /sub/auto` is a shared pool subscription containing all currently verified nodes, sorted by measured latency with the fastest first. The current implementation does not issue unique per-user UUIDs or private subscriptions. The dashboard can open the fastest VLESS link in HAPP and provides both a direct-node QR and a separate HAPP subscription QR when verified nodes exist.
 
 Compatible clients include v2rayNG, v2rayN, Hiddify, NekoBox, and other clients that support the selected VLESS transport and security settings. Import compatibility must be tested against the actual client and server profile before a configuration is marked ready.
 

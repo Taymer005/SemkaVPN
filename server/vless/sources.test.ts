@@ -53,6 +53,7 @@ describe("VLESS source registry", () => {
       url: "https://partner.example/vless.txt",
       permissionGranted: true, publicAccessGranted: true,
       rightsEvidenceUrl: "https://partner.example/terms",
+      publicAccessEvidenceUrl: "https://partner.example/server-operator-consent",
       attribution: "Partner feed",
       minRefreshMinutes: 720,
       allowedProtocols: ["vmess", "trojan"],
@@ -72,6 +73,7 @@ describe("VLESS source registry", () => {
       url: "https://feed.example/vless.txt",
       permissionGranted: true, publicAccessGranted: true,
       rightsEvidenceUrl: "https://feed.example/terms",
+      publicAccessEvidenceUrl: "https://feed.example/operator-consent",
       attribution: "Feed",
       minRefreshMinutes: 5,
     }]))).toThrow("minRefreshMinutes");
@@ -98,6 +100,14 @@ describe("VLESS source registry", () => {
       rightsEvidenceUrl: "https://feed.example/terms",
       attribution: "Feed",
     }]))).toThrow("public end-user access");
+    expect(() => getConfiguredVlessSources(JSON.stringify([{
+      id: "no-server-evidence",
+      url: "https://feed.example/vless.txt",
+      permissionGranted: true,
+      publicAccessGranted: true,
+      rightsEvidenceUrl: "https://feed.example/terms",
+      attribution: "Feed",
+    }]))).toThrow("server-operator public-access evidence");
   });
 
   it("rejects feeds that resolve to private addresses before making an HTTP request", async () => {
