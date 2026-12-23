@@ -29,6 +29,22 @@ describe("VLESS source ingestion", () => {
     expect(blocked.rejected[0].reason).toContain("permission");
   });
 
+  it("preserves REALITY TCP XTLS Vision flow", () => {
+    const visionUri = "vless://11111111-1111-4111-8111-111111111111@vpn.example.com:443?type=tcp&security=reality&sni=www.example.com&fp=firefox&pbk=public-key&sid=1234&flow=xtls-rprx-vision#Germany";
+    const result = parseVlessPayload(visionUri, source);
+    expect(result.nodes).toHaveLength(1);
+    expect(result.nodes[0].flow).toBe("xtls-rprx-vision");
+    expect(result.nodes[0].security).toBe("reality");
+    expect(result.nodes[0].network).toBe("tcp");
+  });
+
+  it("rejects invalid VLESS flow combinations", () => {
+    const invalidFlow = uri + "&flow=xtls-rprx-vision";
+    const result = parseVlessPayload(invalidFlow, source);
+    expect(result.nodes).toHaveLength(0);
+    expect(result.rejected[0].reason).toContain("requires TCP with REALITY");
+  });
+
   it("ignores untrusted country labels and rejects invalid VLESS parameters", () => {
     const claimedRussia = parseVlessPayload(uri.replace("&path=", "&country=RU&path="), source);
     expect(claimedRussia.nodes).toHaveLength(1);
