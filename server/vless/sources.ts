@@ -10,19 +10,6 @@ import { parseVlessPayload, type IngestResult, type VlessSource } from "./ingest
  */
 export const researchedSources: readonly VlessSource[] = [
   {
-    id: "abc-configs-unlicense",
-    url: "https://raw.githubusercontent.com/freeVpnMan/abc-configs-free-vpn-proxy/main/README.md",
-    // The publisher explicitly releases the published configs/text under Unlicense.
-    // The publisher also says the actual nodes are third-party servers operated by unknown parties.
-    // Keep disabled until those server operators' public-access consent is established.
-    permissionGranted: true,
-    publicAccessGranted: false,
-    rightsEvidenceUrl: "https://github.com/freeVpnMan/abc-configs-free-vpn-proxy#license",
-    attribution: "Abc Configs — https://github.com/freeVpnMan/abc-configs-free-vpn-proxy",
-    allowedProtocols: ["vless"],
-    deniedRegions: ["RU", "BY"],
-  },
-  {
     id: "tiagorrg-vless-checker",
     url: "https://tiagorrg.github.io/vless-checker/keys.json",
     permissionGranted: false,
@@ -63,6 +50,19 @@ export const researchedSources: readonly VlessSource[] = [
     publicAccessGranted: false,
     rightsEvidenceUrl: "https://github.com/0xRadikal/Free-v2ray-Configs",
     attribution: "0xRadikal/Free-v2ray-Configs — https://github.com/0xRadikal/Free-v2ray-Configs",
+    allowedProtocols: ["vless"],
+    deniedRegions: ["RU", "BY"],
+  },
+  {
+    id: "abc-configs-unlicense",
+    url: "https://raw.githubusercontent.com/freeVpnMan/abc-configs-free-vpn-proxy/main/README.md",
+    // The publisher explicitly releases the published configs/text under Unlicense.
+    // The publisher also says the actual nodes are third-party servers operated by unknown parties.
+    // Keep disabled until those server operators' public-access consent is established.
+    permissionGranted: true,
+    publicAccessGranted: false,
+    rightsEvidenceUrl: "https://github.com/freeVpnMan/abc-configs-free-vpn-proxy#license",
+    attribution: "Abc Configs — https://github.com/freeVpnMan/abc-configs-free-vpn-proxy",
     allowedProtocols: ["vless"],
     deniedRegions: ["RU", "BY"],
   },
