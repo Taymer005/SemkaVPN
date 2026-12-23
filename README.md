@@ -20,7 +20,7 @@ The deployed backend starts an initial refresh and then repeats every 60 minutes
 
 Endpoints: `/api/vless/status`, `/api/vless/auto`, and `/sub/auto` (base64 VLESS subscription for HAPP-compatible clients). The pool is refreshed as one snapshot; if no server passes checks, endpoints return an unavailable status rather than a fake config. Static Pages artifacts also fail closed: snapshots older than 90 minutes or with invalid/future timestamps publish no server links or subscription credentials.
 
-Five researched public feeds remain disabled until redistribution permission is explicitly attested. Add permitted feeds through `SEMKAVPN_VLESS_SOURCES_JSON`; format and policy are documented in [docs/vless-refresh.md](docs/vless-refresh.md). The Docker image includes a pinned Xray verifier. GitHub Actions validates the image; the hourly refresh itself runs in the deployed backend process.
+Five researched public feeds remain disabled for lack of feed-owner permission. A sixth candidate has an explicit Unlicense for its published config list, but underlying server-operator public access is unconfirmed, so it is also kept disabled and is never fetched. Add only feeds with both permissions through `SEMKAVPN_VLESS_SOURCES_JSON`; format and policy are documented in [docs/vless-refresh.md](docs/vless-refresh.md). The Docker image includes a pinned Xray verifier. GitHub Actions validates the image; the hourly refresh itself runs in the deployed backend process.
  
 ## VLESS user flow
 
