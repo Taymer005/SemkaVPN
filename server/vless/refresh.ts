@@ -12,8 +12,19 @@ export type VerifiedVlessNode = Omit<ParsedVlessNode, "verified" | "healthy" | "
   checkedAt: string;
 };
 
+export type VlessSourceDiagnostic = {
+  id: string;
+  state: "disabled" | "rejected" | "failed" | "empty" | "ready";
+  fetched: boolean;
+  candidateCount: number;
+  rejectedCount: number;
+  reason: string | null;
+};
+
 export type VlessPoolSnapshot = {
   checkedAt: string;
+  durationMs: number;
+  sourceDiagnostics: VlessSourceDiagnostic[];
   sourceCount: number;
   enabledSourceCount: number;
   fetchedSourceCount: number;
@@ -67,6 +78,7 @@ export async function refreshVlessPool(
   sources: readonly VlessSource[] = getConfiguredVlessSources(),
   options: RefreshVlessPoolOptions = {},
 ): Promise<VlessPoolSnapshot> {
+  const startedAt = Date.now();
   const checkedAt = (options.now?.() ?? new Date()).toISOString();
   const enabledSources = sources.filter((source) =>
     source.permissionGranted &&
@@ -82,6 +94,80 @@ export async function refreshVlessPool(
     } catch (error) {
       return sourceFailure(source, error instanceof Error ? error.message : "Source fetch failed");
     }
+  });
+
+  const fetchedBySource = new Map(enabledSources.map((source, index) => [source.id, fetched[index]]));
+  const sourceDiagnostics: VlessSourceDiagnostic[] = sources.map((source) => {
+    if (!source.permissionGranted) {
+      return {
+        id: source.id,
+        state: "disabled",
+        fetched: false,
+        candidateCount: 0,
+        rejectedCount: 0,
+        reason: "Publication permission is not confirmed; this feed remains disabled.",
+      };
+    }
+
+    const vlessOnly = source.allowedProtocols.length === 1 && source.allowedProtocols[0] === "vless";
+    let secureUrl = false;
+    try {
+      secureUrl = new URL(source.url).protocol === "https:";
+    } catch {
+      secureUrl = false;
+    }
+    if (!vlessOnly || !secureUrl) {
+      return {
+        id: source.id,
+        state: "rejected",
+        fetched: false,
+        candidateCount: 0,
+        rejectedCount: 0,
+        reason: "Only VLESS feeds on HTTPS URLs are accepted.",
+      };
+    }
+
+    const result = fetchedBySource.get(source.id);
+    if (!result) {
+      return {
+        id: source.id,
+        state: "failed",
+        fetched: false,
+        candidateCount: 0,
+        rejectedCount: 0,
+        reason: "The source was not processed during this refresh.",
+      };
+    }
+
+    const reason = result.reason ?? result.rejected[0]?.reason ?? null;
+    if (!result.fetched) {
+      return {
+        id: source.id,
+        state: "failed",
+        fetched: false,
+        candidateCount: 0,
+        rejectedCount: result.rejected.length,
+        reason: reason ?? "The feed could not be fetched.",
+      };
+    }
+    if (result.nodes.length === 0) {
+      return {
+        id: source.id,
+        state: "empty",
+        fetched: true,
+        candidateCount: 0,
+        rejectedCount: result.rejected.length,
+        reason: reason ?? "The feed contained no valid VLESS configurations.",
+      };
+    }
+    return {
+      id: source.id,
+      state: "ready",
+      fetched: true,
+      candidateCount: result.nodes.length,
+      rejectedCount: result.rejected.length,
+      reason: null,
+    };
   });
 
   const candidates = fetched.flatMap((result) => result.nodes);
@@ -134,6 +220,8 @@ export async function refreshVlessPool(
 
   return {
     checkedAt,
+    durationMs: Math.max(0, Date.now() - startedAt),
+    sourceDiagnostics,
     sourceCount: sources.length,
     enabledSourceCount: enabledSources.length,
     fetchedSourceCount: fetched.filter((result) => result.fetched).length,

@@ -15,6 +15,8 @@ const refreshMock = vi.mocked(refreshVlessPool);
 function snapshot(): VlessPoolSnapshot {
   return {
     checkedAt: new Date().toISOString(),
+    durationMs: 4,
+    sourceDiagnostics: [],
     sourceCount: 1,
     enabledSourceCount: 1,
     fetchedSourceCount: 1,
@@ -77,6 +79,8 @@ describe("VLESS refresh runtime", () => {
     await vi.advanceTimersByTimeAsync(1);
     expect(refreshMock).toHaveBeenCalledTimes(2);
     expect(getVlessRuntimeStatus().lastError).toBeNull();
+    expect(getVlessRuntimeStatus().lastAttemptStartedAt).not.toBeNull();
+    expect(getVlessRuntimeStatus().lastRefreshDurationMs).toBe(4);
   });
 
   it("does not start another refresh while the current refresh is still running", async () => {

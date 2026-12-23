@@ -47,8 +47,24 @@ type VlessStatusNode = {
   checkedAt: string;
 };
 
+type VlessSourceDiagnostic = {
+  id: string;
+  state: "disabled" | "rejected" | "failed" | "empty" | "ready";
+  fetched: boolean;
+  candidateCount: number;
+  rejectedCount: number;
+  reason: string | null;
+};
+
 type VlessPoolStatus = {
   checkedAt: string | null;
+  stale: boolean;
+  lastAttemptStartedAt: string | null;
+  nextRefreshAt: string | null;
+  refreshInProgress: boolean;
+  consecutiveFailures: number;
+  lastRefreshDurationMs: number;
+  sourceDiagnostics: VlessSourceDiagnostic[];
   sourceCount: number;
   enabledSourceCount: number;
   fetchedSourceCount: number;
@@ -93,6 +109,9 @@ export default function Home() {
   const lastRefreshText = poolStatus?.checkedAt
     ? new Date(poolStatus.checkedAt).toLocaleTimeString("en-GB", { timeZone: "UTC", hour: "2-digit", minute: "2-digit" }) + " UTC"
     : "Not checked";
+  const nextRefreshText = poolStatus?.nextRefreshAt
+    ? new Date(poolStatus.nextRefreshAt).toLocaleTimeString("en-GB", { timeZone: "UTC", hour: "2-digit", minute: "2-digit" }) + " UTC"
+    : poolStatus?.refreshInProgress ? "Refresh running" : "Not scheduled";
 
   const copyWallet = async () => {
     const value = PAYMENT_WALLET_ADDRESS;
@@ -124,6 +143,8 @@ export default function Home() {
         setPoolError(status.lastError);
       } catch (error) {
         if (cancelled) return;
+        setPoolStatus(null);
+        setAutoServer(null);
         setPoolError(error instanceof Error ? error.message : "Unable to load VLESS pool status");
       } finally {
         if (!cancelled) {
@@ -206,6 +227,39 @@ export default function Home() {
           <section className="hero-grid">
             <div className="status-hero"><div className="orbit orbit-one" /><div className="orbit orbit-two" /><div className="hero-top"><div><StatusPill tone={autoServer ? "green" : "amber"}>{autoServer ? "Fastest server selected" : poolLoading ? "Checking VLESS pool" : "No verified servers"}</StatusPill><h2>{autoServer ? "Fastest node ready" : poolLoading ? "Checking server pool" : "No active connection"}</h2><p>{autoServer ? `${autoServer.server.label} · ${autoServer.server.country} · ${autoServer.server.latencyMs} ms` : poolError ?? "No server has passed the real VLESS tunnel check yet."}</p></div><div className="signal-orb"><Signal size={25} /></div></div><div className="hero-divider" /><div className="hero-meta"><div><span>Fastest server</span><strong>{autoServer?.server.label ?? "—"}</strong></div><div><span>Last pool refresh</span><strong>{lastRefreshText}</strong></div><div><span>Protocol</span><strong>VLESS <small>only</small></strong></div></div><button className="primary-button" disabled={!autoServer} onClick={openFastest}><Zap size={16} fill="currentColor" /> Open fastest in HAPP <ArrowUpRight size={15} /></button></div>
             <div className="side-stack"><div className="metric-card"><div className="card-label"><span>Verified nodes</span><span className="label-icon"><Globe2 size={15} /></span></div><div className="metric-value">{poolStatus?.verifiedCount ?? 0} <small>/ {poolStatus?.candidateCount ?? 0}</small></div><p className="metric-note"><CircleAlert size={14} /> {poolStatus?.geolocatedCount ?? 0} passed geo filter</p></div><div className="metric-card"><div className="card-label"><span>Auto-selection</span><span className="label-icon"><Clock3 size={15} /></span></div><div className="metric-value metric-text">60 <small>min interval</small></div><p className="metric-note"><span className="mini-dot amber" /> Updates after every completed refresh</p></div></div>
+          </section>
+
+          <section className="activity-card" style={{ marginTop: 20 }}>
+            <div className="card-heading">
+              <div><p className="eyebrow">FEED SOURCES</p><h3>VLESS source diagnostics</h3></div>
+              <StatusPill tone={poolStatus?.stale ? "amber" : poolStatus?.enabledSourceCount ? "green" : "muted"}>
+                {poolStatus ? `${poolStatus.enabledSourceCount} / ${poolStatus.sourceCount} enabled` : "Loading"}
+              </StatusPill>
+            </div>
+            <p className="wallet-warning" style={{ marginTop: 8 }}>
+              {poolStatus
+                ? `${poolStatus.fetchedSourceCount} feeds fetched · ${poolStatus.candidateCount} candidates · ${poolStatus.verifiedCount} verified · next check: ${nextRefreshText}${poolStatus.lastRefreshDurationMs ? ` · last cycle: ${poolStatus.lastRefreshDurationMs} ms` : ""}${poolStatus.consecutiveFailures ? ` · retry failures: ${poolStatus.consecutiveFailures}` : ""}`
+                : poolError ?? "Waiting for the backend status endpoint."}
+              {poolStatus?.stale ? " · Pool snapshot is stale; no nodes are served." : ""}
+            </p>
+            <div style={{ display: "grid", gap: 10, marginTop: 16 }}>
+              {poolStatus?.sourceDiagnostics.map((source) => (
+                <div key={source.id} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 14, padding: "10px 0", borderTop: "1px solid rgba(148, 163, 184, 0.14)" }}>
+                  <div style={{ minWidth: 0 }}>
+                    <strong style={{ display: "block", fontSize: 13 }}>{source.id}</strong>
+                    <span style={{ display: "block", marginTop: 4, overflowWrap: "anywhere" }}>
+                      {source.reason ?? `${source.candidateCount} VLESS candidates parsed · ${source.rejectedCount} rejected`}
+                    </span>
+                  </div>
+                  <StatusPill tone={source.state === "ready" ? "green" : source.state === "disabled" ? "muted" : "amber"}>
+                    {source.state.replace("_", " ")}
+                  </StatusPill>
+                </div>
+              ))}
+              {!poolStatus?.sourceDiagnostics.length && (
+                <span>{poolStatus ? "No feed sources are configured." : "Source diagnostics are unavailable until the backend responds."}</span>
+              )}
+            </div>
           </section>
 
           <section className="section-header"><div><p className="eyebrow">OPERATIONS</p><h3>What needs your attention</h3></div><span className="section-count">2 items</span></section>

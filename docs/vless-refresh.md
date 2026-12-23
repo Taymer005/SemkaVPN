@@ -18,11 +18,11 @@ The first entry in the subscription and the `/api/vless/auto` result are always 
 
 ## Endpoints
 
-- `GET /api/vless/status` — counts, last refresh time, rejected count, fastest node metadata, and current verified list. UUIDs and link credentials are not included.
+- `GET /api/vless/status` — counts, last refresh time and duration, next refresh time, retry state, per-source state/reason, fastest node metadata, and current verified list. UUIDs and link credentials are not included.
 - `GET /api/vless/auto` — the fastest currently verified node, including an importable VLESS URI.
 - `GET /sub/auto` — base64-encoded VLESS subscription, fastest node first. Use this URL as the subscription URL in a compatible client such as HAPP.
 
-All three endpoints use `Cache-Control: no-store`.
+All three endpoints use `Cache-Control: no-store`. The source diagnostics distinguish disabled feeds (permission not confirmed), rejected definitions, fetch failures, empty feeds, and feeds that returned VLESS candidates. A null top-level `lastError` means the runtime itself completed the refresh; it does not mean every feed succeeded.
 
 ## Add many sources
 

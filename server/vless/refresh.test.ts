@@ -37,6 +37,7 @@ describe("hourly VLESS pool refresh", () => {
     });
 
     expect(result.verifiedCount).toBe(2);
+    expect(result.sourceDiagnostics[0]).toMatchObject({ state: "ready", fetched: true, candidateCount: 4 });
     expect(result.servers.map((node) => node.address)).toEqual(["fast.example", "slow.example"]);
     expect(result.fastest?.latencyMs).toBe(24);
     expect(result.subscription.length).toBeGreaterThan(0);
@@ -88,6 +89,11 @@ describe("hourly VLESS pool refresh", () => {
     });
     expect(calls).toBe(0);
     expect(result.enabledSourceCount).toBe(0);
+    expect(result.sourceDiagnostics[0]).toMatchObject({
+      state: "disabled",
+      fetched: false,
+      reason: expect.stringContaining("Publication permission is not confirmed"),
+    });
     expect(result.verifiedCount).toBe(0);
     expect(result.fastest).toBeNull();
   });

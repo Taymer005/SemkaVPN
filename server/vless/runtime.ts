@@ -5,6 +5,8 @@ const MAX_POOL_AGE_MS = 90 * 60_000;
 
 const EMPTY_POOL: VlessPoolSnapshot = {
   checkedAt: "",
+  durationMs: 0,
+  sourceDiagnostics: [],
   sourceCount: 0,
   enabledSourceCount: 0,
   fetchedSourceCount: 0,
@@ -25,6 +27,8 @@ let refreshTimer: NodeJS.Timeout | null = null;
 let runtimeGeneration = 0;
 let runtimeStarted = false;
 let consecutiveFailures = 0;
+let lastAttemptStartedAt: string | null = null;
+let nextRefreshAt: string | null = null;
 
 function isCurrentPoolFresh(): boolean {
   if (!currentPool.checkedAt) return false;
@@ -35,6 +39,7 @@ function isCurrentPoolFresh(): boolean {
 
 export async function refreshVlessRuntime(): Promise<VlessPoolSnapshot> {
   if (refreshInFlight) return refreshInFlight;
+  lastAttemptStartedAt = new Date().toISOString();
   refreshInFlight = refreshVlessPool()
     .then((snapshot) => {
       currentPool = snapshot;
@@ -61,8 +66,10 @@ export function startVlessRefreshRuntime(intervalMinutes = 60): () => void {
 
   const scheduleNext = (delayMs = intervalMs) => {
     if (runtimeGeneration !== generation) return;
+    nextRefreshAt = new Date(Date.now() + delayMs).toISOString();
     refreshTimer = setTimeout(() => {
       refreshTimer = null;
+      nextRefreshAt = null;
       void runCycle();
     }, delayMs);
     refreshTimer.unref?.();
@@ -93,6 +100,7 @@ export function startVlessRefreshRuntime(intervalMinutes = 60): () => void {
 export function stopVlessRefreshRuntime(): void {
   runtimeStarted = false;
   consecutiveFailures = 0;
+  nextRefreshAt = null;
   runtimeGeneration += 1;
   if (refreshTimer) clearTimeout(refreshTimer);
   refreshTimer = null;
@@ -103,6 +111,12 @@ export function getVlessRuntimeStatus() {
   return {
     checkedAt: currentPool.checkedAt || null,
     stale: !fresh,
+    lastAttemptStartedAt,
+    nextRefreshAt,
+    refreshInProgress: Boolean(refreshInFlight),
+    consecutiveFailures,
+    lastRefreshDurationMs: currentPool.durationMs,
+    sourceDiagnostics: currentPool.sourceDiagnostics,
     sourceCount: currentPool.sourceCount,
     enabledSourceCount: currentPool.enabledSourceCount,
     fetchedSourceCount: currentPool.fetchedSourceCount,
