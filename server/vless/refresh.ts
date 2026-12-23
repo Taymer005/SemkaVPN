@@ -14,7 +14,7 @@ export type VerifiedVlessNode = Omit<ParsedVlessNode, "verified" | "healthy" | "
 
 export type VlessSourceDiagnostic = {
   id: string;
-  state: "disabled" | "rejected" | "failed" | "empty" | "parsed;
+  state: "disabled" | "rejected" | "failed" | "empty" | "parsed";
   fetched: boolean;
   candidateCount: number;
   rejectedCount: number;
