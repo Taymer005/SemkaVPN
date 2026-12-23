@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { geolocateVlessHost, isPublicIpAddress } from "./geo";
+import { geolocateVlessEndpoint, geolocateVlessHost, isPublicIpAddress } from "./geo";
 
 describe("VLESS endpoint geolocation", () => {
   it("accepts public IP addresses and rejects private or reserved ranges", () => {
@@ -30,6 +30,29 @@ describe("VLESS endpoint geolocation", () => {
       fetchImpl: fetchImpl as unknown as typeof fetch,
     })).rejects.toThrow("private or non-public");
     expect(fetchImpl).not.toHaveBeenCalled();
+  });
+
+  it("returns a pinned public IP together with the verified country", async () => {
+    const endpoint = await geolocateVlessEndpoint("node.example", {
+      resolveAddresses: async () => ["2606:4700:4700::1111", "1.1.1.1"],
+      fetchImpl: async (input) => {
+        const url = String(input);
+        const country = url.includes("2606:4700:4700") ? "DE" : "DE";
+        return new Response(JSON.stringify({ success: true, country_code: country }), { status: 200 });
+      },
+    });
+    expect(endpoint).toEqual({ address: "1.1.1.1", country: "DE" });
+  });
+
+  it("fails closed when DNS answers span multiple countries", async () => {
+    await expect(geolocateVlessEndpoint("split.example", {
+      resolveAddresses: async () => ["8.8.8.8", "1.1.1.1"],
+      fetchImpl: async (input) => {
+        const address = String(input);
+        const country = address.includes("8.8.8.8") ? "US" : "AU";
+        return new Response(JSON.stringify({ success: true, country_code: country }), { status: 200 });
+      },
+    })).rejects.toThrow("multiple countries");
   });
 
   it("fails closed when the geolocation service cannot establish a country", async () => {
