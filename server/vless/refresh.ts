@@ -163,7 +163,7 @@ export async function refreshVlessPool(
     }
     return {
       id: source.id,
-      state: "parsed,
+      state: "parsed",
       fetched: true,
       candidateCount: result.nodes.length,
       rejectedCount: result.rejected.length,
