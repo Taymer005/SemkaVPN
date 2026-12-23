@@ -49,7 +49,7 @@ type VlessStatusNode = {
 
 type VlessSourceDiagnostic = {
   id: string;
-  state: "disabled" | "rejected" | "failed" | "empty" | "ready";
+  state: "disabled" | "rejected" | "failed" | "empty" | "parsed";
   fetched: boolean;
   candidateCount: number;
   rejectedCount: number;
@@ -268,7 +268,7 @@ export default function Home() {
                       {source.reason ?? `${source.candidateCount} VLESS candidates parsed · ${source.rejectedCount} rejected`}
                     </span>
                   </div>
-                  <StatusPill tone={source.state === "ready" ? "green" : source.state === "disabled" ? "muted" : "amber"}>
+                  <StatusPill tone={source.state === "disabled" ? "muted" : source.state === "parsed" ? "amber" : "amber"}>
                     {source.state.replace("_", " ")}
                   </StatusPill>
                 </div>

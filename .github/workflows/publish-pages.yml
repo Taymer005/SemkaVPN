@@ -56,22 +56,21 @@ jobs:
           pnpm check
           pnpm test
 
+      - name: Configure GitHub Pages
+        id: pages
+        uses: actions/configure-pages@v5
+
       - name: Build static dashboard
         run: pnpm build:static
         env:
           VITE_SEMKAVPN_STATIC: "true"
-          VITE_SEMKAVPN_BASE: "/SemkaVPN/"
+          VITE_SEMKAVPN_BASE: ${{ steps.pages.outputs.base_path }}/
 
       - name: Refresh and write public pool artifacts
         run: pnpm publish:static-vless
         env:
           SEMKAVPN_VLESS_SOURCES_JSON: ${{ secrets.SEMKAVPN_VLESS_SOURCES_JSON }}
           SEMKAVPN_VLESS_REFRESH_MINUTES: "60"
-
-      - name: Configure GitHub Pages
-        uses: actions/configure-pages@v5
-        with:
-          enablement: true
 
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3

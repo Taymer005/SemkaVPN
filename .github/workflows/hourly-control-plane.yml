@@ -48,6 +48,23 @@ jobs:
       - name: Build
         run: pnpm build
 
+      - name: Validate GitHub Pages static output
+        run: |
+          VITE_SEMKAVPN_STATIC=true VITE_SEMKAVPN_BASE=/SemkaVPN/ pnpm build:static
+          pnpm publish:static-vless
+          node --input-type=module <<'NODE'
+          import { readFileSync } from "node:fs";
+          const status = JSON.parse(readFileSync("dist/public/api/vless/status.json", "utf8"));
+          const automatic = JSON.parse(readFileSync("dist/public/api/vless/auto.json", "utf8"));
+          const subscription = readFileSync("dist/public/sub/auto.txt", "utf8");
+          if (status.verifiedCount !== 0 || automatic !== null || subscription !== "") {
+            throw new Error("Unapproved or unverified VLESS nodes must never enter the default static artifact");
+          }
+          if (!Array.isArray(status.sourceDiagnostics) || status.sourceDiagnostics.length === 0) {
+            throw new Error("The static status artifact must include the disabled source diagnostics");
+          }
+          NODE
+
       - name: Build production Docker image (includes pinned Xray verifier)
         run: docker build --tag semkavpn:ci .
 

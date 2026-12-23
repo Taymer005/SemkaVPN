@@ -14,7 +14,7 @@ export type VerifiedVlessNode = Omit<ParsedVlessNode, "verified" | "healthy" | "
 
 export type VlessSourceDiagnostic = {
   id: string;
-  state: "disabled" | "rejected" | "failed" | "empty" | "ready";
+  state: "disabled" | "rejected" | "failed" | "empty" | "parsed;
   fetched: boolean;
   candidateCount: number;
   rejectedCount: number;
@@ -163,7 +163,7 @@ export async function refreshVlessPool(
     }
     return {
       id: source.id,
-      state: "ready",
+      state: "parsed,
       fetched: true,
       candidateCount: result.nodes.length,
       rejectedCount: result.rejected.length,

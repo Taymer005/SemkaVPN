@@ -62,7 +62,7 @@ The active server pool is held in process memory. A restart immediately triggers
 
 ## Free static publishing with GitHub Pages
 
-The `Publish SemkaVPN to GitHub Pages` workflow can publish the dashboard and the current VLESS pool without a permanently running VPS. It runs on the default branch once per hour and can also be started manually. GitHub Pages must be enabled for the repository; the workflow requests the GitHub Actions publishing mode.
+The `Publish SemkaVPN to GitHub Pages` workflow can publish the dashboard and the current VLESS pool without a permanently running VPS. It runs on the default branch once per hour and can also be started manually. One-time setup is required in repository settings: open **Settings → Pages** and choose **GitHub Actions** as the build and deployment source. The workflow does not attempt to enable Pages because GitHub's built-in `GITHUB_TOKEN` cannot grant that repository-level permission.
 
 The workflow installs the pinned Xray verifier, builds the dashboard for the repository project-page path, refreshes the pool, and writes three public artifacts:
 
@@ -70,6 +70,6 @@ The workflow installs the pinned Xray verifier, builds the dashboard for the rep
 - `api/vless/auto.json` — the fastest verified VLESS link, or JSON `null` when none exists.
 - `sub/auto.txt` — the base64 VLESS subscription, empty when no nodes passed verification.
 
-The published site and subscription are public to anyone on the internet. A VLESS subscription contains connection credentials; never add a feed unless its owner explicitly permits redistribution and public end-user access, and never publish a private or personal node. Anyone who obtains a public subscription can copy its configurations. The UI hides any snapshot older than 90 minutes; failed refreshes publish an empty pool rather than leaving old configurations presented as current.
+The published site and subscription are public to anyone on the internet. A VLESS subscription contains connection credentials; never add a feed unless its owner explicitly permits redistribution and public end-user access, and never publish a private or personal node. Anyone who obtains a public subscription can copy its configurations. The UI hides any snapshot older than 90 minutes; failed refreshes publish an empty pool rather than leaving old configurations presented as current. A client that has already downloaded a subscription may retain cached entries until its next successful update; static hosting cannot remotely erase a copy already held by a client.
 
 No feed is enabled by default. The five researched candidates remain disabled. Add only feeds for which the source owner and relevant server operators permit public redistribution and end-user access. Store approved feed definitions in the repository Actions secret `SEMKAVPN_VLESS_SOURCES_JSON`; the static artifact itself is still public. This workflow does not provision servers, and a successful Pages deployment does not mean that any VLESS node exists or is working.
