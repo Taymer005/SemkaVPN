@@ -71,6 +71,7 @@ function sourceFailure(source: VlessSource, reason: string) {
     fetched: false,
     nodes: [] as ParsedVlessNode[],
     rejected: [{ sourceId: source.id, reason }],
+    reason,
   };
 }
 
