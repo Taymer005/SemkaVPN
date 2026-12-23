@@ -77,7 +77,7 @@ jobs:
             if (!automatic?.server?.uri?.startsWith("vless://") || !subscription) {
               throw new Error("A non-empty verified pool must publish a VLESS auto selection and subscription");
             }
-            const uris = Buffer.from(subscription, "base64").toString("utf8").split(/\\r?\\n/).filter(Boolean);
+            const uris = Buffer.from(subscription, "base64").toString("utf8").split(/\r?\n/).filter(Boolean);
             if (uris.length !== status.verifiedCount || uris.some((uri) => !uri.startsWith("vless://"))) {
               throw new Error("The HAPP subscription must contain exactly the verified VLESS nodes");
             }
