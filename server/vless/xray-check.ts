@@ -49,7 +49,7 @@ function xrayConfig(node: VlessNode, socksPort: number): Record<string, unknown>
     log: { loglevel: "none" },
     inbounds: [{ listen: "127.0.0.1", port: socksPort, protocol: "socks", settings: { auth: "noauth", udp: false } }],
     outbounds: [
-      { protocol: "vless", settings: { vnext: [{ address: node.address, port: node.port, users: [{ id: node.uuid, encryption: "none" }] }] }, streamSettings },
+      { protocol: "vless", settings: { vnext: [{ address: node.address, port: node.port, users: [{ id: node.uuid, encryption: "none", ...(node.flow ? { flow: node.flow } : {}) }] }] }, streamSettings },
       { protocol: "freedom", tag: "direct" },
     ],
   };
