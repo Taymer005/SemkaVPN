@@ -15,6 +15,9 @@ export type VerifiedVlessNode = Omit<ParsedVlessNode, "verified" | "healthy" | "
 export type VlessSourceDiagnostic = {
   id: string;
   state: "disabled" | "rejected" | "failed" | "empty" | "parsed";
+  publicAccessBasis: "operator-consent" | "publisher-public-share" | null;
+  attribution: string | null;
+  trustWarning: string | null;
   fetched: boolean;
   candidateCount: number;
   rejectedCount: number;
@@ -100,6 +103,9 @@ function createSourceDiagnostic(
   return {
     id: source.id,
     state,
+    publicAccessBasis: source.publicAccessBasis ?? (source.publicAccessGranted ? "operator-consent" : null),
+    attribution: source.attribution ?? null,
+    trustWarning: source.trustWarning ?? null,
     fetched,
     candidateCount: 0,
     rejectedCount: 0,
