@@ -5,6 +5,8 @@ export type VlessSource = {
   url: string;
   permissionGranted: boolean;
   publicAccessGranted: boolean;
+  /** Whether access is based on server-owner consent or on an explicitly published public share link. */
+  publicAccessBasis?: "operator-consent" | "publisher-public-share";
   rightsEvidenceUrl?: string;
   publicAccessEvidenceUrl?: string;
   attribution?: string;
