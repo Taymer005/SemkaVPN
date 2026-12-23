@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { fetchApprovedVlessSource, getConfiguredVlessSources, researchedSources } from "./sources";
 
 const response = (body: string, init: ResponseInit = {}) => new Response(body, { status: 200, headers: { "content-type": "text/plain" }, ...init });
+const publicResolve = async () => ["1.1.1.1"];
 
 describe("VLESS source registry", () => {
   it("keeps researched third-party sources disabled until permission is granted", async () => {
@@ -14,7 +15,7 @@ describe("VLESS source registry", () => {
   it("fetches and parses only an explicitly approved source", async () => {
     const source = { ...researchedSources[0], permissionGranted: true };
     const uri = "vless://11111111-1111-4111-8111-111111111111@vpn.example.com:443?type=ws&security=tls&sni=vpn.example.com&path=%2Fedge#DE";
-    const result = await fetchApprovedVlessSource(source, async () => response(uri));
+    const result = await fetchApprovedVlessSource(source, async () => response(uri), publicResolve);
     expect(result.fetched).toBe(true);
     expect(result.nodes).toHaveLength(1);
   });
@@ -26,8 +27,8 @@ describe("VLESS source registry", () => {
       calls += 1;
       return response("vless://11111111-1111-4111-8111-111111111111@vpn.example.com:443?type=ws&security=tls&sni=vpn.example.com&path=%2Fedge#DE");
     };
-    const first = await fetchApprovedVlessSource(source, fetchImpl);
-    const second = await fetchApprovedVlessSource(source, fetchImpl);
+    const first = await fetchApprovedVlessSource(source, fetchImpl, publicResolve);
+    const second = await fetchApprovedVlessSource(source, fetchImpl, publicResolve);
     expect(first.fetched).toBe(true);
     expect(second.fetched).toBe(true);
     expect(calls).toBe(1);
@@ -79,9 +80,25 @@ describe("VLESS source registry", () => {
     }]))).toThrow("rights-evidence");
   });
 
+  it("rejects feeds that resolve to private addresses before making an HTTP request", async () => {
+    const source = { ...researchedSources[0], permissionGranted: true };
+    let fetchCalls = 0;
+    const result = await fetchApprovedVlessSource(
+      source,
+      async () => {
+        fetchCalls += 1;
+        return response("vless://unused");
+      },
+      async () => ["1.1.1.1", "127.0.0.1"],
+    );
+    expect(result.fetched).toBe(false);
+    expect(result.reason).toContain("private");
+    expect(fetchCalls).toBe(0);
+  });
+
   it("rejects oversized feeds before parsing", async () => {
     const source = { ...researchedSources[0], permissionGranted: true };
-    const result = await fetchApprovedVlessSource(source, async () => response("small", { headers: { "content-length": "5000001" } }));
+    const result = await fetchApprovedVlessSource(source, async () => response("small", { headers: { "content-length": "5000001" } }), publicResolve);
     expect(result.fetched).toBe(false);
     expect(result.reason).toContain("large");
   });
