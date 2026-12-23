@@ -12,24 +12,26 @@ describe("VLESS source registry", () => {
     expect(result.rejected[0].reason).toContain("permission");
   });
 
-  it("keeps the Unlicense feed disabled until server-operator access is authorized", async () => {
-    const source = researchedSources.find((item) => item.id === "abc-configs-unlicense");
+  it("imports publicly shared VLESS links under the source Unlicense but rejects plaintext nodes", async () => {
+    const source = researchedSources.find((item) => item.id === "abc-configs-public-vless");
     expect(source).toBeDefined();
-    if (!source) throw new Error("Unlicense candidate missing from source registry");
+    if (!source) throw new Error("Public VLESS source missing from source registry");
 
     expect(source.permissionGranted).toBe(true);
-    expect(source.publicAccessGranted).toBe(false);
+    expect(source.publicAccessGranted).toBe(true);
     expect(source.rightsEvidenceUrl).toContain("#license");
+    expect(source.publicAccessEvidenceUrl).toContain("#how-to-use-a-config");
+    expect(source.requireTlsOrReality).toBe(true);
 
-    let fetchCalls = 0;
-    const result = await fetchApprovedVlessSource(source, async () => {
-      fetchCalls += 1;
-      return response("vless://must-not-be-fetched");
-    }, publicResolve);
+    const plaintext = "vless://11111111-1111-4111-8111-111111111111@plain.example:443?type=tcp&security=none#plain";
+    const tls = "vless://22222222-2222-4222-8222-222222222222@tls.example:443?type=tcp&security=tls&sni=tls.example#TLS";
+    const result = await fetchApprovedVlessSource(source, async () => response(plaintext + "\\n" + tls), publicResolve);
 
-    expect(result.fetched).toBe(false);
-    expect(result.reason).toContain("public access");
-    expect(fetchCalls).toBe(0);
+    expect(result.fetched).toBe(true);
+    expect(result.nodes).toHaveLength(1);
+    expect(result.nodes[0].security).toBe("tls");
+    expect(result.nodes[0].address).toBe("tls.example");
+    expect(result.rejected.some((item) => item.reason.includes("TLS or REALITY"))).toBe(true);
   });
 
   it("fetches and parses only an explicitly approved source", async () => {
