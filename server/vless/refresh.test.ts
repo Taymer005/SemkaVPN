@@ -44,6 +44,25 @@ describe("hourly VLESS pool refresh", () => {
     expect(result.subscription.length).toBeGreaterThan(0);
   });
 
+  it("reports malformed source URLs instead of aborting the entire refresh", async () => {
+    let calls = 0;
+    const malformedSource = { ...sources[0], id: "malformed-url", url: "https://[" };
+    const result = await refreshVlessPool([malformedSource], {
+      fetchImpl: async () => {
+        calls += 1;
+        return new Response("", { status: 200 });
+      },
+    });
+
+    expect(calls).toBe(0);
+    expect(result.enabledSourceCount).toBe(0);
+    expect(result.sourceDiagnostics[0]).toMatchObject({
+      state: "rejected",
+      fetched: false,
+      reason: "Only VLESS feeds on HTTPS URLs are accepted.",
+    });
+  });
+
   it("does not fetch feeds unless server-operator public access is confirmed", async () => {
     let calls = 0;
     const result = await refreshVlessPool([{ ...sources[0], publicAccessGranted: false }], {

@@ -71,6 +71,16 @@ async function mapConcurrent<T, R>(items: readonly T[], limit: number, mapper: (
   return results;
 }
 
+function isEnabledVlessSource(source: VlessSource): boolean {
+  if (!source.permissionGranted || !source.publicAccessGranted) return false;
+  if (source.allowedProtocols.length !== 1 || source.allowedProtocols[0] !== "vless") return false;
+  try {
+    return new URL(source.url).protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
 function sourceFailure(source: VlessSource, reason: string) {
   return {
     fetched: false,
@@ -108,13 +118,7 @@ export async function refreshVlessPool(
 ): Promise<VlessPoolSnapshot> {
   const startedAt = Date.now();
   const checkedAt = (options.now?.() ?? new Date()).toISOString();
-  const enabledSources = sources.filter((source) =>
-    source.permissionGranted &&
-    source.publicAccessGranted &&
-    source.allowedProtocols.length === 1 &&
-    source.allowedProtocols[0] === "vless" &&
-    new URL(source.url).protocol === "https:"
-  );
+  const enabledSources = sources.filter(isEnabledVlessSource);
   const fetchImpl = options.fetchImpl ?? fetch;
 
   const fetched = await mapConcurrent(enabledSources, options.fetchConcurrency ?? 4, async (source) => {
