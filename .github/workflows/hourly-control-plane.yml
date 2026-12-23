@@ -1,4 +1,4 @@
-name: Hourly control-plane checks
+name: Control-plane CI
 
 on:
   workflow_dispatch:
