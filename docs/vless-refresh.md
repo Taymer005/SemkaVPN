@@ -26,7 +26,7 @@ All three endpoints use `Cache-Control: no-store`. The source diagnostics distin
 
 ## Add many sources
 
-The repository includes five researched public feed candidates. They remain disabled by default because public visibility or an MIT/Apache/GPL license for the repository code does not establish a right to republish the underlying third-party proxy endpoints.
+The repository includes six researched feed candidates. Five have no confirmed feed-redistribution permission and remain disabled. One additional candidate, Abc Configs, explicitly releases its published README/config text under The Unlicense, but says the actual servers are operated by unknown third parties; its feed-redistribution permission is recorded while server-operator public-access permission remains false, so it is not fetched or published. A license for a feed snapshot does not grant permission from the operators of the underlying VPN servers.
 
 To add feeds, set `SEMKAVPN_VLESS_SOURCES_JSON` in the backend deployment environment. It accepts up to 100 objects. Every source must use HTTPS and include attribution, two independent permission attestations, and two separate public HTTPS evidence URLs: one showing that the feed owner permits automated retrieval and redistribution, and another showing that the server operators permit public end-user access:
 
