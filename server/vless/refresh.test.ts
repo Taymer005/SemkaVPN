@@ -41,6 +41,23 @@ describe("hourly VLESS pool refresh", () => {
     expect(result.subscription.length).toBeGreaterThan(0);
   });
 
+  it("uses the exact geolocated IP for the Xray probe and published node", async () => {
+    const payload = "vless://" + uuid + "@node.example:443?type=tcp&security=none#Pinned";
+    let probedAddress = "";
+    const result = await refreshVlessPool(sources, {
+      fetchImpl: async () => new Response(payload, { status: 200 }),
+      geolocate: async () => ({ country: "DE", address: "203.0.113.8" }),
+      checkNode: async (node) => {
+        probedAddress = node.address;
+        return { status: "verified", reason: "test", probeUrl: "https://probe.example/", latencyMs: 21 };
+      },
+    });
+    // 203.0.113.0/24 is reserved and never accepted by the real GeoIP layer;
+    // this fixture only proves that the refresh pipeline passes through its supplied pin.
+    expect(probedAddress).toBe("203.0.113.8");
+    expect(result.servers[0].address).toBe("203.0.113.8");
+  });
+
   it("keeps the Russia and Belarus block mandatory even when extra regions are denied", async () => {
     const payload = "vless://" + uuid + "@blocked.example:443?type=tcp&security=none#Blocked";
     const result = await refreshVlessPool(sources, {
