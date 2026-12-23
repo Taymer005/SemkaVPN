@@ -82,9 +82,11 @@ function fromVlessUri(uri: string, sourceId: string, index: number): ParsedVless
     publicKey: asString(parsed.searchParams.get("pbk")),
     shortId: asString(parsed.searchParams.get("sid")),
     fingerprint: asString(parsed.searchParams.get("fp")),
+    flow: asString(parsed.searchParams.get("flow")) as VlessNode["flow"],
   };
   if (security === "tls" && !node.tlsServerName) throw new Error("TLS SNI is missing");
-  if (security === "reality" && (!node.publicKey || !node.shortId || !node.tlsServerName)) throw new Error("Reality parameters are incomplete");
+  if (security === "reality" && (!node.publicKey || !node.shortId || !node.tlsServerName || !node.fingerprint)) throw new Error("Reality parameters are incomplete");
+  if (node.flow && (node.flow !== "xtls-rprx-vision" || security !== "reality" || network !== "tcp")) throw new Error("Unsupported VLESS flow; XTLS Vision requires TCP with REALITY");
   if (network === "ws" && !node.path) throw new Error("WebSocket path is missing");
   if (network === "grpc" && !node.serviceName) throw new Error("gRPC service name is missing");
   return node;
@@ -109,6 +111,7 @@ function jsonVlessUris(value: unknown): string[] {
       if (typeof tls.public_key === "string") query.set("pbk", tls.public_key);
       if (typeof tls.short_id === "string") query.set("sid", tls.short_id);
     }
+    if (item.flow === "xtls-rprx-vision") query.set("flow", "xtls-rprx-vision");
     const transport = item.transport as Record<string, unknown> | undefined;
     if (transport?.type === "ws") {
       query.set("type", "ws");
