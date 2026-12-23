@@ -15,6 +15,12 @@ const node = {
 };
 
 describe("Xray VLESS checker", () => {
+  it("rejects non-HTTPS health-check URLs before starting subprocesses", async () => {
+    const result = await checkVlessWithXray(node, { probeUrl: "http://127.0.0.1/admin" });
+    expect(result.status).toBe("failed");
+    expect(result.reason).toContain("HTTPS");
+  });
+
   it("does not mark a node working when the Xray binary is unavailable", async () => {
     const result = await checkVlessWithXray(node, { xrayBinary: "/definitely-missing/xray", curlBinary: "/definitely-missing/curl", timeoutMs: 1_000 });
     expect(result.status).toBe("unverified");
