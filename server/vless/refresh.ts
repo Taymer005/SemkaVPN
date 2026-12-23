@@ -29,6 +29,7 @@ export type VlessPoolSnapshot = {
 
 export type RefreshVlessPoolOptions = {
   fetchImpl?: typeof fetch;
+  resolveSourceAddresses?: (hostname: string) => Promise<string[]>;
   geolocate?: (host: string) => Promise<string | GeolocatedVlessEndpoint>;
   checkNode?: (node: VlessNode) => Promise<XrayCheckResult>;
   fetchConcurrency?: number;
@@ -77,7 +78,7 @@ export async function refreshVlessPool(
 
   const fetched = await mapConcurrent(enabledSources, options.fetchConcurrency ?? 4, async (source) => {
     try {
-      return await fetchApprovedVlessSource(source, fetchImpl);
+      return await fetchApprovedVlessSource(source, fetchImpl, options.resolveSourceAddresses);
     } catch (error) {
       return sourceFailure(source, error instanceof Error ? error.message : "Source fetch failed");
     }
