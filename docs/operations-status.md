@@ -4,7 +4,7 @@
 
 ## Implemented in branch `feat/live-vless-refresh-auto-fastest`
 
-- Backend VLESS refresh: initial run at startup, then one cycle 60 minutes after each completed refresh (configurable).
+- Backend VLESS refresh: initial run at startup; successful refreshes repeat every 60 minutes by default (configurable), while failures retry with bounded exponential backoff. Cycles never overlap.
 - VLESS-only ingestion, deduplication, bounded feed fetch, actual public-IP geolocation, mandatory exclusion of RU/BY, and real Xray-to-HTTPS verification.
 - Fastest verified node is first in the subscription and returned by `GET /api/vless/auto`.
 - New subscription endpoint: `GET /sub/auto`; status endpoint: `GET /api/vless/status`.
