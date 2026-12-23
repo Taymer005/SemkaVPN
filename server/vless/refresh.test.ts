@@ -102,7 +102,7 @@ describe("hourly VLESS pool refresh", () => {
       "vless://" + uuid + "@blocked.example:443?type=tcp&security=none#Blocked",
       "vless://" + uuid + "@geoerror.example:443?type=tcp&security=none#GeoError",
       "vless://" + uuid + "@xrayfail.example:443?type=tcp&security=none#XrayFailure",
-    ].join("\\n");
+    ].join("\n");
 
     const result = await refreshVlessPool(sources, {
       fetchImpl: async () => new Response(payload, { status: 200 }),
