@@ -12,18 +12,36 @@ describe("VLESS source registry", () => {
     expect(result.rejected[0].reason).toContain("permission");
   });
 
-  it("imports publicly shared VLESS links under the source Unlicense but rejects plaintext nodes", async () => {
+  it("keeps the public-share feed disabled until server access is authorized", async () => {
     const source = researchedSources.find((item) => item.id === "abc-configs-public-vless");
     expect(source).toBeDefined();
     if (!source) throw new Error("Public VLESS source missing from source registry");
 
     expect(source.permissionGranted).toBe(true);
-    expect(source.publicAccessGranted).toBe(true);
+    expect(source.publicAccessGranted).toBe(false);
     expect(source.publicAccessBasis).toBe("publisher-public-share");
     expect(source.rightsEvidenceUrl).toContain("#license");
     expect(source.publicAccessEvidenceUrl).toContain("#how-to-use-a-config");
-    expect(source.requireTlsOrReality).toBe(true);
 
+    let fetchCalls = 0;
+    const result = await fetchApprovedVlessSource(source, async () => {
+      fetchCalls += 1;
+      return response("vless://must-not-be-fetched");
+    }, publicResolve);
+
+    expect(result.fetched).toBe(false);
+    expect(result.reason).toContain("public access");
+    expect(fetchCalls).toBe(0);
+  });
+
+  it("rejects plaintext VLESS when an authorized source requires TLS or REALITY", async () => {
+    const source = {
+      ...researchedSources[0],
+      id: "secure-only-test",
+      permissionGranted: true,
+      publicAccessGranted: true,
+      requireTlsOrReality: true,
+    };
     const plaintext = "vless://11111111-1111-4111-8111-111111111111@plain.example:443?type=tcp&security=none#plain";
     const tls = "vless://22222222-2222-4222-8222-222222222222@tls.example:443?type=tcp&security=tls&sni=tls.example#TLS";
     const result = await fetchApprovedVlessSource(source, async () => response(plaintext + "\n" + tls), publicResolve);
