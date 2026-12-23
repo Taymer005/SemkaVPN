@@ -62,7 +62,8 @@ function asString(value: unknown): string | undefined {
   return typeof value === "string" && value.length > 0 ? value : undefined;
 }
 
-function fromVlessUri(uri: string, sourceId: string, index: number): ParsedVlessNode {
+function fromVlessUri(uri: string, source: VlessSource, index: number): ParsedVlessNode {
+  const sourceId = source.id;
   const parsed = new URL(uri.trim());
   if (parsed.protocol !== "vless:") throw new Error("Unsupported protocol");
   const uuid = requiredUuid(decodeURIComponent(parsed.username));
@@ -150,7 +151,7 @@ export function parseVlessPayload(payload: string, source: VlessSource): IngestR
   const rejected: IngestResult["rejected"] = [];
   for (const [index, uri] of extractVlessUris(payload).entries()) {
     try {
-      const node = fromVlessUri(uri, source.id, index);
+      const node = fromVlessUri(uri, source, index);
       if (source.deniedRegions?.includes(node.country ?? "")) throw new Error("Node region is denied");
       if (source.allowedRegions && !source.allowedRegions.includes(node.country ?? "")) throw new Error("Node region is not allowed");
       nodes.push(node);
