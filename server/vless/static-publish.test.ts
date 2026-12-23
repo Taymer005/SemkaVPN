@@ -45,6 +45,7 @@ describe("static VLESS artifacts", () => {
     const result = createStaticVlessArtifacts(snapshot(), generatedAt, 60);
 
     expect(result.status.verifiedCount).toBe(1);
+    expect(result.status.lastKnownVerifiedCount).toBe(1);
     expect(result.status.nextRefreshAt).toBe("2026-12-23T01:05:00.000Z");
     expect(result.status.fastest).toMatchObject({ label: "Approved node", country: "DE", latencyMs: 32 });
     expect(JSON.stringify(result.status)).not.toContain(node.uuid);
@@ -61,22 +62,38 @@ describe("static VLESS artifacts", () => {
     expect(result.status.verifiedCount).toBe(0);
   });
 
-  it("marks an old published pool snapshot as stale", () => {
+  it("fails closed and removes all configs when the pool snapshot is stale", () => {
     const generatedAt = new Date("2026-12-23T02:00:00.000Z");
     const oldSnapshot = snapshot({ checkedAt: "2026-12-23T00:00:00.000Z" });
     const result = createStaticVlessArtifacts(oldSnapshot, generatedAt, 60);
 
     expect(result.status.stale).toBe(true);
-    expect(result.status.verifiedCount).toBe(1);
-    expect(result.auto).not.toBeNull();
+    expect(result.status.verifiedCount).toBe(0);
+    expect(result.status.lastKnownVerifiedCount).toBe(1);
+    expect(result.status.servers).toEqual([]);
+    expect(result.status.fastest).toBeNull();
+    expect(result.auto).toBeNull();
+    expect(result.subscription).toBe("");
   });
 
-  it("does not mark a future-dated pool snapshot as fresh", () => {
+  it("fails closed when the pool snapshot is future-dated", () => {
     const generatedAt = new Date("2026-12-23T00:00:00.000Z");
     const futureSnapshot = snapshot({ checkedAt: "2026-12-23T00:05:00.000Z" });
     const result = createStaticVlessArtifacts(futureSnapshot, generatedAt, 60);
 
     expect(result.status.stale).toBe(true);
+    expect(result.status.verifiedCount).toBe(0);
+    expect(result.auto).toBeNull();
+    expect(result.subscription).toBe("");
+  });
+
+  it("fails closed when the pool timestamp is invalid", () => {
+    const result = createStaticVlessArtifacts(snapshot({ checkedAt: "not-a-date" }));
+
+    expect(result.status.stale).toBe(true);
+    expect(result.status.verifiedCount).toBe(0);
+    expect(result.auto).toBeNull();
+    expect(result.subscription).toBe("");
   });
 
   it("fails closed with an empty pool if refresh throws", () => {
@@ -85,7 +102,9 @@ describe("static VLESS artifacts", () => {
     expect(result.auto).toBeNull();
     expect(result.subscription).toBe("");
     expect(result.status.verifiedCount).toBe(0);
+    expect(result.status.lastKnownVerifiedCount).toBe(0);
     expect(result.status.lastError).toBe("Invalid source configuration");
     expect(result.status.consecutiveFailures).toBe(1);
+    expect(result.status.stale).toBe(true);
   });
 });
