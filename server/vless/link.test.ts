@@ -11,6 +11,15 @@ describe("VLESS configuration builder", () => {
     expect(uri).toContain("security=tls");
     expect(uri).toContain("path=%2Fedge");
   });
+  it("round-trips XTLS Vision flow for REALITY TCP configs", () => {
+    const node: VlessNode = { ...base, network: "tcp", security: "reality", tlsServerName: "www.example.com", publicKey: "public-key", shortId: "1234", fingerprint: "firefox", flow: "xtls-rprx-vision" };
+    const uri = buildVlessLink(node);
+    expect(uri).toContain("security=reality");
+    expect(uri).toContain("flow=xtls-rprx-vision");
+  });
+  it("rejects XTLS Vision flow outside TCP REALITY", () => {
+    expect(validateVlessNode({ ...base, flow: "xtls-rprx-vision" })).toContain("XTLS Vision flow requires VLESS TCP with REALITY");
+  });
   it("requires security-specific settings", () => {
     expect(validateVlessNode({ ...base, security: "reality", publicKey: undefined })).toContain("Reality public key, short id, and fingerprint are required");
   });
