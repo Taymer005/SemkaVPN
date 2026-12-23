@@ -65,11 +65,15 @@ type ConfiguredSource = {
   minRefreshMinutes?: number;
 };
 
+function stripHostBrackets(hostname: string): string {
+  return hostname.startsWith("[") && hostname.endsWith("]") ? hostname.slice(1, -1) : hostname;
+}
+
 function isHttpsUrl(value: unknown): value is string {
   if (typeof value !== "string") return false;
   try {
     const url = new URL(value);
-    const hostname = url.hostname.replace(/^\\[|\\]$/g, "");
+    const hostname = stripHostBrackets(url.hostname);
     return url.protocol === "https:" &&
       hostname.length > 0 &&
       !url.username &&
@@ -187,7 +191,7 @@ export async function fetchApprovedVlessSource(
   }
   if (!isHttpsUrl(source.url)) return sourceFailure(source.id, "Source must use a public HTTPS URL without embedded credentials");
   try {
-    const hostname = feedUrl.hostname.replace(/^\\[|\\]$/g, "");
+    const hostname = stripHostBrackets(feedUrl.hostname);
     const addresses = Array.from(new Set(await resolveAddresses(hostname)));
     if (addresses.length === 0 || addresses.some((address) => !isPublicIpAddress(address))) {
       return sourceFailure(source.id, "Source host resolves to a private, reserved, or non-public IP address");
