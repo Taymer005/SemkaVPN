@@ -60,7 +60,7 @@ export const researchedSources: readonly VlessSource[] = [
     // and instructs readers to copy, import, and connect to the posted share links.
     // Server operators remain unknown; only publicly shared TLS/REALITY links are accepted.
     permissionGranted: true,
-    publicAccessGranted: true,
+    publicAccessGranted: false,
     publicAccessBasis: "publisher-public-share",
     trustWarning: "Publicly shared third-party endpoints; server operators are unknown. Do not use for sensitive accounts.",
     rightsEvidenceUrl: "https://github.com/freeVpnMan/abc-configs-free-vpn-proxy#license",
