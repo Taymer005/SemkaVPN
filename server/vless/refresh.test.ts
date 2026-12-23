@@ -6,6 +6,7 @@ const sources: VlessSource[] = [{
   id: "approved-test-feed",
   url: "https://feed.example/vless.txt",
   permissionGranted: true,
+  publicAccessGranted: true,
   rightsEvidenceUrl: "https://feed.example/terms",
   attribution: "Test feed",
   allowedProtocols: ["vless"],
@@ -41,6 +42,23 @@ describe("hourly VLESS pool refresh", () => {
     expect(result.servers.map((node) => node.address)).toEqual(["fast.example", "slow.example"]);
     expect(result.fastest?.latencyMs).toBe(24);
     expect(result.subscription.length).toBeGreaterThan(0);
+  });
+
+  it("does not fetch feeds unless server-operator public access is confirmed", async () => {
+    let calls = 0;
+    const result = await refreshVlessPool([{ ...sources[0], publicAccessGranted: false }], {
+      fetchImpl: async () => {
+        calls += 1;
+        return new Response("", { status: 200 });
+      },
+    });
+    expect(calls).toBe(0);
+    expect(result.enabledSourceCount).toBe(0);
+    expect(result.sourceDiagnostics[0]).toMatchObject({
+      state: "disabled",
+      reason: expect.stringContaining("Public end-user access"),
+    });
+    expect(result.verifiedCount).toBe(0);
   });
 
   it("uses the exact geolocated IP for the Xray probe and published node", async () => {

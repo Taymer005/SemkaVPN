@@ -4,6 +4,7 @@ export type VlessSource = {
   id: string;
   url: string;
   permissionGranted: boolean;
+  publicAccessGranted: boolean;
   rightsEvidenceUrl?: string;
   attribution?: string;
   allowedProtocols: readonly ["vless"];
@@ -135,7 +136,8 @@ export function extractVlessUris(payload: string): string[] {
 }
 
 export function parseVlessPayload(payload: string, source: VlessSource): IngestResult {
-  if (!source.permissionGranted) return { nodes: [], rejected: [{ sourceId: source.id, reason: "Source permission is not granted" }] };
+  if (!source.permissionGranted) return { nodes: [], rejected: [{ sourceId: source.id, reason: "Feed redistribution permission is not granted" }] };
+  if (!source.publicAccessGranted) return { nodes: [], rejected: [{ sourceId: source.id, reason: "Public end-user access is not authorized by the server operator" }] };
   if (source.allowedProtocols.length !== 1 || source.allowedProtocols[0] !== "vless") return { nodes: [], rejected: [{ sourceId: source.id, reason: "Only VLESS is allowed" }] };
   const nodes: ParsedVlessNode[] = [];
   const rejected: IngestResult["rejected"] = [];

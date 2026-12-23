@@ -83,6 +83,7 @@ export async function refreshVlessPool(
   const checkedAt = (options.now?.() ?? new Date()).toISOString();
   const enabledSources = sources.filter((source) =>
     source.permissionGranted &&
+    source.publicAccessGranted &&
     source.allowedProtocols.length === 1 &&
     source.allowedProtocols[0] === "vless" &&
     new URL(source.url).protocol === "https:"
@@ -106,7 +107,17 @@ export async function refreshVlessPool(
         fetched: false,
         candidateCount: 0,
         rejectedCount: 0,
-        reason: "Publication permission is not confirmed; this feed remains disabled.",
+        reason: "Feed redistribution permission is not confirmed; this feed remains disabled.",
+      };
+    }
+    if (!source.publicAccessGranted) {
+      return {
+        id: source.id,
+        state: "disabled",
+        fetched: false,
+        candidateCount: 0,
+        rejectedCount: 0,
+        reason: "Public end-user access is not authorized by the server operator.",
       };
     }
 

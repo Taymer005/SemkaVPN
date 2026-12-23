@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { deduplicateVlessNodes, extractVlessUris, parseVlessPayload, type ParsedVlessNode, type VlessSource } from "./ingest";
 
-const source: VlessSource = { id: "approved-feed", url: "https://example.test/vless.txt", permissionGranted: true, allowedProtocols: ["vless"], deniedRegions: ["RU", "BY"] };
+const source: VlessSource = { id: "approved-feed", url: "https://example.test/vless.txt", permissionGranted: true, publicAccessGranted: true, allowedProtocols: ["vless"], deniedRegions: ["RU", "BY"] };
 const uri = "vless://11111111-1111-4111-8111-111111111111@vpn.example.com:443?type=ws&security=tls&sni=vpn.example.com&path=%2Fedge#Germany";
 
 function node(id: string): ParsedVlessNode {
@@ -27,6 +27,10 @@ describe("VLESS source ingestion", () => {
     const blocked = parseVlessPayload(uri, { ...source, permissionGranted: false });
     expect(blocked.nodes).toHaveLength(0);
     expect(blocked.rejected[0].reason).toContain("permission");
+
+    const noPublicAccess = parseVlessPayload(uri, { ...source, publicAccessGranted: false });
+    expect(noPublicAccess.nodes).toHaveLength(0);
+    expect(noPublicAccess.rejected[0].reason).toContain("Public end-user access");
   });
 
   it("does not collapse different flow modes into one node identity", () => {

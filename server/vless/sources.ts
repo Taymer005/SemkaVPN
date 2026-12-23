@@ -13,6 +13,7 @@ export const researchedSources: readonly VlessSource[] = [
     id: "tiagorrg-vless-checker",
     url: "https://tiagorrg.github.io/vless-checker/keys.json",
     permissionGranted: false,
+    publicAccessGranted: false,
     allowedProtocols: ["vless"],
     deniedRegions: ["RU", "BY"],
   },
@@ -20,6 +21,7 @@ export const researchedSources: readonly VlessSource[] = [
     id: "gfpcom-free-proxy-list",
     url: "https://raw.githubusercontent.com/gfpcom/free-proxy-list/main/vless.txt",
     permissionGranted: false,
+    publicAccessGranted: false,
     allowedProtocols: ["vless"],
     deniedRegions: ["RU", "BY"],
   },
@@ -27,6 +29,7 @@ export const researchedSources: readonly VlessSource[] = [
     id: "fastnodes-vless",
     url: "https://raw.githubusercontent.com/rtwo2/FastNodes/outputs/protocols/vless.txt",
     permissionGranted: false,
+    publicAccessGranted: false,
     rightsEvidenceUrl: "https://raw.githubusercontent.com/rtwo2/FastNodes/main/DATA-TERMS.md",
     attribution: "FastNodes — https://github.com/rtwo2/FastNodes",
     allowedProtocols: ["vless"],
@@ -36,6 +39,7 @@ export const researchedSources: readonly VlessSource[] = [
     id: "au1rxx-free-vpn-subscriptions",
     url: "https://raw.githubusercontent.com/Au1rxx/free-vpn-subscriptions/main/output/v2ray-base64.txt",
     permissionGranted: false,
+    publicAccessGranted: false,
     allowedProtocols: ["vless"],
     deniedRegions: ["RU", "BY"],
   },
@@ -43,6 +47,7 @@ export const researchedSources: readonly VlessSource[] = [
     id: "0xradikal-free-v2ray-configs",
     url: "https://raw.githubusercontent.com/0xRadikal/Free-v2ray-Configs/main/verified/configs_base64.txt",
     permissionGranted: false,
+    publicAccessGranted: false,
     rightsEvidenceUrl: "https://github.com/0xRadikal/Free-v2ray-Configs",
     attribution: "0xRadikal/Free-v2ray-Configs — https://github.com/0xRadikal/Free-v2ray-Configs",
     allowedProtocols: ["vless"],
@@ -60,6 +65,7 @@ type ConfiguredSource = {
   id: string;
   url: string;
   permissionGranted: true;
+  publicAccessGranted: true;
   rightsEvidenceUrl: string;
   attribution: string;
   minRefreshMinutes?: number;
@@ -137,6 +143,9 @@ export function getConfiguredVlessSources(
       if (source.permissionGranted !== true) {
         throw new Error(`VLESS source ${index + 1} is not explicitly authorized for redistribution`);
       }
+      if (source.publicAccessGranted !== true) {
+        throw new Error(`VLESS source ${index + 1} has no explicit public end-user access authorization from its server operator`);
+      }
       if (typeof source.id !== "string" || !/^[a-z0-9][a-z0-9._-]{1,63}$/i.test(source.id)) {
         throw new Error(`VLESS source ${index + 1} has an invalid id`);
       }
@@ -156,6 +165,7 @@ export function getConfiguredVlessSources(
         id: source.id,
         url: source.url,
         permissionGranted: true,
+        publicAccessGranted: true,
         rightsEvidenceUrl: source.rightsEvidenceUrl,
         attribution: source.attribution.trim(),
         ...(typeof source.minRefreshMinutes === "number" ? { minRefreshMinutes: source.minRefreshMinutes } : {}),
@@ -191,6 +201,14 @@ export async function fetchApprovedVlessSource(
       nodes: [],
       rejected: [{ sourceId: source.id, reason: "Source permission is not granted" }],
       reason: "disabled until endpoint publication rights are documented",
+    };
+  }
+  if (!source.publicAccessGranted) {
+    return {
+      fetched: false,
+      nodes: [],
+      rejected: [{ sourceId: source.id, reason: "Public end-user access is not authorized by the server operator" }],
+      reason: "disabled until public access permission is documented",
     };
   }
   let feedUrl: URL;

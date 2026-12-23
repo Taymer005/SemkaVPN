@@ -20,8 +20,20 @@ describe("VLESS source registry", () => {
     expect(result.nodes).toHaveLength(1);
   });
 
+  it("does not fetch an approved feed until server-operator public access is confirmed", async () => {
+    let calls = 0;
+    const source = { ...researchedSources[0], permissionGranted: true, publicAccessGranted: false };
+    const result = await fetchApprovedVlessSource(source, async () => {
+      calls += 1;
+      return response("vless://unused");
+    }, publicResolve);
+    expect(result.fetched).toBe(false);
+    expect(result.reason).toContain("public access");
+    expect(calls).toBe(0);
+  });
+
   it("caches a feed within its declared minimum refresh interval", async () => {
-    const source = { ...researchedSources[0], id: "cache-window-test", permissionGranted: true, minRefreshMinutes: 720 };
+    const source = { ...researchedSources[0], id: "cache-window-test", permissionGranted: true, publicAccessGranted: true, minRefreshMinutes: 720 };
     let calls = 0;
     const fetchImpl = async () => {
       calls += 1;
@@ -39,7 +51,7 @@ describe("VLESS source registry", () => {
     const feeds = getConfiguredVlessSources(JSON.stringify([{
       id: "approved-partner-feed",
       url: "https://partner.example/vless.txt",
-      permissionGranted: true,
+      permissionGranted: true, publicAccessGranted: true,
       rightsEvidenceUrl: "https://partner.example/terms",
       attribution: "Partner feed",
       minRefreshMinutes: 720,
@@ -48,6 +60,7 @@ describe("VLESS source registry", () => {
     }]));
     const custom = feeds.find((source) => source.id === "approved-partner-feed");
     expect(custom?.permissionGranted).toBe(true);
+    expect(custom?.publicAccessGranted).toBe(true);
     expect(custom?.allowedProtocols).toEqual(["vless"]);
     expect(custom?.deniedRegions).toEqual(["RU", "BY"]);
     expect(custom?.minRefreshMinutes).toBe(720);
@@ -57,7 +70,7 @@ describe("VLESS source registry", () => {
     expect(() => getConfiguredVlessSources(JSON.stringify([{
       id: "too-fast-feed",
       url: "https://feed.example/vless.txt",
-      permissionGranted: true,
+      permissionGranted: true, publicAccessGranted: true,
       rightsEvidenceUrl: "https://feed.example/terms",
       attribution: "Feed",
       minRefreshMinutes: 5,
@@ -75,9 +88,16 @@ describe("VLESS source registry", () => {
     expect(() => getConfiguredVlessSources(JSON.stringify([{
       id: "no-terms-feed",
       url: "https://feed.example/vless.txt",
-      permissionGranted: true,
+      permissionGranted: true, publicAccessGranted: true,
       attribution: "Feed",
     }]))).toThrow("rights-evidence");
+    expect(() => getConfiguredVlessSources(JSON.stringify([{
+      id: "no-server-access",
+      url: "https://feed.example/vless.txt",
+      permissionGranted: true,
+      rightsEvidenceUrl: "https://feed.example/terms",
+      attribution: "Feed",
+    }]))).toThrow("public end-user access");
   });
 
   it("rejects feeds that resolve to private addresses before making an HTTP request", async () => {
