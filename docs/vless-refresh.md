@@ -2,7 +2,7 @@
 
 ## Runtime behavior
 
-When the SemkaVPN backend starts, it immediately refreshes the VLESS pool. After each completed refresh it waits 60 minutes by default and starts another cycle. Set `SEMKAVPN_VLESS_REFRESH_MINUTES` to an integer from 1 to 1440 to change the interval. Refresh cycles never overlap.
+When the SemkaVPN backend starts, it immediately refreshes the VLESS pool. After each successful refresh it waits 60 minutes by default before starting another cycle. Set `SEMKAVPN_VLESS_REFRESH_MINUTES` to an integer from 1 to 1440 to change the successful-cycle interval. Failed refreshes retry with bounded exponential backoff (1, 2, 4, 8, 16, 32, then at most 60 minutes, capped by the configured interval). A failed refresh clears the published pool; only a later successful check can make nodes available again. Refresh cycles never overlap.
 
 A cycle:
 
