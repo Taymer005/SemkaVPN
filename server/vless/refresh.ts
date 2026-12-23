@@ -188,7 +188,7 @@ export async function refreshVlessPool(
     if (counter === "regionRejectedCount" || counter === "geoErrorCount" || counter === "verificationFailedCount") {
       diagnostic.rejectedCount += 1;
     }
-  });
+  };
 
   const candidates = fetched.flatMap((result) => result.nodes);
   const unique = deduplicateVlessNodes(candidates).slice(0, Math.max(1, options.maxCandidates ?? 250));
