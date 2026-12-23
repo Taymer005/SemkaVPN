@@ -13,6 +13,7 @@ export type VlessNode = {
   publicKey?: string;
   shortId?: string;
   fingerprint?: string;
+  flow?: "xtls-rprx-vision";
 };
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -25,6 +26,7 @@ export function validateVlessNode(node: VlessNode): string[] {
   if (!Number.isInteger(node.port) || node.port < 1 || node.port > 65535) errors.push("Node port is invalid");
   if (!UUID_RE.test(node.uuid)) errors.push("A valid user UUID is required");
   if (node.security === "tls" && !node.tlsServerName) errors.push("TLS server name is required");
+  if (node.flow && (node.flow !== "xtls-rprx-vision" || node.security !== "reality" || node.network !== "tcp")) errors.push("XTLS Vision flow requires VLESS TCP with REALITY");
   if (node.security === "reality" && (!node.publicKey || !node.shortId || !node.fingerprint)) errors.push("Reality public key, short id, and fingerprint are required");
   if (node.network === "ws" && !node.path) errors.push("WebSocket path is required");
   if (node.network === "grpc" && !node.serviceName) errors.push("gRPC service name is required");
@@ -36,6 +38,7 @@ export function buildVlessLink(node: VlessNode): string {
   if (errors.length) throw new Error(errors.join("; "));
   const params = new URLSearchParams({ type: node.network, security: node.security, encryption: "none", fp: node.fingerprint ?? "" });
   if (node.tlsServerName) params.set("sni", node.tlsServerName);
+  if (node.flow) params.set("flow", node.flow);
   if (node.network === "ws" && node.path) params.set("path", node.path);
   if (node.network === "grpc" && node.serviceName) params.set("serviceName", node.serviceName);
   if (node.security === "reality") {
