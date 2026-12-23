@@ -133,6 +133,14 @@ async function waitForTcpPort(port: number, timeoutMs: number): Promise<void> {
 
 export async function checkVlessWithXray(node: VlessNode, options: XrayCheckOptions = {}): Promise<XrayCheckResult> {
   const probeUrl = options.probeUrl ?? "https://www.gstatic.com/generate_204";
+  try {
+    const target = new URL(probeUrl);
+    if (target.protocol !== "https:" || target.username || target.password) {
+      return { status: "failed", reason: "The Xray health-check target must be an HTTPS URL without embedded credentials", probeUrl };
+    }
+  } catch {
+    return { status: "failed", reason: "The Xray health-check target URL is invalid", probeUrl };
+  }
   const timeoutMs = Math.min(60_000, Math.max(1_000, options.timeoutMs ?? 15_000));
   const xrayBinary = options.xrayBinary ?? "xray";
   const curlBinary = options.curlBinary ?? "curl";
