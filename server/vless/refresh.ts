@@ -1,6 +1,6 @@
 import { buildSubscription, type VlessNode } from "./link";
 import { deduplicateVlessNodes, type ParsedVlessNode, type VlessSource } from "./ingest";
-import { geolocateVlessHost } from "./geo";
+import { geolocateVlessEndpoint, type GeolocatedVlessEndpoint } from "./geo";
 import { checkVlessWithXray, type XrayCheckResult } from "./xray-check";
 import { fetchApprovedVlessSource, getConfiguredVlessSources } from "./sources";
 
@@ -29,7 +29,7 @@ export type VlessPoolSnapshot = {
 
 export type RefreshVlessPoolOptions = {
   fetchImpl?: typeof fetch;
-  geolocate?: (host: string) => Promise<string>;
+  geolocate?: (host: string) => Promise<string | GeolocatedVlessEndpoint>;
   checkNode?: (node: VlessNode) => Promise<XrayCheckResult>;
   fetchConcurrency?: number;
   geoConcurrency?: number;
@@ -85,14 +85,18 @@ export async function refreshVlessPool(
 
   const candidates = fetched.flatMap((result) => result.nodes);
   const unique = deduplicateVlessNodes(candidates).slice(0, Math.max(1, options.maxCandidates ?? 250));
-  const geolocate = options.geolocate ?? ((host: string) => geolocateVlessHost(host));
+  const geolocate = options.geolocate ?? ((host: string) => geolocateVlessEndpoint(host));
   const deniedCountries = new Set(["RU", "BY", ...(options.deniedCountries ?? [])].map((code) => code.toUpperCase()));
 
   const located = await mapConcurrent(unique, options.geoConcurrency ?? 1, async (node) => {
     try {
-      const country = (await geolocate(node.address)).toUpperCase();
+      const location = await geolocate(node.address);
+      const country = (typeof location === "string" ? location : location.country).toUpperCase();
       if (!/^[A-Z]{2}$/.test(country) || deniedCountries.has(country)) return null;
-      return { node, country };
+      // Use the exact public IP whose country was checked. Xray must not
+      // resolve the original hostname again (DNS rebinding / SSRF protection).
+      const pinnedNode = typeof location === "string" ? node : { ...node, address: location.address };
+      return { node: pinnedNode, country };
     } catch {
       return null;
     }
