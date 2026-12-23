@@ -25,6 +25,7 @@ describe("hourly VLESS pool refresh", () => {
 
     const result = await refreshVlessPool(sources, {
       fetchImpl: async () => new Response(payload, { status: 200 }),
+      resolveSourceAddresses: async () => ["1.1.1.1"],
       geolocate: async (host) => host === "ru.example" ? "RU" : host === "by.example" ? "BY" : "DE",
       checkNode: async (node) => ({
         status: "verified",
@@ -46,6 +47,7 @@ describe("hourly VLESS pool refresh", () => {
     let probedAddress = "";
     const result = await refreshVlessPool(sources, {
       fetchImpl: async () => new Response(payload, { status: 200 }),
+      resolveSourceAddresses: async () => ["1.1.1.1"],
       geolocate: async () => ({ country: "DE", address: "203.0.113.8" }),
       checkNode: async (node) => {
         probedAddress = node.address;
@@ -62,6 +64,7 @@ describe("hourly VLESS pool refresh", () => {
     const payload = "vless://" + uuid + "@blocked.example:443?type=tcp&security=none#Blocked";
     const result = await refreshVlessPool(sources, {
       fetchImpl: async () => new Response(payload, { status: 200 }),
+      resolveSourceAddresses: async () => ["1.1.1.1"],
       geolocate: async () => "RU",
       deniedCountries: ["DE"],
       checkNode: async () => ({
