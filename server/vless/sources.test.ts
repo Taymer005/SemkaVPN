@@ -19,13 +19,14 @@ describe("VLESS source registry", () => {
 
     expect(source.permissionGranted).toBe(true);
     expect(source.publicAccessGranted).toBe(true);
+    expect(source.publicAccessBasis).toBe("publisher-public-share");
     expect(source.rightsEvidenceUrl).toContain("#license");
     expect(source.publicAccessEvidenceUrl).toContain("#how-to-use-a-config");
     expect(source.requireTlsOrReality).toBe(true);
 
     const plaintext = "vless://11111111-1111-4111-8111-111111111111@plain.example:443?type=tcp&security=none#plain";
     const tls = "vless://22222222-2222-4222-8222-222222222222@tls.example:443?type=tcp&security=tls&sni=tls.example#TLS";
-    const result = await fetchApprovedVlessSource(source, async () => response(plaintext + "\\n" + tls), publicResolve);
+    const result = await fetchApprovedVlessSource(source, async () => response(plaintext + "\n" + tls), publicResolve);
 
     expect(result.fetched).toBe(true);
     expect(result.nodes).toHaveLength(1);
@@ -84,6 +85,7 @@ describe("VLESS source registry", () => {
     const custom = feeds.find((source) => source.id === "approved-partner-feed");
     expect(custom?.permissionGranted).toBe(true);
     expect(custom?.publicAccessGranted).toBe(true);
+    expect(custom?.publicAccessBasis).toBe("operator-consent");
     expect(custom?.allowedProtocols).toEqual(["vless"]);
     expect(custom?.deniedRegions).toEqual(["RU", "BY"]);
     expect(custom?.minRefreshMinutes).toBe(720);
