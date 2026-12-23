@@ -18,6 +18,11 @@ export type VlessSourceDiagnostic = {
   fetched: boolean;
   candidateCount: number;
   rejectedCount: number;
+  geolocatedCount: number;
+  verifiedCount: number;
+  regionRejectedCount: number;
+  geoErrorCount: number;
+  verificationFailedCount: number;
   reason: string | null;
 };
 
@@ -75,6 +80,28 @@ function sourceFailure(source: VlessSource, reason: string) {
   };
 }
 
+
+function createSourceDiagnostic(
+  source: VlessSource,
+  state: VlessSourceDiagnostic["state"],
+  fetched: boolean,
+  reason: string | null,
+): VlessSourceDiagnostic {
+  return {
+    id: source.id,
+    state,
+    fetched,
+    candidateCount: 0,
+    rejectedCount: 0,
+    geolocatedCount: 0,
+    verifiedCount: 0,
+    regionRejectedCount: 0,
+    geoErrorCount: 0,
+    verificationFailedCount: 0,
+    reason,
+  };
+}
+
 export async function refreshVlessPool(
   sources: readonly VlessSource[] = getConfiguredVlessSources(),
   options: RefreshVlessPoolOptions = {},
@@ -101,24 +128,20 @@ export async function refreshVlessPool(
   const fetchedBySource = new Map(enabledSources.map((source, index) => [source.id, fetched[index]]));
   const sourceDiagnostics: VlessSourceDiagnostic[] = sources.map((source) => {
     if (!source.permissionGranted) {
-      return {
-        id: source.id,
-        state: "disabled",
-        fetched: false,
-        candidateCount: 0,
-        rejectedCount: 0,
-        reason: "Feed redistribution permission is not confirmed; this feed remains disabled.",
-      };
+      return createSourceDiagnostic(
+        source,
+        "disabled",
+        false,
+        "Feed redistribution permission is not confirmed; this feed remains disabled.",
+      );
     }
     if (!source.publicAccessGranted) {
-      return {
-        id: source.id,
-        state: "disabled",
-        fetched: false,
-        candidateCount: 0,
-        rejectedCount: 0,
-        reason: "Public end-user access is not authorized by the server operator.",
-      };
+      return createSourceDiagnostic(
+        source,
+        "disabled",
+        false,
+        "Public end-user access is not authorized by the server operator.",
+      );
     }
 
     const vlessOnly = source.allowedProtocols.length === 1 && source.allowedProtocols[0] === "vless";
@@ -129,57 +152,42 @@ export async function refreshVlessPool(
       secureUrl = false;
     }
     if (!vlessOnly || !secureUrl) {
-      return {
-        id: source.id,
-        state: "rejected",
-        fetched: false,
-        candidateCount: 0,
-        rejectedCount: 0,
-        reason: "Only VLESS feeds on HTTPS URLs are accepted.",
-      };
+      return createSourceDiagnostic(source, "rejected", false, "Only VLESS feeds on HTTPS URLs are accepted.");
     }
 
     const result = fetchedBySource.get(source.id);
     if (!result) {
-      return {
-        id: source.id,
-        state: "failed",
-        fetched: false,
-        candidateCount: 0,
-        rejectedCount: 0,
-        reason: "The source was not processed during this refresh.",
-      };
+      return createSourceDiagnostic(source, "failed", false, "The source was not processed during this refresh.");
     }
 
     const reason = result.reason ?? result.rejected[0]?.reason ?? null;
     if (!result.fetched) {
-      return {
-        id: source.id,
-        state: "failed",
-        fetched: false,
-        candidateCount: 0,
-        rejectedCount: result.rejected.length,
-        reason: reason ?? "The feed could not be fetched.",
-      };
+      const diagnostic = createSourceDiagnostic(source, "failed", false, reason ?? "The feed could not be fetched.");
+      diagnostic.rejectedCount = result.rejected.length;
+      return diagnostic;
     }
     if (result.nodes.length === 0) {
-      return {
-        id: source.id,
-        state: "empty",
-        fetched: true,
-        candidateCount: 0,
-        rejectedCount: result.rejected.length,
-        reason: reason ?? "The feed contained no valid VLESS configurations.",
-      };
+      const diagnostic = createSourceDiagnostic(source, "empty", true, reason ?? "The feed contained no valid VLESS configurations.");
+      diagnostic.rejectedCount = result.rejected.length;
+      return diagnostic;
     }
-    return {
-      id: source.id,
-      state: "parsed",
-      fetched: true,
-      candidateCount: result.nodes.length,
-      rejectedCount: result.rejected.length,
-      reason: null,
-    };
+
+    const diagnostic = createSourceDiagnostic(source, "parsed", true, null);
+    diagnostic.candidateCount = result.nodes.length;
+    diagnostic.rejectedCount = result.rejected.length;
+    return diagnostic;
+  });
+  const diagnosticsBySourceId = new Map(sourceDiagnostics.map((diagnostic) => [diagnostic.id, diagnostic]));
+  const incrementSourceDiagnostic = (
+    sourceId: string,
+    counter: "geolocatedCount" | "verifiedCount" | "regionRejectedCount" | "geoErrorCount" | "verificationFailedCount",
+  ) => {
+    const diagnostic = diagnosticsBySourceId.get(sourceId);
+    if (!diagnostic) return;
+    diagnostic[counter] += 1;
+    if (counter === "regionRejectedCount" || counter === "geoErrorCount" || counter === "verificationFailedCount") {
+      diagnostic.rejectedCount += 1;
+    }
   });
 
   const candidates = fetched.flatMap((result) => result.nodes);
@@ -191,38 +199,76 @@ export async function refreshVlessPool(
     try {
       const location = await geolocate(node.address);
       const country = (typeof location === "string" ? location : location.country).toUpperCase();
-      if (!/^[A-Z]{2}$/.test(country) || deniedCountries.has(country)) return null;
+      if (!/^[A-Z]{2}$/.test(country)) return { sourceId: node.sourceId, rejection: "geo" as const };
+      if (deniedCountries.has(country)) return { sourceId: node.sourceId, rejection: "region" as const };
       // Use the exact public IP whose country was checked. Xray must not
       // resolve the original hostname again (DNS rebinding / SSRF protection).
       const pinnedNode = typeof location === "string" ? node : { ...node, address: location.address };
-      return { node: pinnedNode, country };
+      return { sourceId: node.sourceId, entry: { node: pinnedNode, country } };
     } catch {
-      return null;
+      return { sourceId: node.sourceId, rejection: "geo" as const };
     }
   });
-  const eligible = located.filter((entry): entry is { node: ParsedVlessNode; country: string } => entry !== null);
+  const eligible = located.flatMap((result) => {
+    if ("entry" in result) {
+      incrementSourceDiagnostic(result.sourceId, "geolocatedCount");
+      return [result.entry];
+    }
+    incrementSourceDiagnostic(
+      result.sourceId,
+      result.rejection === "region" ? "regionRejectedCount" : "geoErrorCount",
+    );
+    return [];
+  });
 
   const checkNode = options.checkNode ?? ((node: VlessNode) =>
     checkVlessWithXray(node, { timeoutMs: options.probeTimeoutMs ?? 12_000 }));
   const checked = await mapConcurrent(eligible, options.verifyConcurrency ?? 4, async ({ node, country }) => {
     try {
       const result = await checkNode(node);
-      if (result.status !== "verified" || typeof result.latencyMs !== "number" || !Number.isFinite(result.latencyMs) || result.latencyMs < 0) return null;
+      if (result.status !== "verified" || typeof result.latencyMs !== "number" || !Number.isFinite(result.latencyMs) || result.latencyMs < 0) {
+        return { sourceId: node.sourceId, node: null };
+      }
       return {
-        ...node,
-        country,
-        healthy: true as const,
-        verified: true as const,
-        latencyMs: result.latencyMs,
-        checkedAt,
+        sourceId: node.sourceId,
+        node: {
+          ...node,
+          country,
+          healthy: true as const,
+          verified: true as const,
+          latencyMs: result.latencyMs,
+          checkedAt,
+        } satisfies VerifiedVlessNode,
       };
     } catch {
-      return null;
+      return { sourceId: node.sourceId, node: null };
     }
   });
 
-  const servers = checked.filter((node): node is VerifiedVlessNode => node !== null);
+  const servers = checked.flatMap((result) => {
+    if (!result.node) {
+      incrementSourceDiagnostic(result.sourceId, "verificationFailedCount");
+      return [];
+    }
+    incrementSourceDiagnostic(result.sourceId, "verifiedCount");
+    return [result.node];
+  });
   servers.sort((a, b) => a.latencyMs - b.latencyMs || a.label.localeCompare(b.label) || a.id.localeCompare(b.id));
+
+  for (const diagnostic of sourceDiagnostics) {
+    if (diagnostic.state !== "parsed" || diagnostic.candidateCount === 0) continue;
+    const failures: string[] = [];
+    if (diagnostic.regionRejectedCount > 0) failures.push(`${diagnostic.regionRejectedCount} blocked by region policy`);
+    if (diagnostic.geoErrorCount > 0) failures.push(`${diagnostic.geoErrorCount} failed GeoIP lookup`);
+    if (diagnostic.verificationFailedCount > 0) failures.push(`${diagnostic.verificationFailedCount} failed Xray HTTPS verification`);
+    if (diagnostic.verifiedCount === 0) {
+      diagnostic.reason = failures.length > 0
+        ? `No verified nodes: ${failures.join("; ")}.`
+        : "No candidates passed GeoIP and Xray verification.";
+    } else {
+      diagnostic.reason = failures.length > 0 ? failures.join("; ") + "." : null;
+    }
+  }
   const fastest = servers[0] ?? null;
   const rejectedCount =
     fetched.reduce((sum, result) => sum + result.rejected.length, 0) +

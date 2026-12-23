@@ -97,6 +97,42 @@ describe("hourly VLESS pool refresh", () => {
     expect(result.fastest).toBeNull();
   });
 
+  it("reports region, GeoIP, and Xray outcomes for each source", async () => {
+    const payload = [
+      "vless://" + uuid + "@blocked.example:443?type=tcp&security=none#Blocked",
+      "vless://" + uuid + "@geoerror.example:443?type=tcp&security=none#GeoError",
+      "vless://" + uuid + "@xrayfail.example:443?type=tcp&security=none#XrayFailure",
+    ].join("\\n");
+
+    const result = await refreshVlessPool(sources, {
+      fetchImpl: async () => new Response(payload, { status: 200 }),
+      resolveSourceAddresses: async () => ["1.1.1.1"],
+      geolocate: async (host) => {
+        if (host === "blocked.example") return "RU";
+        if (host === "geoerror.example") throw new Error("GeoIP unavailable");
+        return "DE";
+      },
+      checkNode: async () => ({
+        status: "failed",
+        reason: "probe failed",
+        probeUrl: "https://probe.example/",
+      }),
+    });
+
+    expect(result.verifiedCount).toBe(0);
+    expect(result.sourceDiagnostics[0]).toMatchObject({
+      state: "parsed",
+      candidateCount: 3,
+      geolocatedCount: 1,
+      verifiedCount: 0,
+      regionRejectedCount: 1,
+      geoErrorCount: 1,
+      verificationFailedCount: 1,
+      rejectedCount: 3,
+    });
+    expect(result.sourceDiagnostics[0].reason).toContain("No verified nodes");
+  });
+
   it("does not fetch sources unless publication permission is explicitly enabled", async () => {
     let calls = 0;
     const result = await refreshVlessPool([{ ...sources[0], permissionGranted: false }], {

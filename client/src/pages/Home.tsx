@@ -60,6 +60,11 @@ type VlessSourceDiagnostic = {
   fetched: boolean;
   candidateCount: number;
   rejectedCount: number;
+  geolocatedCount: number;
+  verifiedCount: number;
+  regionRejectedCount: number;
+  geoErrorCount: number;
+  verificationFailedCount: number;
   reason: string | null;
 };
 
@@ -285,10 +290,10 @@ export default function Home() {
                   <div style={{ minWidth: 0 }}>
                     <strong style={{ display: "block", fontSize: 13 }}>{source.id}</strong>
                     <span style={{ display: "block", marginTop: 4, overflowWrap: "anywhere" }}>
-                      {source.reason ?? `${source.candidateCount} VLESS candidates parsed · ${source.rejectedCount} rejected`}
+                      {`${source.candidateCount} candidates · ${source.geolocatedCount} passed GeoIP · ${source.verifiedCount} verified · ${source.regionRejectedCount} region-blocked · ${source.geoErrorCount} GeoIP errors · ${source.verificationFailedCount} Xray failures${source.reason ? ` · ${source.reason}` : ""}`}
                     </span>
                   </div>
-                  <StatusPill tone={source.state === "disabled" ? "muted" : source.state === "parsed" ? "amber" : "amber"}>
+                  <StatusPill tone={source.state === "disabled" ? "muted" : source.verifiedCount > 0 ? "green" : "amber"}>
                     {source.state.replace("_", " ")}
                   </StatusPill>
                 </div>
