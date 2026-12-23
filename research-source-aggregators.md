@@ -1,6 +1,6 @@
 # Публичные VLESS-агрегаторы для SemkaVPN
 
-**Временной срез:** 22 декабря 2026 года (UTC+03:00).  
+**Временной срез:** 23 декабря 2026 года (UTC+03:00).  
 **Вывод:** у всех проверенных проектов есть публичные VLESS-фиды или генераторы фидов, но подтверждённого разрешения перепубликовывать чужие endpoint в составе SemkaVPN не найдено. Лицензии GPL/MIT относятся к коду и документации, а не автоматически к сторонним VLESS-URI, UUID, Reality-ключам, IP-адресам и другим данным узлов. Поэтому положительный результат по лицензии проекта не является разрешением на коммерческую или иную перепубликацию endpoint.
 
 ## Сводка
@@ -15,6 +15,7 @@
 | [Au1rxx/free-vpn-subscriptions](https://github.com/Au1rxx/free-vpn-subscriptions) | публичный feed с live health-check и HTTP-over-proxy verification | Да, README сообщает, что узлы принадлежат сторонним волонтёрам; авторы сами серверы не эксплуатируют | Да: `output/clash.yaml`, `output/singbox.json`, `output/v2ray-base64.txt`, country/protocol shards | VLESS и VLESS-Reality; также VMess, Trojan, Hysteria2 и др.; заявлены TCP/TLS/Reality handshake и sing-box/HTTP probe | MIT для кода; disclaimer говорит о third-party volunteers и публичных источниках, но не выдаёт SemkaVPN право на републикацию endpoint | Технически лучший кандидат для временного тестового upstream, юридически gap до получения разрешений владельцев узлов и проверки условий upstream |
 | [rtwo2/FastNodes](https://github.com/rtwo2/FastNodes) | публичный collector с evidence-aware feeds | Да, реальные сторонние прокси; `verified` означает успешный текущий Xray round-trip, а не владение серверами | Да: `top.txt`, `verified.txt`, `protocols/vless.txt`, discovery и другие feeds в outputs branch | VLESS и множество transport/security профилей; feed отдельно классифицируется по transport | MIT для кода. `DATA-TERMS.md` (effective 2026-10-23) требует видимую атрибуцию FastNodes для substantially unmodified outputs, запрещает standalone sale raw outputs в пределах полномочий проекта и прямо говорит, что third-party rights не передаются | Только условно: нужна атрибуция FastNodes плюс разрешения upstream/endpoint owners; для простого коммерческого mirror не подходит |
 | [zieng2/wl](https://github.com/zieng2/wl) | отдельная подписка для mobile white-list bypass | Да, README говорит о регулярно меняющихся рабочих серверах | Да: `vless_universal.txt`, `vless.txt`, `vless_lite.txt` и зеркала GitHub/Codeberg/GitLab | VLESS; точный transport отдельных узлов меняется по feed, endpoint не подключались и не сканировались | В README указано некоммерческое назначение и просьба применять подписку по назначению; лицензия в репозитории не обнаружена на проверенной странице, разрешение SemkaVPN отсутствует | Не пригоден для SemkaVPN без прямого разрешения автора и владельцев endpoint |
+| [freeVpnMan/abc-configs-free-vpn-proxy](https://github.com/freeVpnMan/abc-configs-free-vpn-proxy) | публичный crawler VLESS и других конфигов из открытых Telegram-источников | Нет подтверждения, что автор владеет серверами; README прямо говорит о неизвестных сторонних операторах | Да: публичный README snapshot, обновляемый автоматически; mixed-protocol text, из которого SemkaVPN извлекает только VLESS | VLESS/Reality и другие протоколы; отдельная проверка SemkaVPN не проводилась | README явно выпускает опубликованные конфиги и текст под The Unlicense и разрешает копирование/распространение. Однако disclaimer указывает на third-party servers operated by unknown parties; согласие операторов на публичное end-user access не подтверждено | Частично разрешён только feed-text redistribution; **не активировать и не fetch-ить** до письменного/публичного подтверждения server-operator public access |
 
 ## Подробные факты и юридические границы
 
@@ -60,9 +61,15 @@ FastNodes публикует готовые feeds в outputs branch: `top.txt`, 
 
 `zieng2/wl` — дополнительный публичный VLESS feed. README говорит, что он предназначен для обхода ограничений мобильной связи, обновляется раз в час, содержит GitHub/Codeberg/GitLab зеркала и просит использовать подписку по назначению. В проверенной странице репозитория отдельная лицензия не указана. Указание на публичность и некоммерческий характер проекта не даёт SemkaVPN права на коммерческую перепубликацию endpoint. [16]
 
+### freeVpnMan/abc-configs-free-vpn-proxy — частичное разрешение
+
+В README репозитория в разделе License прямо указано, что содержимое README, включая конфиги и текст, распространяется по The Unlicense и может копироваться, использоваться, изменяться и распространяться без ограничений. FAQ отдельно подтверждает, что автор разрешает коммерческое использование и включение опубликованных конфигов в собственное приложение. Это подтверждает разрешение **публикатора списка** на распространение его опубликованного snapshot. [17] [18]
+
+Но тот же README предупреждает, что конфиги собраны из публичных Telegram-каналов, а реальные серверы принадлежат неизвестным третьим лицам. Поэтому лицензия на содержимое README не доказывает согласие владельцев серверов на публичное подключение пользователей SemkaVPN. В реестре добавлен источник со статусом `permissionGranted: true`, `publicAccessGranted: false`; до появления операторского разрешения код не делает даже HTTP-запрос к feed. [17]
+
 ## Решение для SemkaVPN
 
-Ни один объект не получил статус «разрешено к включению» только на основании наличия GitHub, MIT/GPL или публичной subscription URL. Для production feed SemkaVPN нужен отдельный документируемый grant от владельца проекта и, где агрегатор не владеет узлами, от владельцев endpoint либо источник с явными условиями, распространяющимися на конкретные данные. FastNodes можно рассматривать только при выполнении его DATA-TERMS и сохранении upstream-условий; остальные проекты остаются gap до такого разрешения.
+Ни один объект не получил статус «разрешено к включению» только на основании наличия GitHub, MIT/GPL или публичной subscription URL. Для Abc Configs есть подтверждение прав на распространение опубликованного snapshot, но нет разрешения операторов серверов; в коде он явно отмечен как частично разрешённый и остаётся отключённым. Для production feed SemkaVPN нужен отдельный документируемый grant от владельца проекта и, где агрегатор не владеет узлами, от владельцев endpoint либо источник с явными условиями, распространяющимися на конкретные данные. FastNodes можно рассматривать только при выполнении его DATA-TERMS и сохранении upstream-условий; остальные проекты остаются gap до такого разрешения.
 
 Не выполнялись подключения к узлам, health checks со стороны SemkaVPN или сканирование сетей. Наличие «реальных серверов» означает только то, что сами проекты публикуют endpoint и/или сообщают о своей проверке; работоспособность и право использования отдельно не подтверждались.
 
@@ -84,3 +91,5 @@ FastNodes публикует готовые feeds в outputs branch: `top.txt`, 
 [14]: https://github.com/rtwo2/FastNodes "rtwo2/FastNodes README and feeds"
 [15]: https://github.com/rtwo2/FastNodes/blob/main/DATA-TERMS.md "FastNodes generated output terms, effective 2026-10-23"
 [16]: https://github.com/zieng2/wl "zieng2/wl README and public VLESS feeds"
+[17]: https://github.com/freeVpnMan/abc-configs-free-vpn-proxy "Abc Configs repository README and explicit Unlicense for published config text"
+[18]: https://github.com/freeVpnMan/abc-configs-free-vpn-proxy#license "Abc Configs license statement covering published configs and text"
