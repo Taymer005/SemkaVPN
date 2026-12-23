@@ -1,3 +1,5 @@
+import { isIP } from "node:net";
+
 export type VlessNode = {
   id: string;
   label: string;
@@ -22,7 +24,7 @@ const HOST_RE = /^(?=.{1,253}$)[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?$/i;
 export function validateVlessNode(node: VlessNode): string[] {
   const errors: string[] = [];
   if (!node.id || !node.label) errors.push("Node id and label are required");
-  if (!HOST_RE.test(node.address) && !/^\d{1,3}(?:\.\d{1,3}){3}$/.test(node.address)) errors.push("Node address must be a hostname or IPv4 address");
+  if (!HOST_RE.test(node.address) && isIP(node.address) === 0) errors.push("Node address must be a hostname or IP address");
   if (!Number.isInteger(node.port) || node.port < 1 || node.port > 65535) errors.push("Node port is invalid");
   if (!UUID_RE.test(node.uuid)) errors.push("A valid user UUID is required");
   if (node.security === "tls" && !node.tlsServerName) errors.push("TLS server name is required");
@@ -46,7 +48,8 @@ export function buildVlessLink(node: VlessNode): string {
     params.set("sid", node.shortId!);
   }
   if (!params.get("fp")) params.delete("fp");
-  return `vless://${node.uuid}@${node.address}:${node.port}?${params.toString()}#${encodeURIComponent(node.label)}`;
+  const address = isIP(node.address) === 6 ? `[${node.address}]` : node.address;
+  return `vless://${node.uuid}@${address}:${node.port}?${params.toString()}#${encodeURIComponent(node.label)}`;
 }
 
 export function buildSubscription(nodes: VlessNode[]): string {
