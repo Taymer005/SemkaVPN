@@ -84,6 +84,7 @@ type ConfiguredSource = {
   url: string;
   permissionGranted: true;
   publicAccessGranted: true;
+  publicAccessBasis: "operator-consent";
   rightsEvidenceUrl: string;
   publicAccessEvidenceUrl: string;
   attribution: string;
