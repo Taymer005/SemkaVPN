@@ -12,6 +12,8 @@ export type VlessSource = {
   allowedRegions?: readonly string[];
   deniedRegions?: readonly string[];
   minRefreshMinutes?: number;
+  /** Reject VLESS configs without TLS or REALITY security. */
+  requireTlsOrReality?: boolean;
 };
 
 export type ParsedVlessNode = VlessNode & {
@@ -67,6 +69,7 @@ function fromVlessUri(uri: string, sourceId: string, index: number): ParsedVless
   if (!["tcp", "ws", "grpc"].includes(network)) throw new Error(`Unsupported VLESS transport: ${network}`);
   const security = (parsed.searchParams.get("security") ?? "none") as VlessNode["security"];
   if (!["none", "tls", "reality"].includes(security)) throw new Error(`Unsupported VLESS security: ${security}`);
+  if (source.requireTlsOrReality && security === "none") throw new Error("This feed accepts only TLS or REALITY-secured VLESS nodes");
   const label = decodeURIComponent(parsed.hash.replace(/^#/, "")) || `Imported VLESS #${index + 1}`;
   const node: ParsedVlessNode = {
     id: `${sourceId}-${index + 1}`,
