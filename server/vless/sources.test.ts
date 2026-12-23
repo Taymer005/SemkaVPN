@@ -12,6 +12,26 @@ describe("VLESS source registry", () => {
     expect(result.rejected[0].reason).toContain("permission");
   });
 
+  it("keeps the Unlicense feed disabled until server-operator access is authorized", async () => {
+    const source = researchedSources.find((item) => item.id === "abc-configs-unlicense");
+    expect(source).toBeDefined();
+    if (!source) throw new Error("Unlicense candidate missing from source registry");
+
+    expect(source.permissionGranted).toBe(true);
+    expect(source.publicAccessGranted).toBe(false);
+    expect(source.rightsEvidenceUrl).toContain("#license");
+
+    let fetchCalls = 0;
+    const result = await fetchApprovedVlessSource(source, async () => {
+      fetchCalls += 1;
+      return response("vless://must-not-be-fetched");
+    }, publicResolve);
+
+    expect(result.fetched).toBe(false);
+    expect(result.reason).toContain("public access");
+    expect(fetchCalls).toBe(0);
+  });
+
   it("fetches and parses only an explicitly approved source", async () => {
     const source = { ...researchedSources[0], permissionGranted: true, publicAccessGranted: true };
     const uri = "vless://11111111-1111-4111-8111-111111111111@vpn.example.com:443?type=ws&security=tls&sni=vpn.example.com&path=%2Fedge#DE";
