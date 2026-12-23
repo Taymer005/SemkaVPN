@@ -29,6 +29,12 @@ describe("VLESS source ingestion", () => {
     expect(blocked.rejected[0].reason).toContain("permission");
   });
 
+  it("does not collapse different flow modes into one node identity", () => {
+    const vision: ParsedVlessNode = { ...node("vision"), network: "tcp", security: "reality", tlsServerName: "www.example.com", publicKey: "key", shortId: "1234", fingerprint: "firefox", flow: "xtls-rprx-vision" };
+    const noFlow: ParsedVlessNode = { ...vision, id: "plain", flow: undefined };
+    expect(deduplicateVlessNodes([vision, noFlow])).toHaveLength(2);
+  });
+
   it("preserves REALITY TCP XTLS Vision flow", () => {
     const visionUri = "vless://11111111-1111-4111-8111-111111111111@vpn.example.com:443?type=tcp&security=reality&sni=www.example.com&fp=firefox&pbk=public-key&sid=1234&flow=xtls-rprx-vision#Germany";
     const result = parseVlessPayload(visionUri, source);
