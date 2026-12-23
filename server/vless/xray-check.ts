@@ -55,16 +55,57 @@ function xrayConfig(node: VlessNode, socksPort: number): Record<string, unknown>
   };
 }
 
-function waitForExit(child: ReturnType<typeof spawn>, timeoutMs: number): Promise<{ code: number | null; signal: NodeJS.Signals | null }> {
+type ChildExitResult = {
+  code: number | null;
+  signal: NodeJS.Signals | null;
+  error?: Error;
+  timedOut?: boolean;
+};
+
+function waitForExit(child: ReturnType<typeof spawn>, timeoutMs: number): Promise<ChildExitResult> {
   return new Promise((resolve) => {
-    const timer = setTimeout(() => {
+    let settled = false;
+    let killTimer: NodeJS.Timeout | undefined;
+    let hardTimer: NodeJS.Timeout | undefined;
+    const finish = (result: ChildExitResult) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timeoutTimer);
+      if (killTimer) clearTimeout(killTimer);
+      if (hardTimer) clearTimeout(hardTimer);
+      resolve(result);
+    };
+    const timeoutTimer = setTimeout(() => {
       child.kill("SIGTERM");
-      resolve({ code: null, signal: "SIGTERM" });
+      killTimer = setTimeout(() => {
+        if (child.exitCode === null && child.signalCode === null) child.kill("SIGKILL");
+      }, 500);
+      hardTimer = setTimeout(() => finish({ code: null, signal: null, timedOut: true }), 1_500);
     }, timeoutMs);
-    child.once("exit", (code, signal) => {
+
+    // Spawn failures (for example a missing curl binary) emit "error", not "exit".
+    child.once("error", (error) => finish({ code: null, signal: null, error }));
+    child.once("close", (code, signal) => finish({ code, signal }));
+  });
+}
+
+async function stopChild(child: ReturnType<typeof spawn> | undefined): Promise<void> {
+  if (!child || child.exitCode !== null || child.signalCode !== null) return;
+  await new Promise<void>((resolve) => {
+    let settled = false;
+    let timer: NodeJS.Timeout;
+    const finish = () => {
+      if (settled) return;
+      settled = true;
       clearTimeout(timer);
-      resolve({ code, signal });
-    });
+      resolve();
+    };
+    child.once("close", finish);
+    child.kill("SIGTERM");
+    timer = setTimeout(() => {
+      if (child.exitCode === null && child.signalCode === null) child.kill("SIGKILL");
+      finish();
+    }, 500);
   });
 }
 
@@ -92,16 +133,17 @@ async function waitForTcpPort(port: number, timeoutMs: number): Promise<void> {
 
 export async function checkVlessWithXray(node: VlessNode, options: XrayCheckOptions = {}): Promise<XrayCheckResult> {
   const probeUrl = options.probeUrl ?? "https://www.gstatic.com/generate_204";
-  const timeoutMs = Math.max(1_000, options.timeoutMs ?? 15_000);
+  const timeoutMs = Math.min(60_000, Math.max(1_000, options.timeoutMs ?? 15_000));
   const xrayBinary = options.xrayBinary ?? "xray";
   const curlBinary = options.curlBinary ?? "curl";
   const tempDir = await mkdtemp(join(tmpdir(), "semkavpn-xray-"));
   const configPath = join(tempDir, "config.json");
   let xray: ReturnType<typeof spawn> | undefined;
+  let curl: ReturnType<typeof spawn> | undefined;
   try {
     const socksPort = await reserveLocalPort();
     await writeFile(configPath, JSON.stringify(xrayConfig(node, socksPort)), "utf8");
-    xray = spawn(xrayBinary, ["run", "-c", configPath], { stdio: ["ignore", "ignore", "pipe"] });
+    xray = spawn(xrayBinary, ["run", "-c", configPath], { stdio: "ignore" });
     await new Promise<void>((resolve, reject) => {
       const timer = setTimeout(() => resolve(), 500);
       xray?.once("error", (error) => {
@@ -111,17 +153,29 @@ export async function checkVlessWithXray(node: VlessNode, options: XrayCheckOpti
     });
     if (xray.exitCode !== null) return { status: "unverified", reason: "Xray exited before probe; no VLESS connection was verified", probeUrl };
     await waitForTcpPort(socksPort, timeoutMs);
-    const curl = spawn(curlBinary, ["--fail", "--silent", "--show-error", "--max-time", String(Math.ceil(timeoutMs / 1000)), "--socks5-hostname", `127.0.0.1:${socksPort}`, probeUrl], { stdio: ["ignore", "ignore", "pipe"] });
+    curl = spawn(curlBinary, ["--fail", "--silent", "--show-error", "--max-time", String(Math.ceil(timeoutMs / 1000)), "--socks5-hostname", `127.0.0.1:${socksPort}`, probeUrl], { stdio: "ignore" });
     const startedAt = Date.now();
     const result = await waitForExit(curl, timeoutMs);
-    if (result.code === 0) return { status: "verified", reason: "HTTPS probe completed through a running Xray VLESS outbound", probeUrl, latencyMs: Date.now() - startedAt };
+    if (result.error?.message.includes("ENOENT")) {
+      return { status: "unverified", reason: "curl binary is unavailable; no VLESS connection was verified", probeUrl };
+    }
+    if (result.error) {
+      return { status: "failed", reason: "Unable to start the HTTPS probe process", probeUrl };
+    }
+    if (result.timedOut) {
+      return { status: "failed", reason: "HTTPS probe timed out through Xray", probeUrl };
+    }
+    if (result.code === 0) {
+      return { status: "verified", reason: "HTTPS probe completed through a running Xray VLESS outbound", probeUrl, latencyMs: Date.now() - startedAt };
+    }
     return { status: "failed", reason: "HTTPS probe failed through Xray; the node is not marked working", probeUrl };
   } catch (error) {
     const message = error instanceof Error ? error.message : "Unknown Xray execution error";
     if (message.includes("ENOENT")) return { status: "unverified", reason: "Xray or curl binary is unavailable; no VLESS connection was verified", probeUrl };
     return { status: "failed", reason: `Xray verification failed: ${message}`, probeUrl };
   } finally {
-    if (xray && xray.exitCode === null) xray.kill("SIGTERM");
+    await stopChild(curl);
+    await stopChild(xray);
     await rm(tempDir, { recursive: true, force: true });
   }
 }
