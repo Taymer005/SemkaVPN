@@ -61,6 +61,24 @@ describe("static VLESS artifacts", () => {
     expect(result.status.verifiedCount).toBe(0);
   });
 
+  it("marks an old published pool snapshot as stale", () => {
+    const generatedAt = new Date("2026-12-23T02:00:00.000Z");
+    const oldSnapshot = snapshot({ checkedAt: "2026-12-23T00:00:00.000Z" });
+    const result = createStaticVlessArtifacts(oldSnapshot, generatedAt, 60);
+
+    expect(result.status.stale).toBe(true);
+    expect(result.status.verifiedCount).toBe(1);
+    expect(result.auto).not.toBeNull();
+  });
+
+  it("does not mark a future-dated pool snapshot as fresh", () => {
+    const generatedAt = new Date("2026-12-23T00:00:00.000Z");
+    const futureSnapshot = snapshot({ checkedAt: "2026-12-23T00:05:00.000Z" });
+    const result = createStaticVlessArtifacts(futureSnapshot, generatedAt, 60);
+
+    expect(result.status.stale).toBe(true);
+  });
+
   it("fails closed with an empty pool if refresh throws", () => {
     const result = createUnavailableStaticVlessArtifacts("Invalid source configuration", new Date("2026-12-23T00:00:00.000Z"));
 

@@ -53,6 +53,8 @@ export type StaticVlessArtifacts = {
   subscription: string;
 };
 
+const MAX_POOL_AGE_MS = 90 * 60_000;
+
 const EMPTY_SNAPSHOT: VlessPoolSnapshot = {
   checkedAt: "",
   durationMs: 0,
@@ -88,7 +90,10 @@ export function createStaticVlessArtifacts(
   return {
     status: {
       checkedAt: snapshot.checkedAt,
-      stale: false,
+      stale: !snapshot.checkedAt ||
+        !Number.isFinite(Date.parse(snapshot.checkedAt)) ||
+        generatedAt.getTime() - Date.parse(snapshot.checkedAt) < 0 ||
+        generatedAt.getTime() - Date.parse(snapshot.checkedAt) > MAX_POOL_AGE_MS,
       lastAttemptStartedAt: snapshot.checkedAt,
       nextRefreshAt: new Date(generatedAt.getTime() + intervalMinutes * 60_000).toISOString(),
       refreshInProgress: false,
