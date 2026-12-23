@@ -87,8 +87,18 @@ function isHttpsUrl(value: unknown): value is string {
 
 async function resolveFeedAddresses(hostname: string): Promise<string[]> {
   if (isIP(hostname) !== 0) return [hostname];
-  const resolved = await lookup(hostname, { all: true, verbatim: true });
-  return resolved.map((entry) => entry.address);
+  let timer: NodeJS.Timeout | undefined;
+  try {
+    const resolved = await Promise.race([
+      lookup(hostname, { all: true, verbatim: true }),
+      new Promise<never>((_resolve, reject) => {
+        timer = setTimeout(() => reject(new Error("Source DNS lookup timed out")), 5_000);
+      }),
+    ]);
+    return resolved.map((entry) => entry.address);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
 }
 
 function sourceFailure(sourceId: string, reason: string): SourceFetchResult {
