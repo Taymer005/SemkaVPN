@@ -57,6 +57,9 @@ type VlessStatusNode = {
 type VlessSourceDiagnostic = {
   id: string;
   state: "disabled" | "rejected" | "failed" | "empty" | "parsed";
+  publicAccessBasis: "operator-consent" | "publisher-public-share" | null;
+  attribution: string | null;
+  trustWarning: string | null;
   fetched: boolean;
   candidateCount: number;
   rejectedCount: number;
@@ -103,6 +106,19 @@ function SignalMark({ small = false }: { small?: boolean }) {
   );
 }
 
+function formatNextRefresh(value: string | null, now: number): string {
+  if (!value) return "Not scheduled";
+  const target = Date.parse(value);
+  if (!Number.isFinite(target)) return "Not scheduled";
+  const remaining = Math.max(0, target - now);
+  const minutes = Math.floor(remaining / 60_000);
+  const seconds = Math.floor((remaining % 60_000) / 1_000);
+  const at = new Date(target).toLocaleTimeString("en-GB", {
+    timeZone: "UTC", hour: "2-digit", minute: "2-digit",
+  });
+  return `${at} UTC · in ${minutes}m ${String(seconds).padStart(2, "0")}s`;
+}
+
 function StatusPill({ children, tone = "muted" }: { children: React.ReactNode; tone?: "muted" | "amber" | "green" }) {
   return <span className={`status-pill status-${tone}`}><i />{children}</span>;
 }
@@ -118,6 +134,7 @@ export default function Home() {
   const [autoServer, setAutoServer] = useState<VlessAutoServer | null>(null);
   const [poolLoading, setPoolLoading] = useState(true);
   const [poolError, setPoolError] = useState<string | null>(null);
+  const [clockNow, setClockNow] = useState(Date.now());
   const activeLabel = useMemo(() => nav.find((item) => item.path === activePath)?.label ?? "Overview", [activePath]);
   const lastRefreshText = poolStatus?.checkedAt
     ? new Date(poolStatus.checkedAt).toLocaleTimeString("en-GB", { timeZone: "UTC", hour: "2-digit", minute: "2-digit" }) + " UTC"
@@ -125,9 +142,9 @@ export default function Home() {
   const currentDateText = new Intl.DateTimeFormat("en-GB", {
     weekday: "long", day: "2-digit", month: "long", year: "numeric", timeZone: "UTC",
   }).format(new Date()).toUpperCase().replace(",", " ·");
-  const nextRefreshText = poolStatus?.nextRefreshAt
-    ? new Date(poolStatus.nextRefreshAt).toLocaleTimeString("en-GB", { timeZone: "UTC", hour: "2-digit", minute: "2-digit" }) + " UTC"
-    : poolStatus?.refreshInProgress ? "Refresh running" : "Not scheduled";
+  const nextRefreshText = poolStatus?.refreshInProgress
+    ? "Refresh running"
+    : formatNextRefresh(poolStatus?.nextRefreshAt ?? null, clockNow);
 
   const copyWallet = async () => {
     const value = PAYMENT_WALLET_ADDRESS;
@@ -141,6 +158,11 @@ export default function Home() {
     QRCode.toDataURL(`ton://transfer/${PAYMENT_WALLET_ADDRESS}`, { width: 180, margin: 1, color: { dark: "#07111f", light: "#ffffff" } })
       .then(setWalletQr)
       .catch(() => setWalletQr(""));
+  }, []);
+
+  useEffect(() => {
+    const interval = window.setInterval(() => setClockNow(Date.now()), 1_000);
+    return () => window.clearInterval(interval);
   }, []);
 
   useEffect(() => {
@@ -292,6 +314,14 @@ export default function Home() {
                     <span style={{ display: "block", marginTop: 4, overflowWrap: "anywhere" }}>
                       {`${source.candidateCount} candidates · ${source.geolocatedCount} passed GeoIP · ${source.verifiedCount} verified · ${source.regionRejectedCount} region-blocked · ${source.geoErrorCount} GeoIP errors · ${source.verificationFailedCount} Xray failures${source.reason ? ` · ${source.reason}` : ""}`}
                     </span>
+                    <span style={{ display: "block", marginTop: 4, overflowWrap: "anywhere", opacity: 0.8 }}>
+                      {`Access basis: ${source.publicAccessBasis === "operator-consent" ? "operator consent" : source.publicAccessBasis === "publisher-public-share" ? "publisher public-share statement" : "not authorized"}${source.attribution ? ` · Attribution: ${source.attribution}` : ""}`}
+                    </span>
+                    {source.trustWarning && (
+                      <span className="wallet-warning" style={{ display: "block", marginTop: 5, overflowWrap: "anywhere" }}>
+                        Trust warning: {source.trustWarning}
+                      </span>
+                    )}
                   </div>
                   <StatusPill tone={source.state === "disabled" ? "muted" : source.verifiedCount > 0 ? "green" : "amber"}>
                     {source.state.replace("_", " ")}
