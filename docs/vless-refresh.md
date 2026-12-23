@@ -6,7 +6,7 @@ When the SemkaVPN backend starts, it immediately refreshes the VLESS pool. After
 
 A cycle:
 
-1. Fetches configured HTTPS feeds in parallel, with bounded concurrency and response-size/time limits.
+1. Fetches configured HTTPS feeds in parallel, with bounded concurrency, a DNS resolution timeout, public-address validation for every feed hostname, and response-size/time limits.
 2. Parses only VLESS links and supported VLESS JSON outbounds. Other protocols are discarded.
 3. Deduplicates candidates.
 4. Resolves each endpoint to public IP addresses and determines the country from IP geolocation. Country labels embedded in a VLESS URI are ignored.
