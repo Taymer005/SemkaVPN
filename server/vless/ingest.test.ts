@@ -45,7 +45,7 @@ describe("VLESS source ingestion", () => {
   });
 
   it("rejects invalid VLESS flow combinations", () => {
-    const invalidFlow = uri + "&flow=xtls-rprx-vision";
+    const invalidFlow = uri.replace("#Germany", "&flow=xtls-rprx-vision#Germany");
     const result = parseVlessPayload(invalidFlow, source);
     expect(result.nodes).toHaveLength(0);
     expect(result.rejected[0].reason).toContain("requires TCP with REALITY");
