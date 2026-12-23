@@ -110,7 +110,7 @@ describe("hourly VLESS pool refresh", () => {
     expect(result.sourceDiagnostics[0]).toMatchObject({
       state: "disabled",
       fetched: false,
-      reason: expect.stringContaining("Publication permission is not confirmed"),
+      reason: expect.stringContaining("Feed redistribution permission is not confirmed"),
     });
     expect(result.verifiedCount).toBe(0);
     expect(result.fastest).toBeNull();
