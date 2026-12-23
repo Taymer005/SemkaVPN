@@ -49,12 +49,17 @@ export const researchedSources: readonly VlessSource[] = [
 
 export type SourceFetchResult = IngestResult & { fetched: boolean; reason?: string };
 
+type SourceCacheEntry = { fetchedAt: number; result: SourceFetchResult };
+const sourceCache = new Map<string, SourceCacheEntry>();
+const MAX_SOURCE_CACHE_ENTRIES = 100;
+
 type ConfiguredSource = {
   id: string;
   url: string;
   permissionGranted: true;
   rightsEvidenceUrl: string;
   attribution: string;
+  minRefreshMinutes?: number;
 };
 
 function isHttpsUrl(value: unknown): value is string {
@@ -105,12 +110,16 @@ export function getConfiguredVlessSources(
       if (typeof source.attribution !== "string" || source.attribution.trim().length < 3 || source.attribution.length > 300) {
         throw new Error(`VLESS source ${source.id} must include a short attribution`);
       }
+      if (source.minRefreshMinutes !== undefined && (!Number.isInteger(source.minRefreshMinutes) || Number(source.minRefreshMinutes) < 60 || Number(source.minRefreshMinutes) > 1440)) {
+        throw new Error(`VLESS source ${source.id} minRefreshMinutes must be an integer from 60 to 1440`);
+      }
       configured.push({
         id: source.id,
         url: source.url,
         permissionGranted: true,
         rightsEvidenceUrl: source.rightsEvidenceUrl,
         attribution: source.attribution.trim(),
+        ...(typeof source.minRefreshMinutes === "number" ? { minRefreshMinutes: source.minRefreshMinutes } : {}),
       });
     }
   }
@@ -144,6 +153,12 @@ export async function fetchApprovedVlessSource(
       reason: "disabled until endpoint publication rights are documented",
     };
   }
+  const cacheKey = `${source.id}|${source.url}`;
+  const minRefreshMs = Math.max(0, source.minRefreshMinutes ?? 0) * 60_000;
+  const cached = sourceCache.get(cacheKey);
+  if (cached && minRefreshMs > 0 && Date.now() - cached.fetchedAt < minRefreshMs) {
+    return { ...cached.result, reason: "Reused cached feed within its minimum refresh interval" };
+  }
   const response = await fetchImpl(source.url, {
     headers: { accept: "text/plain, application/json" },
     redirect: "error",
@@ -175,5 +190,13 @@ export async function fetchApprovedVlessSource(
       reason: "source too large",
     };
   }
-  return { fetched: true, ...parseVlessPayload(payload, source) };
+  const result: SourceFetchResult = { fetched: true, ...parseVlessPayload(payload, source) };
+  if (minRefreshMs > 0) {
+    sourceCache.set(cacheKey, { fetchedAt: Date.now(), result });
+    if (sourceCache.size > MAX_SOURCE_CACHE_ENTRIES) {
+      const oldest = sourceCache.keys().next().value;
+      if (oldest) sourceCache.delete(oldest);
+    }
+  }
+  return result;
 }
