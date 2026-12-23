@@ -28,6 +28,15 @@ describe("VLESS configuration builder", () => {
     expect(output.split("\n")).toHaveLength(1);
     expect(output).toContain("vless://");
   });
+  it("rejects unsupported transport and security values during offline validation", () => {
+    const invalid = { ...base, network: "http", security: "plaintext" } as unknown as VlessNode;
+    expect(validateVlessNode(invalid)).toEqual(expect.arrayContaining([
+      "Node transport must be tcp, ws, or grpc",
+      "Node security must be none, tls, or reality",
+    ]));
+    const output = Buffer.from(buildSubscription([base, invalid]), "base64").toString("utf8");
+    expect(output.split("\n")).toHaveLength(1);
+  });
   it("builds a per-user subscription URL", () => {
     expect(buildSubscriptionUrl("https://vpn.example.com/", "user 1", "secret-token")).toBe("https://vpn.example.com/sub/user%201?token=secret-token");
     expect(() => buildSubscriptionUrl("ftp://vpn.example.com", "u", "t")).toThrow();

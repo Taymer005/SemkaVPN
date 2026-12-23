@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { deduplicateVlessNodes, extractVlessUris, parseVlessPayload, type ParsedVlessNode, type VlessSource } from "./ingest";
+import { buildVlessLink, validateVlessNode } from "./link";
 
 const source: VlessSource = { id: "approved-feed", url: "https://example.test/vless.txt", permissionGranted: true, publicAccessGranted: true, allowedProtocols: ["vless"], deniedRegions: ["RU", "BY"] };
 const uri = "vless://11111111-1111-4111-8111-111111111111@vpn.example.com:443?type=ws&security=tls&sni=vpn.example.com&path=%2Fedge#Germany";
@@ -61,5 +62,14 @@ describe("VLESS source ingestion", () => {
     expect(claimedRussia.nodes[0].country).toBeUndefined();
     const invalid = parseVlessPayload(uri.replace("11111111-1111-4111-8111-111111111111", "not-a-uuid"), source);
     expect(invalid.nodes).toHaveLength(0);
+  });
+
+  it("normalizes bracketed IPv6 hosts for offline validation and link round-trips", () => {
+    const ipv6Uri = "vless://11111111-1111-4111-8111-111111111111@[2001:4860:4860::8888]:443?type=tcp&security=tls&sni=example.com#IPv6";
+    const result = parseVlessPayload(ipv6Uri, source);
+    expect(result.nodes).toHaveLength(1);
+    expect(result.nodes[0].address).toBe("2001:4860:4860::8888");
+    expect(validateVlessNode(result.nodes[0])).toEqual([]);
+    expect(buildVlessLink(result.nodes[0])).toContain("@[2001:4860:4860::8888]:443");
   });
 });

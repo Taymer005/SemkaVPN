@@ -187,7 +187,7 @@ export default function Home() {
         const ageMs = Date.now() - checkedAt;
         const stale = status.stale || !Number.isFinite(checkedAt) || ageMs < 0 || ageMs > 90 * 60_000;
         const safeStatus = stale
-          ? { ...status, stale: true, verifiedCount: 0, fastest: null, servers: [] }
+          ? { ...status, stale: true, candidateCount: 0, geolocatedCount: 0, verifiedCount: 0, fastest: null, servers: [] }
           : status;
         if (cancelled) return;
         setPoolStatus(safeStatus);

@@ -21,10 +21,18 @@ export type VlessNode = {
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const HOST_RE = /^(?=.{1,253}$)[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?$/i;
 
+export function normalizeVlessAddress(address: string): string {
+  const trimmed = address.trim();
+  return trimmed.startsWith("[") && trimmed.endsWith("]") ? trimmed.slice(1, -1) : trimmed;
+}
+
 export function validateVlessNode(node: VlessNode): string[] {
   const errors: string[] = [];
   if (!node.id || !node.label) errors.push("Node id and label are required");
-  if (!HOST_RE.test(node.address) && isIP(node.address) === 0) errors.push("Node address must be a hostname or IP address");
+  const address = normalizeVlessAddress(node.address);
+  if (!HOST_RE.test(address) && isIP(address) === 0) errors.push("Node address must be a hostname or IP address");
+  if (node.network !== "tcp" && node.network !== "ws" && node.network !== "grpc") errors.push("Node transport must be tcp, ws, or grpc");
+  if (node.security !== "none" && node.security !== "tls" && node.security !== "reality") errors.push("Node security must be none, tls, or reality");
   if (!Number.isInteger(node.port) || node.port < 1 || node.port > 65535) errors.push("Node port is invalid");
   if (!UUID_RE.test(node.uuid)) errors.push("A valid user UUID is required");
   if (node.security === "tls" && !node.tlsServerName) errors.push("TLS server name is required");
@@ -48,7 +56,8 @@ export function buildVlessLink(node: VlessNode): string {
     params.set("sid", node.shortId!);
   }
   if (!params.get("fp")) params.delete("fp");
-  const address = isIP(node.address) === 6 ? `[${node.address}]` : node.address;
+  const normalizedAddress = normalizeVlessAddress(node.address);
+  const address = isIP(normalizedAddress) === 6 ? `[${normalizedAddress}]` : normalizedAddress;
   return `vless://${node.uuid}@${address}:${node.port}?${params.toString()}#${encodeURIComponent(node.label)}`;
 }
 

@@ -1,4 +1,4 @@
-import type { VlessNode } from "./link";
+import { normalizeVlessAddress, type VlessNode } from "./link";
 
 export type VlessSource = {
   id: string;
@@ -67,7 +67,7 @@ function fromVlessUri(uri: string, source: VlessSource, index: number): ParsedVl
   const parsed = new URL(uri.trim());
   if (parsed.protocol !== "vless:") throw new Error("Unsupported protocol");
   const uuid = requiredUuid(decodeURIComponent(parsed.username));
-  const address = parsed.hostname;
+  const address = normalizeVlessAddress(parsed.hostname);
   if (!address) throw new Error("VLESS address is missing");
   const network = (parsed.searchParams.get("type") ?? "tcp") as VlessNode["network"];
   if (!["tcp", "ws", "grpc"].includes(network)) throw new Error(`Unsupported VLESS transport: ${network}`);

@@ -68,6 +68,8 @@ describe("static VLESS artifacts", () => {
     const result = createStaticVlessArtifacts(oldSnapshot, generatedAt, 60);
 
     expect(result.status.stale).toBe(true);
+    expect(result.status.candidateCount).toBe(0);
+    expect(result.status.geolocatedCount).toBe(0);
     expect(result.status.verifiedCount).toBe(0);
     expect(result.status.lastKnownVerifiedCount).toBe(1);
     expect(result.status.servers).toEqual([]);
