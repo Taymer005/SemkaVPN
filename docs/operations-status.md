@@ -10,7 +10,7 @@
 - New subscription endpoint: `GET /sub/auto`; status endpoint: `GET /api/vless/status`.
 - Docker image installs pinned Xray and curl for the real tunnel verifier.
 - 5 researched source candidates remain disabled pending endpoint redistribution permission. The runtime can accept up to 100 explicitly authorized feed definitions.
-- GitHub Actions validates changes on pushes/PRs and builds the production Docker image; scheduled CI is not confused with the backend's live refresh timer.
+- GitHub Actions validates code changes on pushes/PRs (and manual dispatch) and builds the production Docker image. CI does not host the backend or refresh the pool; the 60-minute refresh runs inside a deployed backend process.
 
 ## Live infrastructure status
 
