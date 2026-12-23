@@ -62,6 +62,7 @@ export const researchedSources: readonly VlessSource[] = [
     permissionGranted: true,
     publicAccessGranted: true,
     publicAccessBasis: "publisher-public-share",
+    trustWarning: "Publicly shared third-party endpoints; server operators are unknown. Do not use for sensitive accounts.",
     rightsEvidenceUrl: "https://github.com/freeVpnMan/abc-configs-free-vpn-proxy#license",
     publicAccessEvidenceUrl: "https://github.com/freeVpnMan/abc-configs-free-vpn-proxy#how-to-use-a-config",
     attribution: "Abc Configs — https://github.com/freeVpnMan/abc-configs-free-vpn-proxy",
