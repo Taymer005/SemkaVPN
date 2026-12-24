@@ -72,6 +72,12 @@ jobs:
           SEMKAVPN_VLESS_SOURCES_JSON: ${{ secrets.SEMKAVPN_VLESS_SOURCES_JSON }}
           SEMKAVPN_VLESS_REFRESH_MINUTES: "60"
 
+      - name: Validate static deployment artifact
+        run: pnpm validate:static
+        env:
+          VITE_SEMKAVPN_STATIC: "true"
+          VITE_SEMKAVPN_BASE: ${{ steps.pages.outputs.base_path }}/
+
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
         with:

@@ -37,7 +37,25 @@ const nav = [
 
 const PAYMENT_WALLET_ADDRESS = "UQCS0hP75N7YMTd91tXhPATDMObzFqx0Dz-TBLAEi0iC4KSx";
 
-function getHappSubscriptionUrl(): string {
+type BackendConfig = { url: string; error: string | null };
+
+function readBackendConfig(): BackendConfig {
+  const value = import.meta.env.VITE_SEMKAVPN_BACKEND_URL?.trim() ?? "";
+  if (!value) return { url: "", error: null };
+  try {
+    const url = new URL(value);
+    if (url.protocol !== "https:" || url.username || url.password || url.hash) throw new Error("invalid backend URL");
+    return { url: value.replace(/\/+$/, ""), error: null };
+  } catch {
+    return { url: "", error: "VITE_SEMKAVPN_BACKEND_URL must be a valid HTTPS URL without credentials or fragments" };
+  }
+}
+
+const backendConfig = readBackendConfig();
+
+function getHappSubscriptionUrl(): string | null {
+  if (backendConfig.error) return null;
+  if (backendConfig.url) return `${backendConfig.url}/sub/auto`;
   const path = import.meta.env.VITE_SEMKAVPN_STATIC === "true"
     ? import.meta.env.BASE_URL + "sub/auto.txt"
     : "/sub/auto";
@@ -170,14 +188,19 @@ export default function Home() {
     let timer: number | undefined;
     const loadPool = async () => {
       try {
+        if (backendConfig.error) throw new Error(backendConfig.error);
         const staticSite = import.meta.env.VITE_SEMKAVPN_STATIC === "true";
         const cacheBust = staticSite ? `?t=${Date.now()}` : "";
-        const statusUrl = staticSite
-          ? `${import.meta.env.BASE_URL}api/vless/status.json${cacheBust}`
-          : "/api/vless/status";
-        const autoUrl = staticSite
-          ? `${import.meta.env.BASE_URL}api/vless/auto.json${cacheBust}`
-          : "/api/vless/auto";
+        const statusUrl = backendConfig.url
+          ? `${backendConfig.url}/api/vless/status`
+          : staticSite
+            ? `${import.meta.env.BASE_URL}api/vless/status.json${cacheBust}`
+            : "/api/vless/status";
+        const autoUrl = backendConfig.url
+          ? `${backendConfig.url}/api/vless/auto`
+          : staticSite
+            ? `${import.meta.env.BASE_URL}api/vless/auto.json${cacheBust}`
+            : "/api/vless/auto";
         const statusResponse = await fetch(statusUrl, { cache: "no-store" });
         if (!statusResponse.ok) throw new Error(`Pool status returned HTTP ${statusResponse.status}`);
         const status = await statusResponse.json() as VlessPoolStatus;
@@ -230,7 +253,12 @@ export default function Home() {
       setSubscriptionQr("");
       return () => { active = false; };
     }
-    QRCode.toDataURL(getHappSubscriptionUrl(), { width: 180, margin: 1, color: { dark: "#07111f", light: "#ffffff" } })
+    const subscriptionUrl = getHappSubscriptionUrl();
+    if (!subscriptionUrl) {
+      setSubscriptionQr("");
+      return () => { active = false; };
+    }
+    QRCode.toDataURL(subscriptionUrl, { width: 180, margin: 1, color: { dark: "#07111f", light: "#ffffff" } })
       .then((value) => { if (active) setSubscriptionQr(value); })
       .catch(() => { if (active) setSubscriptionQr(""); });
     return () => { active = false; };
@@ -247,9 +275,13 @@ export default function Home() {
   };
 
   const copySubscription = async () => {
-    if (!poolStatus?.verifiedCount) return;
+    const subscriptionUrl = getHappSubscriptionUrl();
+    if (!poolStatus?.verifiedCount || !subscriptionUrl) {
+      if (!subscriptionUrl) toast.error("HAPP subscription URL is not configured");
+      return;
+    }
     try {
-      await navigator.clipboard.writeText(getHappSubscriptionUrl());
+      await navigator.clipboard.writeText(subscriptionUrl);
       toast.success("HAPP subscription URL copied");
     } catch {
       toast.error("Clipboard access is unavailable");

@@ -64,7 +64,9 @@ jobs:
           test "$ready" = "1"
           curl -fsS http://127.0.0.1:3100/api/vless/status > /tmp/semkavpn-status.json
           test "$(curl -s -o /tmp/semkavpn-auto.json -w '%{http_code}' http://127.0.0.1:3100/api/vless/auto)" = "503"
-          test "$(curl -s -o /tmp/semkavpn-sub.txt -w '%{http_code}' http://127.0.0.1:3100/sub/auto)" = "503"
+          test "$(curl -s -D /tmp/semkavpn-sub-headers.txt -o /tmp/semkavpn-sub.txt -w '%{http_code}' http://127.0.0.1:3100/sub/auto)" = "503"
+          grep -qi '^Content-Type: text/plain' /tmp/semkavpn-sub-headers.txt
+          grep -qi '^Cache-Control: no-store' /tmp/semkavpn-sub-headers.txt
           node --input-type=module <<'NODE'
           import { readFileSync } from "node:fs";
           const health = JSON.parse(readFileSync("/tmp/semkavpn-health.json", "utf8"));
@@ -77,40 +79,13 @@ jobs:
           trap - EXIT
 
       - name: Validate GitHub Pages static output
+        env:
+          VITE_SEMKAVPN_STATIC: "true"
+          VITE_SEMKAVPN_BASE: /SemkaVPN/
         run: |
-          VITE_SEMKAVPN_STATIC=true VITE_SEMKAVPN_BASE=/SemkaVPN/ pnpm build:static
+          pnpm build:static
           pnpm publish:static-vless
-          node --input-type=module <<'NODE'
-          import { readFileSync } from "node:fs";
-          const status = JSON.parse(readFileSync("dist/public/api/vless/status.json", "utf8"));
-          const automatic = JSON.parse(readFileSync("dist/public/api/vless/auto.json", "utf8"));
-          const subscription = readFileSync("dist/public/sub/auto.txt", "utf8");
-          if (!Array.isArray(status.sourceDiagnostics) || status.sourceDiagnostics.length === 0) {
-            throw new Error("The static status artifact must include source diagnostics");
-          }
-          if (!Array.isArray(status.servers) || status.verifiedCount !== status.servers.length) {
-            throw new Error("Verified node count must match the published server metadata");
-          }
-          if (status.stale) {
-            throw new Error("The CI-generated VLESS pool snapshot must be fresh");
-          }
-          if (status.servers.some((server) => ["RU", "BY"].includes(server.country))) {
-            throw new Error("RU/BY endpoints must never enter the published pool");
-          }
-          if (status.verifiedCount === 0) {
-            if (automatic !== null || subscription !== "") {
-              throw new Error("An empty verified pool must publish no VLESS link or subscription");
-            }
-          } else {
-            if (!automatic?.server?.uri?.startsWith("vless://") || !subscription) {
-              throw new Error("A non-empty verified pool must publish a VLESS auto selection and subscription");
-            }
-            const uris = Buffer.from(subscription, "base64").toString("utf8").split(/\r?\n/).filter(Boolean);
-            if (uris.length !== status.verifiedCount || uris.some((uri) => !uri.startsWith("vless://"))) {
-              throw new Error("The HAPP subscription must contain exactly the verified VLESS nodes");
-            }
-          }
-          NODE
+          pnpm validate:static
 
       - name: Build production Docker image (includes pinned Xray verifier)
         run: docker build --tag semkavpn:ci .

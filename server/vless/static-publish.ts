@@ -3,6 +3,7 @@ import type { VlessPoolSnapshot, VlessSourceDiagnostic } from "./refresh";
 
 export type StaticVlessStatus = {
   checkedAt: string;
+  snapshotAgeMs: number | null;
   stale: boolean;
   lastAttemptStartedAt: string;
   nextRefreshAt: string;
@@ -114,6 +115,7 @@ export function createStaticVlessArtifacts(
   return {
     status: {
       checkedAt: snapshot.checkedAt,
+      snapshotAgeMs: Number.isFinite(checkedAtMs) ? generatedAt.getTime() - checkedAtMs : null,
       stale,
       lastAttemptStartedAt: snapshot.checkedAt,
       nextRefreshAt: new Date(generatedAt.getTime() + intervalMinutes * 60_000).toISOString(),

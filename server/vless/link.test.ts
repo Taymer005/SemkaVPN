@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import QRCode from "qrcode";
 import { buildSubscription, buildSubscriptionUrl, buildVlessLink, validateVlessNode, type VlessNode } from "./link";
 
 const base: VlessNode = { id: "nl-1", label: "Amsterdam", address: "vpn.example.com", port: 443, uuid: "11111111-1111-4111-8111-111111111111", network: "ws", security: "tls", healthy: true, tlsServerName: "vpn.example.com", path: "/edge", fingerprint: "chrome" };
@@ -36,6 +37,14 @@ describe("VLESS configuration builder", () => {
     ]));
     const output = Buffer.from(buildSubscription([base, invalid]), "base64").toString("utf8");
     expect(output.split("\n")).toHaveLength(1);
+  });
+  it("returns an empty subscription for an empty pool", () => {
+    expect(buildSubscription([])).toBe("");
+  });
+  it("generates a QR code for a stable HAPP subscription URL", async () => {
+    const url = buildSubscriptionUrl("https://vpn.example.com", "user", "token");
+    const qr = await QRCode.toDataURL(url);
+    expect(qr.startsWith("data:image/png;base64,")).toBe(true);
   });
   it("builds a per-user subscription URL", () => {
     expect(buildSubscriptionUrl("https://vpn.example.com/", "user 1", "secret-token")).toBe("https://vpn.example.com/sub/user%201?token=secret-token");

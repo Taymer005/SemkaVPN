@@ -85,6 +85,8 @@ FastNodes публикует готовые feeds в outputs branch: `top.txt`, 
 | [barry-far/V2ray-Config](https://github.com/barry-far/V2ray-Config) | MIT для репозитория; README/LICENSE не содержат отдельного согласия на redistribution endpoint или публичный доступ к серверам [24] | **Отключён** до документированного grant |
 | [Romaxa55/VLESS-Configs](https://github.com/Romaxa55/VLESS-Configs) | MIT для репозитория и README «Use freely», но происхождение данных и согласие операторов endpoint не подтверждены; точный feed не идентифицирован [25] | **Отключён:** недостаточно для активной проверки или публикации |
 | [mehdirzfx/v2ray-sub](https://github.com/mehdirzfx/v2ray-sub) | Агрегирует ссылки из 112 публичных GitHub-репозиториев; собственных прав на upstream endpoint не подтверждено [26] | **Отключён:** требуется очистка прав для каждого source |
+| [relux.works/apps/vless-tun/terms](https://relux.works/apps/vless-tun/terms/) | Условия ограничивают приложение personal/internal use и не подтверждают provision upstream subscription или public server access [28] | **Не источник feed для SemkaVPN** |
+| [NiREvil/vless](https://github.com/NiREvil/vless) | Публичные subscription links помечены как непроверенные; redistribution и operator public access не подтверждены [29] | **Отключён** |
 | `FreeFolksOn/abc-configs-free-vpn-proxy-list` | Web-сниппет указывает на Unlicense, но GitHub API вернул 404 на момент проверки [27] | **Неподтверждён:** не использовать |
 
 Вывод дополнительного поиска: итоги не изменились — ни один новый кандидат не получил одновременно `permissionGranted` и `publicAccessGranted`.
@@ -124,3 +126,5 @@ FastNodes публикует готовые feeds в outputs branch: `top.txt`, 
 [25]: https://github.com/Romaxa55/VLESS-Configs "Romaxa55 VLESS Configs repository and license"
 [26]: https://github.com/mehdirzfx/v2ray-sub "mehdirzfx aggregated subscription repository"
 [27]: https://api.github.com/repos/FreeFolksOn/abc-configs-free-vpn-proxy-list "GitHub API 404 for FreeFolksOn abc configs mirror"
+[28]: https://relux.works/apps/vless-tun/terms/ "Relux VLESS app terms and upstream subscription boundary"
+[29]: https://github.com/NiREvil/vless "NiREvil public VLESS subscription links"

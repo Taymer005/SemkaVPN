@@ -47,6 +47,7 @@ describe("static VLESS artifacts", () => {
     expect(result.status.verifiedCount).toBe(1);
     expect(result.status.lastKnownVerifiedCount).toBe(1);
     expect(result.status.nextRefreshAt).toBe("2026-12-23T01:05:00.000Z");
+    expect(result.status.snapshotAgeMs).toBe(300000);
     expect(result.status.fastest).toMatchObject({ label: "Approved node", country: "DE", latencyMs: 32 });
     expect(JSON.stringify(result.status)).not.toContain(node.uuid);
     expect(result.auto?.server.uri).toContain(node.uuid);

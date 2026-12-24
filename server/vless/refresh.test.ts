@@ -42,6 +42,10 @@ describe("hourly VLESS pool refresh", () => {
     expect(result.servers.map((node) => node.address)).toEqual(["fast.example", "slow.example"]);
     expect(result.fastest?.latencyMs).toBe(24);
     expect(result.subscription.length).toBeGreaterThan(0);
+    const links = Buffer.from(result.subscription, "base64").toString("utf8").split("\n");
+    expect(links).toHaveLength(2);
+    expect(links[0]).toContain("fast.example");
+    expect(links.every((link) => link.startsWith("vless://"))).toBe(true);
   });
 
   it("reports malformed source URLs instead of aborting the entire refresh", async () => {

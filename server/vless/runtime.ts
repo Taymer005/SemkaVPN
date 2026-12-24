@@ -147,8 +147,11 @@ export async function shutdownVlessRefreshRuntime(): Promise<void> {
 
 export function getVlessRuntimeStatus() {
   const fresh = isCurrentPoolFresh();
+  const checkedAtMs = Date.parse(currentPool.checkedAt);
+  const snapshotAgeMs = currentPool.checkedAt && Number.isFinite(checkedAtMs) ? Date.now() - checkedAtMs : null;
   return {
     checkedAt: currentPool.checkedAt || null,
+    snapshotAgeMs,
     lastSuccessfulRefreshAt: currentPool.checkedAt || null,
     persistenceEnabled: Boolean(getPoolStore()),
     stale: !fresh,
