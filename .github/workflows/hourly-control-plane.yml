@@ -50,7 +50,7 @@ jobs:
 
       - name: Smoke test production backend
         run: |
-          HOST=127.0.0.1 NODE_ENV=production PORT=3100 SEMKAVPN_VLESS_STATE_FILE=/tmp/semkavpn-smoke/pool.json node dist/index.js &
+          HOST=127.0.0.1 NODE_ENV=production PORT=3100 SEMKAVPN_VLESS_STATE_FILE=/tmp/semkavpn-smoke/pool.json SEMKAVPN_VLESS_REGISTRY_FILE=/tmp/semkavpn-smoke/registry.json node dist/index.js &
           pid=$!
           trap 'kill "$pid" 2>/dev/null || true' EXIT
           ready=0
@@ -65,14 +65,22 @@ jobs:
           curl -fsS http://127.0.0.1:3100/api/vless/status > /tmp/semkavpn-status.json
           test "$(curl -s -o /tmp/semkavpn-auto.json -w '%{http_code}' http://127.0.0.1:3100/api/vless/auto)" = "503"
           test "$(curl -s -D /tmp/semkavpn-sub-headers.txt -o /tmp/semkavpn-sub.txt -w '%{http_code}' http://127.0.0.1:3100/sub/auto)" = "503"
+          test "$(curl -s -o /tmp/semkavpn-admin-get.json -w '%{http_code}' http://127.0.0.1:3100/api/trpc/vlessAdmin.list)" = "403"
+          test "$(curl -s -o /tmp/semkavpn-admin-post.json -w '%{http_code}' -X POST -H 'Content-Type: application/json' --data '{}' http://127.0.0.1:3100/api/trpc/vlessAdmin.register)" = "403"
           grep -qi '^Content-Type: text/plain' /tmp/semkavpn-sub-headers.txt
           grep -qi '^Cache-Control: no-store' /tmp/semkavpn-sub-headers.txt
+          for attempt in {1..30}; do
+            test -f /tmp/semkavpn-smoke/registry.json && break
+            sleep 1
+          done
+          test -f /tmp/semkavpn-smoke/registry.json
+          test "$(stat -c '%a' /tmp/semkavpn-smoke/registry.json)" = "600"
           node --input-type=module <<'NODE'
           import { readFileSync } from "node:fs";
           const health = JSON.parse(readFileSync("/tmp/semkavpn-health.json", "utf8"));
           const status = JSON.parse(readFileSync("/tmp/semkavpn-status.json", "utf8"));
           if (health.status !== "ok" || typeof health.uptime !== "number") throw new Error("Invalid health response");
-          if (status.verifiedCount !== 0 || status.persistenceEnabled !== true) throw new Error("Unexpected smoke pool state");
+          if (status.verifiedCount !== 0 || status.persistenceEnabled !== true || status.registryPersistenceEnabled !== true || status.registeredServerCount !== 0) throw new Error("Unexpected smoke pool state");
           NODE
           kill "$pid" 2>/dev/null || true
           wait "$pid" || true

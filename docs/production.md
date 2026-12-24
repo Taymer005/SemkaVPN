@@ -8,6 +8,14 @@ Set `SEMKAVPN_VLESS_STATE_FILE` to a writable path, for example `./.semkavpn/vle
 
 A failed refresh clears the serving pool but does not overwrite the last known good state file. For container deployment, mount a persistent volume at `/app/.semkavpn`; `deploy/docker-compose.yml` defines the `semkavpn-data` volume. Do not commit the state file because it can contain VLESS credentials.
 
+## Approved server registry and admin API
+
+Set `SEMKAVPN_VLESS_REGISTRY_FILE` to a writable file in the same persistent volume, for example `/app/.semkavpn/vless-registry.json`. The registry stores approved own and volunteer servers, permission evidence, check history, latency, uptime, and last-success timestamps atomically with mode `0600`. It is disabled when the variable is empty; corrupted state fails closed instead of being silently replaced.
+
+The `/admin` page and `/api/trpc/vlessAdmin` procedures require an authenticated site `admin` user. Registration performs offline VLESS validation only. Automatic and manual active checks additionally require `activeCheckGranted: true` and a separate HTTPS `activeCheckEvidenceUrl`; RU/BY filtering and public-IP pinning remain mandatory. Admin responses and history contain no VLESS UUID, Reality keys, raw probe errors, or evidence credentials. Admin mutations use per-route rate limiting and same-host Origin validation; Bearer clients may omit Origin.
+
+The backend `/sub/auto` subscription includes currently verified registered nodes together with approved feed nodes. GitHub Pages cannot read the backend registry file. Its static publisher includes registered nodes only when an operator deliberately supplies a registry file to that workflow; otherwise Pages contains only approved feed artifacts and the backend remains the source of the complete subscription.
+
 ## Backend endpoints and monitoring
 
 - `GET /api/health` returns `status`, `uptime`, and `timestamp`.

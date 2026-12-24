@@ -86,6 +86,26 @@ export function normalizeVlessCorsOrigin(value: string): string {
   return parsed.origin;
 }
 
+export function adminRequestSecurity(req: Request, res: Response, next: NextFunction): void {
+  const origin = req.headers.origin;
+  const hasBearer = typeof req.headers.authorization === "string" && req.headers.authorization.startsWith("Bearer ");
+  if (origin) {
+    try {
+      if (!req.headers.host || new URL(origin).host !== req.headers.host) {
+        res.status(403).json({ error: "Cross-origin admin request rejected" });
+        return;
+      }
+    } catch {
+      res.status(403).json({ error: "Invalid admin request origin" });
+      return;
+    }
+  } else if (req.method !== "GET" && req.method !== "HEAD" && !hasBearer) {
+    res.status(403).json({ error: "Admin mutation origin is required" });
+    return;
+  }
+  next();
+}
+
 export function createVlessCors(options: { origin?: string } = {}) {
   const allowedOrigin = options.origin?.trim() ? normalizeVlessCorsOrigin(options.origin) : null;
   return function vlessCors(req: Request, res: Response, next: NextFunction): void {

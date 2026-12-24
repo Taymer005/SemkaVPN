@@ -1,6 +1,6 @@
 import type { NextFunction, Request, Response } from "express";
 import { describe, expect, it, vi } from "vitest";
-import { createVlessCors, createVlessRateLimit, normalizeVlessCorsOrigin, securityHeaders } from "./httpSecurity";
+import { adminRequestSecurity, createVlessCors, createVlessRateLimit, normalizeVlessCorsOrigin, securityHeaders } from "./httpSecurity";
 
 function mockResponse() {
   const headers: Record<string, string> = {};
@@ -70,5 +70,27 @@ describe("HTTP security middleware", () => {
     expect(headers["Access-Control-Allow-Methods"]).toBe("GET, OPTIONS");
     expect(() => normalizeVlessCorsOrigin("http://dashboard.example")).toThrow("HTTPS");
     expect(() => normalizeVlessCorsOrigin("https://dashboard.example/path")).toThrow("path");
+  });
+
+  it("rejects cross-origin admin mutations and missing browser origins", () => {
+    const crossOrigin = mockResponse();
+    const next = vi.fn() as NextFunction;
+    adminRequestSecurity({
+      method: "POST",
+      headers: { origin: "https://attacker.example", host: "vpn.example" },
+    } as Request, crossOrigin.res, next);
+    expect(crossOrigin.res.status).toHaveBeenCalledWith(403);
+    expect(next).not.toHaveBeenCalled();
+
+    const missingOrigin = mockResponse();
+    adminRequestSecurity({ method: "POST", headers: { host: "vpn.example" } } as Request, missingOrigin.res, next);
+    expect(missingOrigin.res.status).toHaveBeenCalledWith(403);
+
+    const bearer = mockResponse();
+    adminRequestSecurity({
+      method: "POST",
+      headers: { host: "vpn.example", authorization: "Bearer offline-token" },
+    } as Request, bearer.res, next);
+    expect(next).toHaveBeenCalledTimes(1);
   });
 });

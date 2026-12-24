@@ -18,6 +18,6 @@ The control plane should register the node only after an external health check c
 
 ## Persistent state and production boundary
 
-Set `SEMKAVPN_VLESS_STATE_FILE=/app/.semkavpn/vless-pool.json` and mount the `semkavpn-data` volume at `/app/.semkavpn` for restart persistence. The state file is atomic, mode `0600`, and must not be committed.
+Set `SEMKAVPN_VLESS_STATE_FILE=/app/.semkavpn/vless-pool.json` and `SEMKAVPN_VLESS_REGISTRY_FILE=/app/.semkavpn/vless-registry.json`, and mount the `semkavpn-data` volume at `/app/.semkavpn` for restart persistence. State and registry files are atomic, mode `0600`, and must not be committed. The registry enables the authenticated `/admin` page and approved own/volunteer server checks.
 
 GitHub Pages can host the static frontend and subscription artifacts, but it cannot host the backend. No external backend deployment is performed by these templates. See [the production runbook](../docs/production.md) for health checks, monitoring, security boundaries, and remaining blockers.

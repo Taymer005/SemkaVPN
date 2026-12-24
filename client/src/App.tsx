@@ -8,6 +8,7 @@ import ErrorBoundary from "./components/ErrorBoundary";
 import { loginErrorMessage } from "./const";
 import { ThemeProvider } from "./contexts/ThemeContext";
 import Home from "./pages/Home";
+import Admin from "./pages/Admin";
 import { getRouterBase } from "./lib/router";
 
 function AppRoutes() {
@@ -18,7 +19,7 @@ function AppRoutes() {
       <Route path="/servers" component={Home} />
       <Route path="/payments" component={Home} />
       <Route path="/profile" component={Home} />
-      <Route path="/admin" component={Home} />
+      <Route path="/admin" component={Admin} />
       <Route path="/404" component={NotFound} />
       <Route component={NotFound} />
     </Switch>

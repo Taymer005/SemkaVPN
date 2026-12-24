@@ -22,6 +22,10 @@ Endpoints: `/api/vless/status`, `/api/vless/auto`, and `/sub/auto` (base64 VLESS
 
 Five researched public feeds remain disabled for lack of feed-owner permission. A sixth candidate has an explicit Unlicense for its published config list, but underlying server-operator public access is unconfirmed, so it is also kept disabled and is never fetched. Add only feeds with both permissions through `SEMKAVPN_VLESS_SOURCES_JSON`; format and policy are documented in [docs/vless-refresh.md](docs/vless-refresh.md). The Docker image includes a pinned Xray verifier. GitHub Actions validates the image; the hourly refresh itself runs in the deployed backend process.
  
+### Approved own and volunteer servers
+
+Set `SEMKAVPN_VLESS_REGISTRY_FILE` on a persistent volume to enable the authenticated `/admin` registry. Admins can register own or volunteer servers with offline VLESS validation, record independent permission/public-access/active-check evidence, run authorized checks, inspect latency/uptime/history, and delete registrations. Registry files and admin responses do not expose credentials in logs or public status. The backend subscription merges currently verified registered servers with approved feeds; static Pages does not automatically receive the registry file. See [the production runbook](docs/production.md) and [release checklist](docs/release-checklist.md).
+
 ## VLESS user flow
 
 `GET /api/vless/auto` returns the fastest node from the current verified pool. `GET /sub/auto` is a shared pool subscription containing all currently verified nodes, sorted by measured latency with the fastest first. The current implementation does not issue unique per-user UUIDs or private subscriptions. The dashboard can open the fastest VLESS link in HAPP and provides both a direct-node QR and a separate HAPP subscription QR when verified nodes exist.

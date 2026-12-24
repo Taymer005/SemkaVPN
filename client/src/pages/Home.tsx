@@ -95,6 +95,19 @@ type VlessPoolStatus = {
   lastKnownSnapshotAgeMs?: number | null;
   lastKnownVerifiedCount?: number;
   persistenceEnabled?: boolean;
+  registryPersistenceEnabled?: boolean;
+  registeredServerCount?: number;
+  registeredCandidateCount?: number;
+  registeredVerifiedCount?: number;
+  lastKnownRegisteredVerifiedCount?: number;
+  registeredDiagnostics?: Array<{
+    serverId: string;
+    state: "pending" | "verified" | "unverified" | "failed" | "disabled";
+    reasonCode: string | null;
+    lastCheckedAt: string | null;
+    latencyMs: number | null;
+    country: string | null;
+  }>;
   stale: boolean;
   lastAttemptStartedAt: string | null;
   nextRefreshAt: string | null;
@@ -168,6 +181,7 @@ export default function Home() {
   const nextRefreshText = poolStatus?.refreshInProgress
     ? "Refresh running"
     : formatNextRefresh(poolStatus?.nextRefreshAt ?? null, clockNow);
+  const openAdmin = () => window.location.assign(`${import.meta.env.BASE_URL}admin`);
 
   const copyWallet = async () => {
     const value = PAYMENT_WALLET_ADDRESS;
@@ -320,7 +334,7 @@ export default function Home() {
           ))}
         </nav>
         <div className="sidebar-bottom">
-          <button className={`nav-item ${activePath === "/admin" ? "nav-active" : ""}`} onClick={() => setActivePath("/admin")}><SlidersHorizontal size={17} /><span>Admin console</span></button>
+          <button className={`nav-item ${activePath === "/admin" ? "nav-active" : ""}`} onClick={openAdmin}><SlidersHorizontal size={17} /><span>Admin console</span></button>
           <div className="operator-card"><div className="avatar">T</div><div><strong>Operator</strong><small>Workspace owner</small></div><ChevronRight size={15} /></div>
         </div>
       </aside>
@@ -332,7 +346,7 @@ export default function Home() {
 
           <section className="hero-grid">
             <div className="status-hero"><div className="orbit orbit-one" /><div className="orbit orbit-two" /><div className="hero-top"><div><StatusPill tone={autoServer ? "green" : "amber"}>{autoServer ? "Fastest server selected" : poolLoading ? "Checking VLESS pool" : "No verified servers"}</StatusPill><h2>{autoServer ? "Fastest node ready" : poolLoading ? "Checking server pool" : "No active connection"}</h2><p>{autoServer ? `${autoServer.server.label} · ${autoServer.server.country} · ${autoServer.server.latencyMs} ms` : poolError ?? "No server has passed the real VLESS tunnel check yet."}</p></div><div className="signal-orb"><Signal size={25} /></div></div><div className="hero-divider" /><div className="hero-meta"><div><span>Fastest server</span><strong>{autoServer?.server.label ?? "—"}</strong></div><div><span>Last pool refresh</span><strong>{lastRefreshText}</strong></div><div><span>Protocol</span><strong>VLESS <small>only</small></strong></div></div><button className="primary-button" disabled={!autoServer} onClick={openFastest}><Zap size={16} fill="currentColor" /> Open fastest in HAPP <ArrowUpRight size={15} /></button></div>
-            <div className="side-stack"><div className="metric-card"><div className="card-label"><span>Verified nodes</span><span className="label-icon"><Globe2 size={15} /></span></div><div className="metric-value">{poolStatus?.verifiedCount ?? 0} <small>/ {poolStatus?.candidateCount ?? 0}</small></div><p className="metric-note"><CircleAlert size={14} /> {poolStatus?.geolocatedCount ?? 0} passed geo filter</p></div><div className="metric-card"><div className="card-label"><span>Auto-selection</span><span className="label-icon"><Clock3 size={15} /></span></div><div className="metric-value metric-text">60 <small>min interval</small></div><p className="metric-note"><span className="mini-dot amber" /> Updates after every completed refresh</p></div></div>
+            <div className="side-stack"><div className="metric-card"><div className="card-label"><span>Verified nodes</span><span className="label-icon"><Globe2 size={15} /></span></div><div className="metric-value">{poolStatus?.verifiedCount ?? 0} <small>/ {poolStatus?.candidateCount ?? 0}</small></div><p className="metric-note"><CircleAlert size={14} /> {poolStatus?.geolocatedCount ?? 0} passed geo filter{poolStatus?.registeredServerCount ? ` · ${poolStatus.registeredVerifiedCount ?? 0} registered verified` : ""}</p></div><div className="metric-card"><div className="card-label"><span>Auto-selection</span><span className="label-icon"><Clock3 size={15} /></span></div><div className="metric-value metric-text">60 <small>min interval</small></div><p className="metric-note"><span className="mini-dot amber" /> Updates after every completed refresh</p></div></div>
           </section>
 
           <section className="activity-card" style={{ marginTop: 20 }}>
@@ -377,7 +391,7 @@ export default function Home() {
           </section>
 
           <section className="section-header"><div><p className="eyebrow">OPERATIONS</p><h3>What needs your attention</h3></div><span className="section-count">2 items</span></section>
-          <section className="attention-grid"><div className="attention-card attention-amber"><div className="attention-icon"><KeyRound size={18} /></div><div><h4>Connect your first node</h4><p>VLESS endpoint, UUID, transport, and TLS/Reality settings are required before issuing a client configuration.</p><button className="text-button" onClick={() => setActivePath("/admin")}>Open VLESS setup <ArrowUpRight size={14} /></button></div></div><div className="attention-card"><div className="attention-icon attention-icon-muted"><WalletCards size={18} /></div><div><h4>Wallet configured · TON</h4><p>Public address is ready. Automatic payment confirmation is not configured yet.</p><button className="text-button" onClick={copyWallet}>{copied ? <><Check size={14} /> Copied</> : <><Copy size={14} /> Copy address</>}</button></div></div></section>
+          <section className="attention-grid"><div className="attention-card attention-amber"><div className="attention-icon"><KeyRound size={18} /></div><div><h4>Connect your first node</h4><p>VLESS endpoint, UUID, transport, and TLS/Reality settings are required before issuing a client configuration.</p><button className="text-button" onClick={openAdmin}>Open VLESS setup <ArrowUpRight size={14} /></button></div></div><div className="attention-card"><div className="attention-icon attention-icon-muted"><WalletCards size={18} /></div><div><h4>Wallet configured · TON</h4><p>Public address is ready. Automatic payment confirmation is not configured yet.</p><button className="text-button" onClick={copyWallet}>{copied ? <><Check size={14} /> Copied</> : <><Copy size={14} /> Copy address</>}</button></div></div></section>
 
           <section className="lower-grid"><div className="activity-card"><div className="card-heading"><div><p className="eyebrow">AUTO SERVER</p><h3>Fastest verified VLESS node</h3></div><StatusPill tone={autoServer ? "green" : "muted"}>{autoServer ? `${autoServer.server.latencyMs} ms` : "Unavailable"}</StatusPill></div><div className="empty-state"><div className="empty-icon"><ScanLine size={20} /></div><strong>{autoServer ? autoServer.server.label : poolLoading ? "Checking server pool…" : "No VLESS configuration yet"}</strong><span>{autoServer ? `${autoServer.server.country} · ${poolStatus?.verifiedCount ?? 0} verified servers · selected automatically by measured latency.` : "Only real Xray-verified VLESS nodes are shown here. The first server is always the fastest."}</span>{vlessQr && <img src={vlessQr} alt="Fastest VLESS server QR code" style={{ width: 144, height: 144, borderRadius: 12, marginTop: 16, background: "#ffffff" }} />}
             {subscriptionQr && (

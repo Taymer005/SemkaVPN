@@ -7,7 +7,7 @@ import { publicPlatformScript } from "./publicConfig";
 import { appRouter } from "../routers";
 import { createContext } from "./context";
 import { serveStatic, setupVite } from "./vite";
-import { createVlessCors, requestLogger, securityHeaders, vlessRateLimit } from "./httpSecurity";
+import { adminRequestSecurity, createVlessCors, requestLogger, securityHeaders, vlessRateLimit } from "./httpSecurity";
 import { getVlessAutoServer, getVlessRuntimeStatus, getVlessSubscription, shutdownVlessRefreshRuntime, startVlessRefreshRuntime } from "../vless/runtime";
 
 async function startServer() {
@@ -60,6 +60,7 @@ async function startServer() {
   });
   registerOAuthRoutes(app);
   // tRPC API
+  app.use("/api/trpc/vlessAdmin", vlessRateLimit, adminRequestSecurity);
   app.use(
     "/api/trpc",
     createExpressMiddleware({

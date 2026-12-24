@@ -14,6 +14,7 @@ The repository can build, test, smoke-test and publish static artifacts. It does
 - `SEMKAVPN_VLESS_REFRESH_MINUTES=60`
 - `SEMKAVPN_VLESS_SOURCES_JSON` — deployment secret containing only approved feed definitions. Every entry needs `id`, HTTPS `url`, `permissionGranted: true`, `publicAccessGranted: true`, separate HTTPS `rightsEvidenceUrl` and `publicAccessEvidenceUrl`, and `attribution`.
 - `SEMKAVPN_VLESS_STATE_FILE=/app/.semkavpn/vless-pool.json`
+- `SEMKAVPN_VLESS_REGISTRY_FILE=/app/.semkavpn/vless-registry.json` — required for approved own/volunteer server registration and registry-backed checks.
 - `SEMKAVPN_CORS_ORIGIN=https://frontend.example` — optional exact HTTPS origin when the static frontend uses a separate backend; leave empty for same-origin use.
 - Existing application/OAuth/storage variables from `.env.example` remain required for their respective features; never commit their values.
 
@@ -26,7 +27,7 @@ The repository can build, test, smoke-test and publish static artifacts. It does
 ## Deployment order
 
 1. **Owner only:** obtain written feed-redistribution permission and separate server-operator public-access permission, including permission for active checks if required. Save evidence URLs in the deployment secret, not in Git.
-2. **Owner only:** select an HTTPS backend host with a persistent volume and no card or hidden charges. Mount the volume at `/app/.semkavpn` and set `SEMKAVPN_VLESS_STATE_FILE`.
+2. **Owner only:** select an HTTPS backend host with a persistent volume and no card or hidden charges. Mount the volume at `/app/.semkavpn`, set `SEMKAVPN_VLESS_STATE_FILE` and `SEMKAVPN_VLESS_REGISTRY_FILE`, and provision an authenticated site admin for `/admin`.
 3. **Owner only:** approve and merge the PR into `main`. This session does not merge PRs.
 4. **Owner only:** enable **Settings → Pages → GitHub Actions** and, if using a separate backend, set `VITE_SEMKAVPN_BACKEND_URL` to its HTTPS URL and `SEMKAVPN_CORS_ORIGIN` to the exact Pages origin.
 5. **Automatic:** the backend starts, restores a valid fresh snapshot, refreshes immediately, and then refreshes every 60 minutes with bounded retries.
@@ -36,8 +37,8 @@ The repository can build, test, smoke-test and publish static artifacts. It does
 ## Persistent volume
 
 - Use a persistent volume, not the container filesystem alone.
-- Mount it at `/app/.semkavpn` and set `SEMKAVPN_VLESS_STATE_FILE=/app/.semkavpn/vless-pool.json`.
-- The state file is written atomically with mode `0600` and may contain VLESS credentials. Never commit it.
+- Mount it at `/app/.semkavpn` and set `SEMKAVPN_VLESS_STATE_FILE=/app/.semkavpn/vless-pool.json` and `SEMKAVPN_VLESS_REGISTRY_FILE=/app/.semkavpn/vless-registry.json`.
+- State and registry files are written atomically with mode `0600` and may contain VLESS credentials or permission evidence. Never commit them.
 - Corrupted, stale, future-dated, or inconsistent snapshots are not served as current configurations.
 
 ## Verification commands
