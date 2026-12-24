@@ -136,6 +136,43 @@ function sourceFailure(sourceId: string, reason: string): SourceFetchResult {
   };
 }
 
+const MAX_SOURCE_BYTES = 5_000_000;
+
+async function readLimitedResponseText(response: Response): Promise<string | null> {
+  if (!response.body) {
+    const text = await response.text();
+    return new TextEncoder().encode(text).byteLength > MAX_SOURCE_BYTES ? null : text;
+  }
+
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let totalBytes = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (!value) continue;
+      totalBytes += value.byteLength;
+      if (totalBytes > MAX_SOURCE_BYTES) {
+        await reader.cancel().catch(() => undefined);
+        return null;
+      }
+      chunks.push(value);
+    }
+  } catch (error) {
+    await reader.cancel().catch(() => undefined);
+    throw error;
+  }
+
+  const bytes = new Uint8Array(totalBytes);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return new TextDecoder().decode(bytes);
+}
+
 /**
  * Additional feeds are operator-configured in SEMKAVPN_VLESS_SOURCES_JSON.
  * permissionGranted records feed-owner redistribution permission.
@@ -274,7 +311,7 @@ export async function fetchApprovedVlessSource(
     };
   }
   const contentLength = Number(response.headers.get("content-length") ?? "0");
-  if (contentLength > 5_000_000) {
+  if (contentLength > MAX_SOURCE_BYTES) {
     return {
       fetched: false,
       nodes: [],
@@ -282,8 +319,13 @@ export async function fetchApprovedVlessSource(
       reason: "source too large",
     };
   }
-  const payload = await response.text();
-  if (payload.length > 5_000_000) {
+  let payload: string | null;
+  try {
+    payload = await readLimitedResponseText(response);
+  } catch (error) {
+    return sourceFailure(source.id, error instanceof Error ? error.message : "Source response could not be read");
+  }
+  if (payload === null) {
     return {
       fetched: false,
       nodes: [],

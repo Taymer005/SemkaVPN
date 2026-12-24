@@ -73,6 +73,8 @@ function fromVlessUri(uri: string, source: VlessSource, index: number): ParsedVl
   if (!["tcp", "ws", "grpc"].includes(network)) throw new Error(`Unsupported VLESS transport: ${network}`);
   const security = (parsed.searchParams.get("security") ?? "none") as VlessNode["security"];
   if (!["none", "tls", "reality"].includes(security)) throw new Error(`Unsupported VLESS security: ${security}`);
+  const encryption = parsed.searchParams.get("encryption") ?? "none";
+  if (encryption !== "none") throw new Error(`Unsupported VLESS encryption: ${encryption}`);
   if (source.requireTlsOrReality && security === "none") throw new Error("This feed accepts only TLS or REALITY-secured VLESS nodes");
   const label = decodeURIComponent(parsed.hash.replace(/^#/, "")) || `Imported VLESS #${index + 1}`;
   const node: ParsedVlessNode = {
@@ -107,7 +109,7 @@ function jsonVlessUris(value: unknown): string[] {
   if (Array.isArray(value)) return value.flatMap(jsonVlessUris);
   const record = value as Record<string, unknown>;
   const direct = asString(record.uri) ?? asString(record.url);
-  if (direct?.startsWith("vless://")) return [direct];
+  const directUris = direct?.startsWith("vless://") ? [direct] : [];
   const outbounds = Array.isArray(record.outbounds) ? record.outbounds : [];
   const fromOutbounds = outbounds.flatMap((entry) => {
     if (!entry || typeof entry !== "object") return [];
@@ -126,20 +128,24 @@ function jsonVlessUris(value: unknown): string[] {
     if (transport?.type === "ws") {
       query.set("type", "ws");
       if (typeof transport.path === "string") query.set("path", transport.path);
+    } else if (transport?.type === "grpc") {
+      query.set("type", "grpc");
+      const serviceName = typeof transport.serviceName === "string" ? transport.serviceName : transport.service_name;
+      if (typeof serviceName === "string") query.set("serviceName", serviceName);
     }
     return [`vless://${encodeURIComponent(item.uuid)}@${item.server}:${item.server_port}?${query.toString()}#${encodeURIComponent(String(item.tag ?? "VLESS"))}`];
   });
-  return [...fromOutbounds, ...Object.values(record).flatMap(jsonVlessUris)];
+  return [...directUris, ...fromOutbounds, ...Object.values(record).flatMap(jsonVlessUris)];
 }
 
 export function extractVlessUris(payload: string): string[] {
   const decoded = decodeBase64IfNeeded(payload);
   const uris = Array.from(decoded.matchAll(/vless:\/\/[^\s"'<>]+/gi), (match) => match[0].replace(/[),;]+$/, ""));
-  if (uris.length > 0) return uris;
   try {
-    return jsonVlessUris(JSON.parse(decoded));
+    const jsonUris = jsonVlessUris(JSON.parse(decoded));
+    return Array.from(new Set([...uris, ...jsonUris]));
   } catch {
-    return [];
+    return uris;
   }
 }
 
@@ -152,8 +158,6 @@ export function parseVlessPayload(payload: string, source: VlessSource): IngestR
   for (const [index, uri] of extractVlessUris(payload).entries()) {
     try {
       const node = fromVlessUri(uri, source, index);
-      if (source.deniedRegions?.includes(node.country ?? "")) throw new Error("Node region is denied");
-      if (source.allowedRegions && !source.allowedRegions.includes(node.country ?? "")) throw new Error("Node region is not allowed");
       nodes.push(node);
     } catch (error) {
       rejected.push({ sourceId: source.id, reason: error instanceof Error ? error.message : "Invalid VLESS configuration" });

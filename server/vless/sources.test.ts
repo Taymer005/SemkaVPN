@@ -174,4 +174,31 @@ describe("VLESS source registry", () => {
     expect(result.fetched).toBe(false);
     expect(result.reason).toContain("large");
   });
+
+  it("stops reading a streamed response when it exceeds the size limit", async () => {
+    const source = { ...researchedSources[0], permissionGranted: true, publicAccessGranted: true };
+    let reads = 0;
+    let cancelled = false;
+    const streamResponse = {
+      ok: true,
+      headers: new Headers(),
+      body: {
+        getReader: () => ({
+          read: async () => {
+            reads += 1;
+            if (reads === 1) {
+              return { done: false, value: { byteLength: 5_000_001 } as Uint8Array };
+            }
+            return { done: true, value: undefined };
+          },
+          cancel: async () => { cancelled = true; },
+        }),
+      },
+    } as unknown as Response;
+    const result = await fetchApprovedVlessSource(source, async () => streamResponse, publicResolve);
+    expect(result.fetched).toBe(false);
+    expect(result.reason).toContain("too large");
+    expect(reads).toBe(1);
+    expect(cancelled).toBe(true);
+  });
 });

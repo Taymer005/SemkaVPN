@@ -84,6 +84,13 @@ function isEnabledVlessSource(source: VlessSource): boolean {
   }
 }
 
+function isRegionAllowed(source: VlessSource | undefined, country: string, deniedCountries: ReadonlySet<string>): boolean {
+  if (deniedCountries.has(country)) return false;
+  if (source?.deniedRegions?.some((region) => region.toUpperCase() === country)) return false;
+  if (source?.allowedRegions && !source.allowedRegions.some((region) => region.toUpperCase() === country)) return false;
+  return true;
+}
+
 function sourceFailure(source: VlessSource, reason: string) {
   return {
     fetched: false,
@@ -204,13 +211,14 @@ export async function refreshVlessPool(
   const unique = deduplicateVlessNodes(candidates).slice(0, Math.max(1, options.maxCandidates ?? 250));
   const geolocate = options.geolocate ?? ((host: string) => geolocateVlessEndpoint(host));
   const deniedCountries = new Set(["RU", "BY", ...(options.deniedCountries ?? [])].map((code) => code.toUpperCase()));
+  const sourcesById = new Map(sources.map((source) => [source.id, source]));
 
   const located = await mapConcurrent(unique, options.geoConcurrency ?? 1, async (node) => {
     try {
       const location = await geolocate(node.address);
       const country = (typeof location === "string" ? location : location.country).toUpperCase();
       if (!/^[A-Z]{2}$/.test(country)) return { sourceId: node.sourceId, rejection: "geo" as const };
-      if (deniedCountries.has(country)) return { sourceId: node.sourceId, rejection: "region" as const };
+      if (!isRegionAllowed(sourcesById.get(node.sourceId), country, deniedCountries)) return { sourceId: node.sourceId, rejection: "region" as const };
       // Use the exact public IP whose country was checked. Xray must not
       // resolve the original hostname again (DNS rebinding / SSRF protection).
       const pinnedNode = typeof location === "string" ? node : { ...node, address: location.address };

@@ -170,4 +170,24 @@ describe("hourly VLESS pool refresh", () => {
     expect(result.verifiedCount).toBe(0);
     expect(result.fastest).toBeNull();
   });
+
+  it("applies per-source allowedRegions after GeoIP resolution", async () => {
+    const payload = [
+      "vless://" + uuid + "@de.example:443?type=tcp&security=none#DE",
+      "vless://" + uuid + "@fr.example:443?type=tcp&security=none#FR",
+    ].join("\n");
+    const result = await refreshVlessPool([{ ...sources[0], allowedRegions: ["DE"] }], {
+      fetchImpl: async () => new Response(payload, { status: 200 }),
+      resolveSourceAddresses: async () => ["1.1.1.1"],
+      geolocate: async (host) => host === "de.example" ? "DE" : "FR",
+      checkNode: async () => ({
+        status: "verified",
+        reason: "test",
+        probeUrl: "https://probe.example/",
+        latencyMs: 20,
+      }),
+    });
+    expect(result.servers.map((node) => node.address)).toEqual(["de.example"]);
+    expect(result.sourceDiagnostics[0].regionRejectedCount).toBe(1);
+  });
 });

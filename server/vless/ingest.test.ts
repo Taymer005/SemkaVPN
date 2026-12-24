@@ -72,4 +72,42 @@ describe("VLESS source ingestion", () => {
     expect(validateVlessNode(result.nodes[0])).toEqual([]);
     expect(buildVlessLink(result.nodes[0])).toContain("@[2001:4860:4860::8888]:443");
   });
+
+  it("keeps direct URIs and additional JSON outbounds in the same payload", () => {
+    const outbound = {
+      type: "vless",
+      tag: "Second",
+      server: "second.example",
+      server_port: 443,
+      uuid: "22222222-2222-4222-8222-222222222222",
+      tls: { enabled: true, server_name: "second.example" },
+      transport: { type: "ws", path: "/second" },
+    };
+    const result = parseVlessPayload(JSON.stringify({ uri, outbounds: [outbound] }), source);
+    expect(result.nodes.map((node) => node.address)).toEqual(["vpn.example.com", "second.example"]);
+  });
+
+  it("imports gRPC JSON outbounds with their service name", () => {
+    const payload = JSON.stringify({
+      outbounds: [{
+        type: "vless",
+        tag: "GRPC",
+        server: "grpc.example",
+        server_port: 443,
+        uuid: "11111111-1111-4111-8111-111111111111",
+        tls: { enabled: true, server_name: "grpc.example" },
+        transport: { type: "grpc", service_name: "GunService" },
+      }],
+    });
+    const result = parseVlessPayload(payload, source);
+    expect(result.nodes).toHaveLength(1);
+    expect(result.nodes[0].network).toBe("grpc");
+    expect(result.nodes[0].serviceName).toBe("GunService");
+  });
+
+  it("rejects unsupported VLESS encryption modes", () => {
+    const result = parseVlessPayload(uri.replace("type=ws", "encryption=aes&type=ws"), source);
+    expect(result.nodes).toHaveLength(0);
+    expect(result.rejected[0].reason).toContain("encryption");
+  });
 });
