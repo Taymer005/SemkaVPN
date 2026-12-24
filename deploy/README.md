@@ -4,7 +4,7 @@ This directory contains deployment templates only. It does not create a VPS, dom
 
 ## Control plane
 
-Build and run the application with the root `Dockerfile`. Supply managed environment values from `.env.example`. The application can run without nodes, but it will correctly report that VLESS configuration is unavailable.
+Build and run the application with the root `Dockerfile`. Supply managed environment values from `.env.example`. The image runs as the unprivileged `node` user, exposes a loopback healthcheck, and can run without nodes while correctly reporting that VLESS configuration is unavailable. Set `SEMKAVPN_CORS_ORIGIN` only when a separate HTTPS frontend origin needs access to the public VLESS API.
 
 ## VLESS node
 
@@ -18,6 +18,6 @@ The control plane should register the node only after an external health check c
 
 ## Persistent state and production boundary
 
-Set `SEMKAVPN_VLESS_STATE_FILE=./.semkavpn/vless-pool.json` and mount the `semkavpn-data` volume at `/app/.semkavpn` for restart persistence. The state file is atomic, mode `0600`, and must not be committed.
+Set `SEMKAVPN_VLESS_STATE_FILE=/app/.semkavpn/vless-pool.json` and mount the `semkavpn-data` volume at `/app/.semkavpn` for restart persistence. The state file is atomic, mode `0600`, and must not be committed.
 
 GitHub Pages can host the static frontend and subscription artifacts, but it cannot host the backend. No external backend deployment is performed by these templates. See [the production runbook](../docs/production.md) for health checks, monitoring, security boundaries, and remaining blockers.

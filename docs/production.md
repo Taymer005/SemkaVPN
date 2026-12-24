@@ -4,18 +4,18 @@ See [the release checklist](./release-checklist.md) for the ordered deployment a
 
 ## Persistent VLESS pool state
 
-Set `SEMKAVPN_VLESS_STATE_FILE` to a writable path, for example `./.semkavpn/vless-pool.json`. Successful refresh snapshots are written atomically with file mode `0600` in a versioned envelope; legacy raw snapshots remain readable. On startup SemkaVPN restores the newest valid snapshot; stale, future-dated, corrupted, or inconsistent snapshots are not served as current configurations.
+Set `SEMKAVPN_VLESS_STATE_FILE` to a writable path, for example `./.semkavpn/vless-pool.json`. Successful refresh snapshots are written atomically with file mode `0600` in a versioned envelope; legacy raw snapshots remain readable. On startup SemkaVPN restores the newest valid snapshot; stale, future-dated, corrupted, or inconsistent snapshots are not served as current configurations. A snapshot is accepted only when its sorted server list, fastest node, and canonical base64 subscription agree exactly.
 
 A failed refresh clears the serving pool but does not overwrite the last known good state file. For container deployment, mount a persistent volume at `/app/.semkavpn`; `deploy/docker-compose.yml` defines the `semkavpn-data` volume. Do not commit the state file because it can contain VLESS credentials.
 
 ## Backend endpoints and monitoring
 
 - `GET /api/health` returns `status`, `uptime`, and `timestamp`.
-- `GET /api/vless/status` returns refresh timing, source diagnostics, candidate/GeoIP/verified counts, persistence state, fastest node metadata, and errors without UUIDs.
+- `GET /api/vless/status` returns refresh timing, source diagnostics, candidate/GeoIP/verified counts, persistence state, last-known stale metadata, fastest node metadata, and errors without UUIDs.
 - `GET /api/vless/auto` returns the fastest verified node or HTTP 503.
 - `GET /sub/auto` returns a base64 VLESS subscription with `Cache-Control: no-store` and `Content-Type: text/plain`, or HTTP 503 for an empty pool.
 
-HTTP request logs contain only method, route path, status, and duration. Query strings, headers, bodies, UUIDs, and subscription contents are not logged. Public VLESS routes use a per-IP/per-route rate limit of 120 requests per minute. CORS is not enabled; the API is intended for same-origin use. Feed requests use pinned validated IP addresses, re-check every redirect target, reject private/reserved addresses, and enforce redirect and timeout limits. SIGINT and SIGTERM stop the scheduler, wait for an in-flight refresh, close the HTTP server, and use a five-second forced-exit timeout.
+HTTP request logs contain only method, route path, status, and duration. Query strings, headers, bodies, UUIDs, and subscription contents are not logged. Public VLESS routes use a per-IP/per-route rate limit of 120 requests per minute. CORS is disabled by default for same-origin use. To serve the static frontend from a separate origin, set `SEMKAVPN_CORS_ORIGIN` to its exact HTTPS origin (for example `https://Taymer005.github.io`); wildcard origins, paths, credentials, queries, and fragments are rejected. Feed requests use pinned validated IP addresses, re-check every redirect target, reject private/reserved addresses (including alternate IPv6 spellings), and enforce redirect, DNS, response-size, and timeout limits. Active Xray checks require an already validated public IP and reject local probe targets. SIGINT and SIGTERM stop the scheduler, wait for an in-flight refresh, close the HTTP server, and use a five-second forced-exit timeout.
 
 ## Free deployment boundary
 

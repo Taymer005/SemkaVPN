@@ -10,9 +10,11 @@ The repository can build, test, smoke-test and publish static artifacts. It does
 
 - `NODE_ENV=production`
 - `PORT=3000`
+- `HOST=0.0.0.0` — optional bind address; use `127.0.0.1` only for loopback smoke tests.
 - `SEMKAVPN_VLESS_REFRESH_MINUTES=60`
 - `SEMKAVPN_VLESS_SOURCES_JSON` — deployment secret containing only approved feed definitions. Every entry needs `id`, HTTPS `url`, `permissionGranted: true`, `publicAccessGranted: true`, separate HTTPS `rightsEvidenceUrl` and `publicAccessEvidenceUrl`, and `attribution`.
 - `SEMKAVPN_VLESS_STATE_FILE=/app/.semkavpn/vless-pool.json`
+- `SEMKAVPN_CORS_ORIGIN=https://frontend.example` — optional exact HTTPS origin when the static frontend uses a separate backend; leave empty for same-origin use.
 - Existing application/OAuth/storage variables from `.env.example` remain required for their respective features; never commit their values.
 
 ### Static frontend
@@ -26,7 +28,7 @@ The repository can build, test, smoke-test and publish static artifacts. It does
 1. **Owner only:** obtain written feed-redistribution permission and separate server-operator public-access permission, including permission for active checks if required. Save evidence URLs in the deployment secret, not in Git.
 2. **Owner only:** select an HTTPS backend host with a persistent volume and no card or hidden charges. Mount the volume at `/app/.semkavpn` and set `SEMKAVPN_VLESS_STATE_FILE`.
 3. **Owner only:** approve and merge the PR into `main`. This session does not merge PRs.
-4. **Owner only:** enable **Settings → Pages → GitHub Actions** and, if using a separate backend, set `VITE_SEMKAVPN_BACKEND_URL` to its HTTPS URL.
+4. **Owner only:** enable **Settings → Pages → GitHub Actions** and, if using a separate backend, set `VITE_SEMKAVPN_BACKEND_URL` to its HTTPS URL and `SEMKAVPN_CORS_ORIGIN` to the exact Pages origin.
 5. **Automatic:** the backend starts, restores a valid fresh snapshot, refreshes immediately, and then refreshes every 60 minutes with bounded retries.
 6. **Automatic:** the Pages workflow builds the dashboard, refreshes VLESS artifacts, runs `pnpm validate:static`, and publishes them when triggered on `main` or on schedule.
 7. **Owner only:** perform the real HAPP client import and hourly update test with an approved non-empty subscription.

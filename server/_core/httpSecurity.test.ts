@@ -1,6 +1,6 @@
 import type { NextFunction, Request, Response } from "express";
 import { describe, expect, it, vi } from "vitest";
-import { createVlessRateLimit, securityHeaders } from "./httpSecurity";
+import { createVlessCors, createVlessRateLimit, normalizeVlessCorsOrigin, securityHeaders } from "./httpSecurity";
 
 function mockResponse() {
   const headers: Record<string, string> = {};
@@ -11,6 +11,7 @@ function mockResponse() {
     }),
     status: vi.fn(() => res),
     json: vi.fn(() => res),
+    end: vi.fn(() => res),
   } as unknown as Response;
   return { res, headers };
 }
@@ -41,5 +42,33 @@ describe("HTTP security middleware", () => {
     expect(res.status).toHaveBeenCalledWith(429);
     expect(headers["Retry-After"]).toBe("1");
     expect(headers["RateLimit-Remaining"]).toBe("0");
+  });
+
+  it("allows only the configured exact HTTPS origin for VLESS CORS", () => {
+    const cors = createVlessCors({ origin: "https://dashboard.example/" });
+    const req = { method: "GET", headers: { origin: "https://dashboard.example" } } as Request;
+    const { res, headers } = mockResponse();
+    const next = vi.fn() as NextFunction;
+    cors(req, res, next);
+    expect(headers["Access-Control-Allow-Origin"]).toBe("https://dashboard.example");
+    expect(headers.Vary).toBe("Origin");
+    expect(next).toHaveBeenCalledOnce();
+
+    const rejected = mockResponse();
+    cors({ method: "GET", headers: { origin: "https://attacker.example" } } as Request, rejected.res, vi.fn() as NextFunction);
+    expect(rejected.headers["Access-Control-Allow-Origin"]).toBeUndefined();
+  });
+
+  it("handles VLESS CORS preflight without opening other routes", () => {
+    const cors = createVlessCors({ origin: "https://dashboard.example" });
+    const { res, headers } = mockResponse();
+    const end = vi.fn();
+    res.end = end;
+    cors({ method: "OPTIONS", headers: { origin: "https://dashboard.example" } } as Request, res, vi.fn() as NextFunction);
+    expect(res.status).toHaveBeenCalledWith(204);
+    expect(end).toHaveBeenCalledOnce();
+    expect(headers["Access-Control-Allow-Methods"]).toBe("GET, OPTIONS");
+    expect(() => normalizeVlessCorsOrigin("http://dashboard.example")).toThrow("HTTPS");
+    expect(() => normalizeVlessCorsOrigin("https://dashboard.example/path")).toThrow("path");
   });
 });

@@ -21,9 +21,13 @@ COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY patches ./patches
 RUN CI=1 pnpm install --frozen-lockfile
 COPY . .
-RUN pnpm build
+RUN pnpm build \
+ && mkdir -p /app/.semkavpn \
+ && chown -R node:node /app/.semkavpn
 
 ENV NODE_ENV=production
 ENV PORT=3000
 EXPOSE 3000
+USER node
+HEALTHCHECK --interval=30s --timeout=5s --retries=3 --start-period=10s CMD curl -fsS "http://127.0.0.1:${PORT}/api/health" >/dev/null || exit 1
 CMD ["node", "dist/index.js"]

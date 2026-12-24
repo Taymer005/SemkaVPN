@@ -50,7 +50,7 @@ jobs:
 
       - name: Smoke test production backend
         run: |
-          NODE_ENV=production PORT=3100 SEMKAVPN_VLESS_STATE_FILE=/tmp/semkavpn-smoke/pool.json node dist/index.js &
+          HOST=127.0.0.1 NODE_ENV=production PORT=3100 SEMKAVPN_VLESS_STATE_FILE=/tmp/semkavpn-smoke/pool.json node dist/index.js &
           pid=$!
           trap 'kill "$pid" 2>/dev/null || true' EXIT
           ready=0

@@ -10,6 +10,7 @@ services:
     volumes:
       - semkavpn-data:/app/.semkavpn
     restart: unless-stopped
+    init: true
 
   # Optional local development service only. It has no public endpoint and is not a production node.
   xray-dev:

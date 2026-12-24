@@ -72,3 +72,41 @@ export function createVlessRateLimit(options: RateLimitOptions = {}) {
 }
 
 export const vlessRateLimit = createVlessRateLimit();
+
+export function normalizeVlessCorsOrigin(value: string): string {
+  let parsed: URL;
+  try {
+    parsed = new URL(value);
+  } catch {
+    throw new Error("SEMKAVPN_CORS_ORIGIN must be a valid HTTPS origin");
+  }
+  if (parsed.protocol !== "https:" || parsed.username || parsed.password || parsed.pathname !== "/" || parsed.search || parsed.hash) {
+    throw new Error("SEMKAVPN_CORS_ORIGIN must be an HTTPS origin without a path, credentials, query, or fragment");
+  }
+  return parsed.origin;
+}
+
+export function createVlessCors(options: { origin?: string } = {}) {
+  const allowedOrigin = options.origin?.trim() ? normalizeVlessCorsOrigin(options.origin) : null;
+  return function vlessCors(req: Request, res: Response, next: NextFunction): void {
+    if (!allowedOrigin) {
+      next();
+      return;
+    }
+    res.set("Vary", "Origin");
+    const origin = req.headers.origin;
+    if (req.method === "OPTIONS") {
+      if (origin !== allowedOrigin) {
+        res.status(403).json({ error: "Origin is not allowed" });
+        return;
+      }
+      res.set("Access-Control-Allow-Origin", allowedOrigin);
+      res.set("Access-Control-Allow-Methods", "GET, OPTIONS");
+      res.set("Access-Control-Allow-Headers", "Accept");
+      res.status(204).end();
+      return;
+    }
+    if (!origin || origin === allowedOrigin) res.set("Access-Control-Allow-Origin", allowedOrigin);
+    next();
+  };
+}

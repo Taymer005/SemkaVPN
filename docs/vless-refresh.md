@@ -13,7 +13,7 @@ A cycle:
 3. Deduplicates candidates.
 4. Resolves each endpoint to public IP addresses and determines the country from IP geolocation. Country labels embedded in a VLESS URI are ignored.
 5. Applies mandatory RU/BY exclusion plus each source's `allowedRegions`/`deniedRegions` only after GeoIP; rejects private/reserved IPs, unresolved hosts, and ambiguous multi-country DNS results. Other verified countries are eligible.
-6. Starts Xray for each candidate and sends a real HTTPS probe through its VLESS tunnel. A URI parse, open port, or claimed source latency is not enough.
+6. Starts Xray only for an already validated public IP and sends a real HTTPS probe through its VLESS tunnel; hostnames are not resolved again by Xray. A URI parse, open port, or claimed source latency is not enough.
 7. Publishes only successful probes, sorted by measured probe latency (lowest first).
 
 The first entry in the subscription and the `/api/vless/auto` result are always the fastest currently verified node. Both are derived from the same in-memory pool snapshot, so a completed hourly refresh updates auto-selection and subscription output together. If no node passes checks, the auto endpoint and subscription return HTTP 503 rather than a made-up config.
@@ -38,6 +38,7 @@ To add feeds, set `SEMKAVPN_VLESS_SOURCES_JSON` in the backend deployment enviro
     "id": "approved-feed-1",
     "url": "https://example.net/vless.txt",
     "permissionGranted": true,
+    "publicAccessGranted": true,
     "rightsEvidenceUrl": "https://example.net/terms",
     "publicAccessEvidenceUrl": "https://example.net/server-operator-consent",
     "attribution": "Example feed — https://example.net"
@@ -46,6 +47,7 @@ To add feeds, set `SEMKAVPN_VLESS_SOURCES_JSON` in the backend deployment enviro
     "id": "approved-feed-2",
     "url": "https://another.example/subscription",
     "permissionGranted": true,
+    "publicAccessGranted": true,
     "rightsEvidenceUrl": "https://another.example/redistribution-policy",
     "publicAccessEvidenceUrl": "https://another.example/operator-public-access",
     "attribution": "Another feed — https://another.example"
@@ -61,11 +63,11 @@ Use the repository's [authorized VLESS feed issue form](../.github/ISSUE_TEMPLAT
 
 ## Production image and deployment
 
-The production Docker image installs `curl` and the official Xray binary for amd64/arm64. The release version is pinned and its archive SHA-256 is checked during image build. Rebuild and redeploy the backend image for the verifier to become available.
+The production Docker image installs `curl` and the official Xray binary for amd64/arm64. The release version is pinned and its archive SHA-256 is checked during image build. The container runs as the unprivileged `node` user with a writable `/app/.semkavpn` state directory and a loopback healthcheck. Rebuild and redeploy the backend image for the verifier to become available.
 
 The scheduled GitHub Actions workflow validates typecheck, tests, build, and the production Docker image. The live hourly pool refresh is performed by the running backend process, not by the CI workflow. The process must remain deployed and running for automatic refresh.
 
-The active server pool is held in process memory. A restart immediately triggers a fresh check; no stale or unverified server is served while the pool is empty. This implementation does not provision VPS resources or make unknown public proxies trustworthy. Public third-party nodes can be unstable and should not be used for sensitive traffic.
+The active server pool is held in process memory and, when configured, restored from the validated persistent snapshot. A restart immediately triggers a fresh check; stale or unverified servers are not served while the active pool is empty. This implementation does not provision VPS resources or make unknown public proxies trustworthy. Public third-party nodes can be unstable and should not be used for sensitive traffic.
 
 
 ## Free static publishing with GitHub Pages
@@ -78,6 +80,6 @@ The workflow installs the pinned Xray verifier, builds the dashboard for the rep
 - `api/vless/auto.json` — the fastest verified VLESS link, or JSON `null` when none exists.
 - `sub/auto.txt` — the base64 VLESS subscription, empty when no nodes passed verification.
 
-The published site and subscription are public to anyone on the internet. A VLESS subscription contains connection credentials; never add a feed unless its owner explicitly permits redistribution and public end-user access, and never publish a private or personal node. Anyone who obtains a public subscription can copy its configurations. The publisher treats snapshots older than 90 minutes, future-dated snapshots, and invalid timestamps as stale. For a stale snapshot it sets `candidateCount`, `geolocatedCount`, and `verifiedCount` to zero, retains `lastKnownVerifiedCount` for diagnostics, clears `servers` and `fastest`, writes JSON `null` to `auto.json`, and writes an empty subscription. Failed refreshes also publish an empty pool. A client that has already downloaded a subscription may retain cached entries until its next successful update; static hosting cannot remotely erase a copy already held by a client.
+The published site and subscription are public to anyone on the internet. A VLESS subscription contains connection credentials; never add a feed unless its owner explicitly permits redistribution and public end-user access, and never publish a private or personal node. Anyone who obtains a public subscription can copy its configurations. The publisher treats snapshots older than 90 minutes, future-dated snapshots, invalid timestamps, and snapshots whose server/fastest/subscription fields disagree as stale. For a stale snapshot it sets `candidateCount`, `geolocatedCount`, and `verifiedCount` to zero, retains `lastKnownVerifiedCount` for diagnostics, clears `servers` and `fastest`, writes JSON `null` to `auto.json`, and writes an empty subscription. Failed refreshes also publish an empty pool. A client that has already downloaded a subscription may retain cached entries until its next successful update; static hosting cannot remotely erase a copy already held by a client.
 
 No feed is enabled by default. The five researched candidates remain disabled. Add only feeds for which the source owner and relevant server operators permit public redistribution and end-user access. Store approved feed definitions in the repository Actions secret `SEMKAVPN_VLESS_SOURCES_JSON`; the static artifact itself is still public. This workflow does not provision servers, and a successful Pages deployment does not mean that any VLESS node exists or is working.

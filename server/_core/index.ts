@@ -7,7 +7,7 @@ import { publicPlatformScript } from "./publicConfig";
 import { appRouter } from "../routers";
 import { createContext } from "./context";
 import { serveStatic, setupVite } from "./vite";
-import { requestLogger, securityHeaders, vlessRateLimit } from "./httpSecurity";
+import { createVlessCors, requestLogger, securityHeaders, vlessRateLimit } from "./httpSecurity";
 import { getVlessAutoServer, getVlessRuntimeStatus, getVlessSubscription, shutdownVlessRefreshRuntime, startVlessRefreshRuntime } from "../vless/runtime";
 
 async function startServer() {
@@ -16,12 +16,13 @@ async function startServer() {
   app.disable("x-powered-by");
   app.use(securityHeaders);
   app.use(requestLogger);
+  const vlessCors = createVlessCors({ origin: process.env.SEMKAVPN_CORS_ORIGIN });
   // Configure body parser with larger size limit for file uploads
   app.use(express.json({ limit: "50mb" }));
   app.use(express.urlencoded({ limit: "50mb", extended: true }));
   app.get("/api/health", (_req, res) => res.json({ status: "ok", uptime: process.uptime(), timestamp: new Date().toISOString() }));
-  app.use("/api/vless", vlessRateLimit);
-  app.use("/sub/auto", vlessRateLimit);
+  app.use("/api/vless", vlessRateLimit, vlessCors);
+  app.use("/sub/auto", vlessRateLimit, vlessCors);
   app.get("/api/vless/status", (_req, res) => {
     res.set("Cache-Control", "no-store").json(getVlessRuntimeStatus());
   });
@@ -75,6 +76,7 @@ async function startServer() {
 
   const port = Number(process.env.PORT || "3000");
   if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error("Invalid PORT");
+  const host = process.env.HOST?.trim() || "0.0.0.0";
   const refreshMinutes = Number(process.env.SEMKAVPN_VLESS_REFRESH_MINUTES ?? "60");
   if (!Number.isInteger(refreshMinutes) || refreshMinutes < 1 || refreshMinutes > 1440) {
     throw new Error("SEMKAVPN_VLESS_REFRESH_MINUTES must be an integer from 1 to 1440");
@@ -97,7 +99,7 @@ async function startServer() {
   };
   process.once("SIGTERM", shutdown);
   process.once("SIGINT", shutdown);
-  server.listen(port, "0.0.0.0", () => console.log(`Server listening on port ${port}`));
+  server.listen(port, host, () => console.log(`Server listening on ${host}:${port}`));
 }
 
 startServer().catch(error => { console.error(error); process.exit(1); });
