@@ -1,0 +1,72 @@
+import { describe, expect, it, vi } from "vitest";
+import { fetchSafeHttps } from "./safe-fetch";
+
+const redirect = (location: string) => new Response(null, { status: 302, headers: { location } });
+
+describe("safe HTTPS feed fetching", () => {
+  it("rejects private DNS answers before making a request", async () => {
+    const request = vi.fn(async () => new Response("ok"));
+    await expect(fetchSafeHttps("https://feed.example/test", {
+      resolveAddresses: async () => ["1.1.1.1", "127.0.0.1"],
+      requestImpl: request,
+    })).rejects.toThrow("private");
+    expect(request).not.toHaveBeenCalled();
+  });
+
+  it("rejects DNS rebinding to a private address after redirect", async () => {
+    const resolveAddresses = vi.fn()
+      .mockResolvedValueOnce(["1.1.1.1"])
+      .mockResolvedValueOnce(["127.0.0.1"]);
+    const request = vi.fn().mockResolvedValueOnce(redirect("https://other.example/feed"));
+    await expect(fetchSafeHttps("https://feed.example/test", {
+      resolveAddresses,
+      requestImpl: request,
+    })).rejects.toThrow("private");
+    expect(request).toHaveBeenCalledTimes(1);
+  });
+
+  it("rejects redirects to HTTP or private IP targets", async () => {
+    const request = vi.fn().mockResolvedValueOnce(redirect("http://127.0.0.1/admin"));
+    await expect(fetchSafeHttps("https://feed.example/test", {
+      resolveAddresses: async () => ["1.1.1.1"],
+      requestImpl: request,
+    })).rejects.toThrow("HTTPS");
+    expect(request).toHaveBeenCalledTimes(1);
+  });
+
+  it("pins each validated address during a successful redirect", async () => {
+    const resolveAddresses = vi.fn()
+      .mockResolvedValueOnce(["1.1.1.1"])
+      .mockResolvedValueOnce(["8.8.8.8"]);
+    const request = vi.fn()
+      .mockResolvedValueOnce(redirect("https://other.example/feed"))
+      .mockResolvedValueOnce(new Response("ok"));
+    const response = await fetchSafeHttps("https://feed.example/test", {
+      resolveAddresses,
+      requestImpl: request,
+    });
+    expect(await response.text()).toBe("ok");
+    expect(request.mock.calls.map((call) => call[1])).toEqual(["1.1.1.1", "8.8.8.8"]);
+  });
+
+  it("enforces the redirect limit", async () => {
+    const request = vi.fn().mockImplementation(async () => redirect("https://feed.example/next"));
+    await expect(fetchSafeHttps("https://feed.example/test", {
+      resolveAddresses: async () => ["1.1.1.1"],
+      requestImpl: request,
+      maxRedirects: 1,
+    })).rejects.toThrow("redirect limit");
+    expect(request).toHaveBeenCalledTimes(2);
+  });
+
+  it("aborts requests that exceed the timeout", async () => {
+    const request = vi.fn((_url: URL, _address: string, signal: AbortSignal) => new Promise<Response>((_resolve, reject) => {
+      signal.addEventListener("abort", () => reject(new Error("aborted")), { once: true });
+    }));
+    await expect(fetchSafeHttps("https://feed.example/test", {
+      resolveAddresses: async () => ["1.1.1.1"],
+      requestImpl: request,
+      timeoutMs: 10,
+    })).rejects.toThrow("timed out");
+  });
+});

@@ -56,14 +56,23 @@ function isValidSnapshot(value: unknown): value is VlessPoolSnapshot {
   return links.length === verifiedServers.length && links.every((link) => link.startsWith("vless://"));
 }
 
+function parseStoredSnapshot(raw: string): VlessPoolSnapshot | null {
+  const parsed: unknown = JSON.parse(raw);
+  if (isRecord(parsed) && parsed.version === 1 && "snapshot" in parsed) {
+    return isValidSnapshot(parsed.snapshot) ? parsed.snapshot : null;
+  }
+  return isValidSnapshot(parsed) ? parsed : null;
+}
+
 export function createVlessPoolStore(filePath: string): VlessPoolStore {
   const path = resolve(filePath);
+  let writeQueue: Promise<void> = Promise.resolve();
+  let lastSavedAt = Number.NEGATIVE_INFINITY;
   return {
     async load() {
       try {
         const raw = await readFile(path, "utf8");
-        const parsed: unknown = JSON.parse(raw);
-        return isValidSnapshot(parsed) ? parsed : null;
+        return parseStoredSnapshot(raw);
       } catch (error) {
         if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
         console.warn("[SemkaVPN] Unable to restore VLESS pool state");
@@ -72,16 +81,24 @@ export function createVlessPoolStore(filePath: string): VlessPoolStore {
     },
     async save(snapshot) {
       if (!isValidSnapshot(snapshot)) throw new Error("Refusing to persist an invalid VLESS pool snapshot");
-      const directory = dirname(path);
-      await mkdir(directory, { recursive: true, mode: 0o700 });
-      const temporary = `${path}.${process.pid}.${randomUUID()}.tmp`;
-      try {
-        await writeFile(temporary, JSON.stringify(snapshot), { encoding: "utf8", mode: 0o600 });
-        await rename(temporary, path);
-      } catch (error) {
-        await rm(temporary, { force: true }).catch(() => undefined);
-        throw error;
-      }
+      const checkedAt = Date.parse(snapshot.checkedAt);
+      const write = async () => {
+        if (checkedAt < lastSavedAt) return;
+        const directory = dirname(path);
+        await mkdir(directory, { recursive: true, mode: 0o700 });
+        const temporary = `${path}.${process.pid}.${randomUUID()}.tmp`;
+        try {
+          await writeFile(temporary, JSON.stringify({ version: 1, snapshot }), { encoding: "utf8", mode: 0o600 });
+          await rename(temporary, path);
+          lastSavedAt = checkedAt;
+        } catch (error) {
+          await rm(temporary, { force: true }).catch(() => undefined);
+          throw error;
+        }
+      };
+      const pending = writeQueue.then(write, write);
+      writeQueue = pending.then(() => undefined, () => undefined);
+      await pending;
     },
   };
 }

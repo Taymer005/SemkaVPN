@@ -1,4 +1,4 @@
-import { mkdtemp, rm, stat, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -74,5 +74,24 @@ describe("VLESS pool persistence", () => {
     expect(warning).toHaveBeenCalledWith("[SemkaVPN] Unable to restore VLESS pool state");
     expect(warning.mock.calls.flat().join(" ")).not.toContain("not-json");
     warning.mockRestore();
+  });
+
+  it("loads legacy raw snapshots and writes versioned envelopes", async () => {
+    const path = join(directory, "pool.json");
+    await writeFile(path, JSON.stringify(snapshot), "utf8");
+    const store = createVlessPoolStore(path);
+    expect(await store.load()).toEqual(snapshot);
+    await store.save(snapshot);
+    const stored = JSON.parse(await readFile(path, "utf8")) as { version: number; snapshot: VlessPoolSnapshot };
+    expect(stored.version).toBe(1);
+    expect(stored.snapshot).toEqual(snapshot);
+  });
+
+  it("prevents an older concurrent save from replacing a newer snapshot", async () => {
+    const store = createVlessPoolStore(join(directory, "pool.json"));
+    const older = { ...snapshot, checkedAt: "2026-12-24T00:00:00.000Z" };
+    const newer = { ...snapshot, checkedAt: "2026-12-24T00:01:00.000Z" };
+    await Promise.all([store.save(newer), store.save(older)]);
+    expect((await store.load())?.checkedAt).toBe(newer.checkedAt);
   });
 });

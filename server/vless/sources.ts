@@ -2,6 +2,7 @@ import { lookup } from "node:dns/promises";
 import { isIP } from "node:net";
 import { isPublicIpAddress } from "./geo";
 import { parseVlessPayload, type IngestResult, type VlessSource } from "./ingest";
+import { fetchSafeHttps } from "./safe-fetch";
 
 /**
  * Public repositories are discovery candidates, not proof of redistribution rights.
@@ -282,10 +283,11 @@ export async function fetchApprovedVlessSource(
     return sourceFailure(source.id, "Source URL is invalid");
   }
   if (!isHttpsUrl(source.url)) return sourceFailure(source.id, "Source must use a public HTTPS URL without embedded credentials");
+  let feedAddresses: string[] = [];
   try {
     const hostname = stripHostBrackets(feedUrl.hostname);
-    const addresses = Array.from(new Set(await resolveAddresses(hostname)));
-    if (addresses.length === 0 || addresses.some((address) => !isPublicIpAddress(address))) {
+    feedAddresses = Array.from(new Set(await resolveAddresses(hostname)));
+    if (feedAddresses.length === 0 || feedAddresses.some((address) => !isPublicIpAddress(address))) {
       return sourceFailure(source.id, "Source host resolves to a private, reserved, or non-public IP address");
     }
   } catch {
@@ -297,11 +299,13 @@ export async function fetchApprovedVlessSource(
   if (cached && minRefreshMs > 0 && Date.now() - cached.fetchedAt < minRefreshMs) {
     return { ...cached.result, reason: "Reused cached feed within its minimum refresh interval" };
   }
-  const response = await fetchImpl(source.url, {
-    headers: { accept: "text/plain, application/json" },
-    redirect: "error",
-    signal: AbortSignal.timeout(15_000),
-  });
+  const response = fetchImpl === fetch
+    ? await fetchSafeHttps(feedUrl, { initialAddresses: feedAddresses, resolveAddresses, timeoutMs: 15_000 })
+    : await fetchImpl(source.url, {
+        headers: { accept: "text/plain, application/json" },
+        redirect: "error",
+        signal: AbortSignal.timeout(15_000),
+      });
   if (!response.ok) {
     return {
       fetched: false,
