@@ -1,4 +1,4 @@
-import { buildVlessLink } from "./link";
+import { buildSubscription, buildVlessLink } from "./link";
 import { createVlessPoolStore, type VlessPoolStore } from "./persistence";
 import { refreshVlessPool, type VlessPoolSnapshot } from "./refresh";
 import { getVlessRegistryStore } from "./registry-store";
@@ -34,6 +34,11 @@ let lastAttemptStartedAt: string | null = null;
 let nextRefreshAt: string | null = null;
 let poolStore: VlessPoolStore | null = null;
 let poolStorePath: string | undefined;
+let knownRegistryServerIds: ReadonlySet<string> = new Set();
+let knownVerifiedRegistryServerIds: ReadonlySet<string> = new Set();
+let activeRegistryServerIds: ReadonlySet<string> = new Set();
+let revokedRegistryServerIds = new Set<string>();
+let registryRevision = 0;
 
 function getPoolStore(): VlessPoolStore | null {
   const path = process.env.SEMKAVPN_VLESS_STATE_FILE?.trim();
@@ -42,6 +47,57 @@ function getPoolStore(): VlessPoolStore | null {
     poolStore = path ? createVlessPoolStore(path) : null;
   }
   return poolStore;
+}
+
+function filterPoolByRegistryIds(
+  snapshot: VlessPoolSnapshot,
+  allowedIds: ReadonlySet<string>,
+  knownIds: ReadonlySet<string> = allowedIds,
+): VlessPoolSnapshot {
+  const servers = snapshot.servers.filter((node) =>
+    !node.sourceId.startsWith("registry:") || allowedIds.has(node.sourceId.slice("registry:".length)));
+  servers.sort((a, b) => a.latencyMs - b.latencyMs || a.label.localeCompare(b.label) || a.id.localeCompare(b.id));
+  const diagnostics = snapshot.registeredDiagnostics?.filter((diagnostic) => knownIds.has(diagnostic.serverId));
+  const registeredServers = servers.filter((node) => node.sourceId.startsWith("registry:"));
+  return {
+    ...snapshot,
+    servers,
+    fastest: servers[0] ?? null,
+    verifiedCount: servers.length,
+    subscription: buildSubscription(servers),
+    ...(snapshot.registeredServerCount !== undefined ? { registeredServerCount: knownIds.size } : {}),
+    ...(snapshot.registeredCandidateCount !== undefined ? {
+      registeredCandidateCount: diagnostics ? diagnostics.filter((diagnostic) => diagnostic.state !== "disabled").length : 0,
+    } : {}),
+    ...(snapshot.registeredVerifiedCount !== undefined ? { registeredVerifiedCount: registeredServers.length } : {}),
+    ...(snapshot.registeredDiagnostics !== undefined ? { registeredDiagnostics: diagnostics ?? [] } : {}),
+  };
+}
+
+function updateRegistryIndexes(serverIds: readonly string[], verifiedServerIds: readonly string[]): void {
+  knownRegistryServerIds = new Set(serverIds);
+  knownVerifiedRegistryServerIds = new Set(verifiedServerIds);
+  for (const id of revokedRegistryServerIds) {
+    if (!knownRegistryServerIds.has(id)) revokedRegistryServerIds.delete(id);
+  }
+  activeRegistryServerIds = new Set(
+    [...knownVerifiedRegistryServerIds].filter((id) => knownRegistryServerIds.has(id) && !revokedRegistryServerIds.has(id)),
+  );
+}
+
+export function syncVlessRegistry(serverIds: readonly string[], verifiedServerIds: readonly string[] = []): void {
+  registryRevision += 1;
+  updateRegistryIndexes(serverIds, verifiedServerIds);
+  currentPool = filterPoolByRegistryIds(currentPool, activeRegistryServerIds, knownRegistryServerIds);
+  if (lastSuccessfulPool) lastSuccessfulPool = filterPoolByRegistryIds(lastSuccessfulPool, activeRegistryServerIds, knownRegistryServerIds);
+}
+
+export function invalidateVlessRegistryServer(serverId: string): void {
+  revokedRegistryServerIds.add(serverId);
+  syncVlessRegistry(
+    [...knownRegistryServerIds],
+    [...knownVerifiedRegistryServerIds].filter((id) => id !== serverId),
+  );
 }
 
 function isCurrentPoolFresh(): boolean {
@@ -54,41 +110,79 @@ function isCurrentPoolFresh(): boolean {
 export async function refreshVlessRuntime(): Promise<VlessPoolSnapshot> {
   if (refreshInFlight) return refreshInFlight;
   lastAttemptStartedAt = new Date().toISOString();
-  refreshInFlight = (async () => {
+  const revision = registryRevision;
+  const flight = (async () => {
     const registryStore = getVlessRegistryStore();
     const registeredServers = registryStore ? (await registryStore.load()).servers : [];
+    if (revision !== registryRevision) throw new Error("VLESS registry changed during refresh");
+    updateRegistryIndexes(
+      registeredServers.map((server) => server.id),
+      registeredServers.filter((server) => server.status === "verified").map((server) => server.id),
+    );
+    currentPool = filterPoolByRegistryIds(currentPool, activeRegistryServerIds, knownRegistryServerIds);
+    if (lastSuccessfulPool) {
+      lastSuccessfulPool = filterPoolByRegistryIds(lastSuccessfulPool, activeRegistryServerIds, knownRegistryServerIds);
+    }
     return refreshVlessPool(undefined, { registeredServers, registryStore: registryStore ?? undefined });
   })()
     .then(async (snapshot) => {
+      if (revision !== registryRevision) throw new Error("VLESS registry changed during refresh");
+      const verifiedIds = new Set(
+        snapshot.servers
+          .filter((node) => node.sourceId.startsWith("registry:"))
+          .map((node) => node.sourceId.slice("registry:".length)),
+      );
+      for (const id of verifiedIds) {
+        if (knownRegistryServerIds.has(id)) revokedRegistryServerIds.delete(id);
+      }
+      knownVerifiedRegistryServerIds = new Set(
+        [...knownRegistryServerIds].filter((id) => verifiedIds.has(id)),
+      );
+      activeRegistryServerIds = new Set(
+        [...knownVerifiedRegistryServerIds].filter((id) => !revokedRegistryServerIds.has(id)),
+      );
+      const filtered = filterPoolByRegistryIds(snapshot, activeRegistryServerIds, knownRegistryServerIds);
       const store = getPoolStore();
-      if (store) await store.save(snapshot);
-      currentPool = snapshot;
-      lastSuccessfulPool = snapshot;
+      if (store) await store.save(filtered);
+      if (revision !== registryRevision) throw new Error("VLESS registry changed during refresh");
+      const latest = filterPoolByRegistryIds(filtered, activeRegistryServerIds, knownRegistryServerIds);
+      currentPool = latest;
+      lastSuccessfulPool = latest;
       lastError = null;
-      return snapshot;
+      return latest;
     })
     .catch((error) => {
-      // A failed refresh must never leave the old server pool available indefinitely.
       currentPool = EMPTY_POOL;
       lastError = error instanceof Error ? error.message : "VLESS refresh failed";
       throw error;
-    })
-    .finally(() => {
-      refreshInFlight = null;
     });
-  return refreshInFlight;
+  refreshInFlight = flight;
+  void flight.then(
+    () => { if (refreshInFlight === flight) refreshInFlight = null; },
+    () => { if (refreshInFlight === flight) refreshInFlight = null; },
+  );
+  return flight;
 }
 
 async function restoreVlessRuntime(): Promise<void> {
+  const revision = registryRevision;
+  const registryStore = getVlessRegistryStore();
+  const registeredServers = registryStore ? (await registryStore.load()).servers : [];
+  if (revision !== registryRevision) return;
+  updateRegistryIndexes(
+    registeredServers.map((server) => server.id),
+    registeredServers.filter((server) => server.status === "verified").map((server) => server.id),
+  );
   const store = getPoolStore();
   if (!store) return;
   const restored = await store.load();
-  if (!restored) return;
+  if (!restored || revision !== registryRevision) return;
+  const filtered = filterPoolByRegistryIds(restored, activeRegistryServerIds, knownRegistryServerIds);
   const currentTime = Date.parse(currentPool.checkedAt);
-  const restoredTime = Date.parse(restored.checkedAt);
+  const restoredTime = Date.parse(filtered.checkedAt);
   if (!currentPool.checkedAt || restoredTime > currentTime) {
-    currentPool = restored;
-    lastSuccessfulPool = restored;
+    currentPool = filtered;
+    lastSuccessfulPool = filtered;
   }
 }
 

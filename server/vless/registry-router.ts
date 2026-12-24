@@ -5,7 +5,9 @@ import { adminProcedure, router } from "../_core/trpc";
 import { validateVlessNode, type VlessNode } from "./link";
 import { vlessNodeKey } from "./ingest";
 import { refreshRegisteredVlessServers, type RegisteredCheckOutcome } from "./registry-check";
+import { syncVlessRegistry } from "./runtime";
 import {
+  appendVlessRegistryEvent,
   getVlessRegistryStore,
   isValidVlessRegistryPermission,
   toRegisteredVlessServerSummary,
@@ -109,38 +111,59 @@ function makeRecord(input: RegisterVlessServerInput): RegisteredVlessServer {
 export async function registerVlessServer(input: RegisterVlessServerInput): Promise<ReturnType<typeof toRegisteredVlessServerSummary>> {
   const store = requireStore();
   const record = makeRecord(input);
-  await store.update((state) => {
+  const updated = await store.update((state) => {
     if (state.servers.some((server) => vlessNodeKey(server.node) === vlessNodeKey(record.node))) {
       throw new TRPCError({ code: "CONFLICT", message: "This VLESS server is already registered" });
     }
-    return { ...state, servers: [...state.servers, record] };
+    return appendVlessRegistryEvent({ ...state, servers: [...state.servers, record] }, {
+      id: randomBytes(16).toString("hex"),
+      type: "server_registered",
+      entityId: record.id,
+      occurredAt: record.createdAt,
+      reasonCode: "ok",
+    });
   });
+  syncVlessRegistry(
+    updated.servers.map((server) => server.id),
+    updated.servers.filter((server) => server.status === "verified").map((server) => server.id),
+  );
   return toRegisteredVlessServerSummary(record);
 }
 
 export async function listVlessRegistry() {
   const store = getVlessRegistryStore();
-  if (!store) return { persistenceEnabled: false, servers: [], history: [] };
+  if (!store) return { persistenceEnabled: false, servers: [], history: [], events: [] };
   const state = await store.load();
   return {
     persistenceEnabled: true,
     servers: state.servers.map(toRegisteredVlessServerSummary),
     history: state.history.slice(-100).reverse(),
+    events: (state.events ?? []).slice(-100).reverse(),
   };
 }
 
 export async function deleteVlessServer(id: string): Promise<{ success: true }> {
   const store = requireStore();
-  await store.update((state) => {
+  const updated = await store.update((state) => {
     if (!state.servers.some((server) => server.id === id)) {
       throw new TRPCError({ code: "NOT_FOUND", message: "VLESS server not found" });
     }
-    return {
+    return appendVlessRegistryEvent({
       ...state,
       servers: state.servers.filter((server) => server.id !== id),
       history: state.history.filter((entry) => entry.serverId !== id),
-    };
+    }, {
+      id: randomBytes(16).toString("hex"),
+      type: "server_deleted",
+      entityId: id,
+      occurredAt: new Date().toISOString(),
+      reasonCode: "ok",
+    });
   });
+  syncVlessRegistry(
+    updated.servers.map((server) => server.id),
+    updated.servers.filter((server) => server.status === "verified").map((server) => server.id),
+  );
   return { success: true };
 }
 
@@ -166,6 +189,10 @@ export async function checkVlessServer(id: string) {
   if (!updatedServer) throw new TRPCError({ code: "NOT_FOUND", message: "VLESS server was removed during the check" });
   const outcome = result.outcomes[0];
   if (!outcome) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "VLESS check did not produce a result" });
+  syncVlessRegistry(
+    updated.servers.map((server) => server.id),
+    updated.servers.filter((server) => server.status === "verified").map((server) => server.id),
+  );
   return { server: toRegisteredVlessServerSummary(updatedServer), outcome: outcomeSummary(outcome) };
 }
 

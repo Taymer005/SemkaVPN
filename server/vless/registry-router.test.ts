@@ -77,10 +77,13 @@ describe("VLESS admin registry API", () => {
     const listed = await caller.vlessAdmin.list();
     expect(listed.persistenceEnabled).toBe(true);
     expect(listed.servers).toHaveLength(1);
+    expect(listed.events.some((event) => event.type === "server_registered")).toBe(true);
     expect(JSON.stringify(listed)).not.toContain(uuid);
     await expect(caller.vlessAdmin.register(input)).rejects.toMatchObject({ code: "CONFLICT" });
     await caller.vlessAdmin.delete({ id: created.server.id });
-    expect((await caller.vlessAdmin.list()).servers).toHaveLength(0);
+    const afterDelete = await caller.vlessAdmin.list();
+    expect(afterDelete.servers).toHaveLength(0);
+    expect(afterDelete.events.some((event) => event.type === "server_deleted")).toBe(true);
   });
 
   it("returns a permission-denied check without making a network request", async () => {
@@ -90,6 +93,7 @@ describe("VLESS admin registry API", () => {
     expect(result.outcome.status).toBe("permission_denied");
     expect(result.outcome.reasonCode).toBe("active_check_not_granted");
     expect(result.server.status).toBe("disabled");
+    expect((await caller.vlessAdmin.list()).events.some((event) => event.type === "permission_denied")).toBe(true);
   });
 
   it("rejects invalid permission evidence", async () => {

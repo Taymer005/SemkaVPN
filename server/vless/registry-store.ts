@@ -48,10 +48,19 @@ export type VlessCheckHistoryEntry = {
   country: string | null;
 };
 
+export type VlessRegistryEvent = {
+  id: string;
+  type: "server_registered" | "server_deleted" | "check_completed" | "permission_denied";
+  entityId: string;
+  occurredAt: string;
+  reasonCode: string;
+};
+
 export type VlessRegistryState = {
   version: 1;
   servers: RegisteredVlessServer[];
   history: VlessCheckHistoryEntry[];
+  events?: VlessRegistryEvent[];
 };
 
 export type RegisteredVlessServerSummary = {
@@ -153,15 +162,26 @@ function isHistoryEntry(value: unknown): value is VlessCheckHistoryEntry {
   return value.country === null || (typeof value.country === "string" && COUNTRY_RE.test(value.country));
 }
 
+function isRegistryEvent(value: unknown): value is VlessRegistryEvent {
+  if (!isRecord(value) || typeof value.id !== "string" || !value.id || typeof value.entityId !== "string" || !value.entityId) return false;
+  if (value.type !== "server_registered" && value.type !== "server_deleted" && value.type !== "check_completed" && value.type !== "permission_denied") return false;
+  return isTimestamp(value.occurredAt) && typeof value.reasonCode === "string" && REASON_RE.test(value.reasonCode);
+}
+
 export function isValidVlessRegistryState(value: unknown): value is VlessRegistryState {
   if (!isRecord(value) || value.version !== 1 || !Array.isArray(value.servers) || !Array.isArray(value.history)) return false;
   if (value.servers.length > MAX_REGISTRY_SERVERS || value.history.length > MAX_REGISTRY_HISTORY) return false;
+  if (value.events !== undefined && (!Array.isArray(value.events) || value.events.length > MAX_REGISTRY_HISTORY || !value.events.every(isRegistryEvent))) return false;
   if (!value.servers.every(isRegisteredServer) || !value.history.every(isHistoryEntry)) return false;
   return new Set(value.servers.map((server) => server.id)).size === value.servers.length;
 }
 
 export function createEmptyVlessRegistryState(): VlessRegistryState {
-  return { version: 1, servers: [], history: [] };
+  return { version: 1, servers: [], history: [], events: [] };
+}
+
+export function appendVlessRegistryEvent(state: VlessRegistryState, event: VlessRegistryEvent): VlessRegistryState {
+  return { ...state, events: [...(state.events ?? []), event].slice(-MAX_REGISTRY_HISTORY) };
 }
 
 function parseRegistryState(raw: string): VlessRegistryState {

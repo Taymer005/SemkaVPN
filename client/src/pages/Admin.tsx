@@ -151,6 +151,19 @@ export default function Admin() {
               ))}
             </div>
           </section>
+
+          <section className="activity-card" style={{ marginTop: 20 }}>
+            <div className="card-heading"><div><p className="eyebrow">AUDIT</p><h3>Registry event journal</h3></div></div>
+            {list.data?.events.length === 0 && <p>No registry events have been recorded.</p>}
+            <div style={{ display: "grid", gap: 8, marginTop: 12 }}>
+              {list.data?.events.slice(0, 20).map((event) => (
+                <div key={event.id} style={{ display: "flex", justifyContent: "space-between", gap: 12, flexWrap: "wrap", fontSize: 13 }}>
+                  <span>{event.entityId} · {event.type} · {event.reasonCode}</span>
+                  <span>{formatDate(event.occurredAt)}</span>
+                </div>
+              ))}
+            </div>
+          </section>
         </div>
       </main>
     </div>

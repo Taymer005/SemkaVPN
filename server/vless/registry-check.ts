@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto";
 import { geolocateVlessEndpoint, isPublicIpAddress, type GeolocatedVlessEndpoint } from "./geo";
 import type { VlessNode } from "./link";
 import {
+  appendVlessRegistryEvent,
   isValidVlessRegistryPermission,
   type RegisteredVlessServer,
   type VlessCheckHistoryEntry,
@@ -192,11 +193,19 @@ export async function refreshRegisteredVlessServers(
     const applied = new Set<string>();
     await options.store.update((state) => {
       const history = [...state.history];
+      let nextState = state;
       const nextServers = state.servers.map((current) => {
         const outcome = outcomesByServer.get(current.id);
         if (!outcome || current.updatedAt !== outcome.expectedUpdatedAt) return current;
         applied.add(current.id);
         if (outcome.status === "permission_denied") {
+          nextState = appendVlessRegistryEvent(nextState, {
+            id: randomBytes(16).toString("hex"),
+            type: "permission_denied",
+            entityId: current.id,
+            occurredAt: outcome.checkedAt,
+            reasonCode: outcome.reasonCode,
+          });
           return { ...current, status: "disabled" as const, country: outcome.country, updatedAt: checkedAt };
         }
         const entry: VlessCheckHistoryEntry = {
@@ -209,6 +218,13 @@ export async function refreshRegisteredVlessServers(
           country: outcome.country,
         };
         history.push(entry);
+        nextState = appendVlessRegistryEvent(nextState, {
+          id: randomBytes(16).toString("hex"),
+          type: "check_completed",
+          entityId: current.id,
+          occurredAt: outcome.checkedAt,
+          reasonCode: outcome.reasonCode,
+        });
         const verified = outcome.status === "verified";
         return {
           ...current,
@@ -223,7 +239,7 @@ export async function refreshRegisteredVlessServers(
           consecutiveFailures: verified ? 0 : Math.min(current.consecutiveFailures + 1, 7),
         };
       });
-      return { version: 1, servers: nextServers, history: history.slice(-MAX_HISTORY_ENTRIES) };
+      return { ...nextState, version: 1, servers: nextServers, history: history.slice(-MAX_HISTORY_ENTRIES) };
     });
     appliedServerIds = applied;
   }

@@ -24,6 +24,8 @@ Set `SEMKAVPN_VLESS_REGISTRY_FILE` to enable the persistent approved-server regi
 
 Each check resolves and pins a public IP, applies RU/BY and per-server region policy, runs the authorized Xray/HTTPS probe, and records a safe reason code, latency, country, and timestamp. Failed checks mark the server unverified and remove it from the next pool; a later successful check restores it. Uptime is calculated from persisted check history. Registry and history updates are serialized and atomic with mode `0600`; a record changed or deleted during a probe is not overwritten by the stale result.
 
+Admin mutations synchronize the active pool immediately. Deleting a server or changing its verified status removes its active subscription entry instead of waiting for the next hourly cycle, and any in-flight refresh with an older registry revision is discarded. Startup restore admits registry nodes only when their persisted status is `verified`; feed nodes are unaffected. The registry also keeps a bounded event journal for registration, deletion, completed checks, and permission denials without credentials or raw errors.
+
 Admin list/check responses and public status diagnostics do not contain VLESS UUIDs, Reality keys, raw probe errors, or evidence credentials. Admin mutations also require same-host browser Origin validation and per-route rate limiting. The backend `/sub/auto` subscription merges verified registered servers with approved feed servers. GitHub Pages cannot read this registry file automatically; static Pages artifacts include registered nodes only when an operator deliberately supplies a registry file to that workflow.
 
 ## Endpoints
