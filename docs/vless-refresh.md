@@ -7,10 +7,10 @@ When the SemkaVPN backend starts, it immediately refreshes the VLESS pool. After
 A cycle:
 
 1. Fetches configured HTTPS feeds in parallel, with bounded concurrency, a DNS resolution timeout, public-address validation for every feed hostname, and response-size/time limits.
-2. Parses only VLESS links and supported VLESS JSON outbounds. Other protocols are discarded.
+2. Parses only VLESS links and supported VLESS JSON outbounds, including direct URI plus additional outbounds in one payload and gRPC `serviceName`/`service_name`. Unsupported encryption modes and other protocols are discarded.
 3. Deduplicates candidates.
 4. Resolves each endpoint to public IP addresses and determines the country from IP geolocation. Country labels embedded in a VLESS URI are ignored.
-5. Rejects Russia (`RU`), Belarus (`BY`), private/reserved IPs, unresolved hosts, and ambiguous multi-country DNS results. Other verified countries are eligible.
+5. Applies mandatory RU/BY exclusion plus each source's `allowedRegions`/`deniedRegions` only after GeoIP; rejects private/reserved IPs, unresolved hosts, and ambiguous multi-country DNS results. Other verified countries are eligible.
 6. Starts Xray for each candidate and sends a real HTTPS probe through its VLESS tunnel. A URI parse, open port, or claimed source latency is not enough.
 7. Publishes only successful probes, sorted by measured probe latency (lowest first).
 

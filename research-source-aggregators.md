@@ -74,6 +74,21 @@ FastNodes публикует готовые feeds в outputs branch: `top.txt`, 
 
 `DATA-LICENSE.md` разрешает копировать и распространять каталог по CC BY 4.0 с атрибуцией BIN Network, но отдельно указывает, что операторы серверов — третьи лица, лицензия не даёт прав на сами серверы и не является разрешением от операторов. Поэтому это хороший источник для исследования и атрибуции опубликованных данных, но не достаточное основание включить endpoint в общий сервис SemkaVPN. [20]
 
+### Дополнительный поиск — 24 декабря 2026
+
+Пассивный поиск по GitHub и web-метаданным добавил следующих кандидатов. Конфигурации не загружались, узлы не проверялись.
+
+| Источник | Подтверждённые условия | Статус SemkaVPN |
+|---|---|---|
+| [MatinGhanbari/v2ray-configs](https://github.com/MatinGhanbari/v2ray-configs) | MIT покрывает код; README прямо указывает, что конфигурации не покрыты MIT, издатель не может выдать разрешение, а серверы принадлежат третьим лицам [22] | **Запрещён для импорта:** оба флага разрешения остаются false |
+| [Durgaa17/Raam-Public-Vless](https://github.com/Durgaa17/Raam-Public-Vless) | GitHub API указывает CC0-1.0; README ограничивает MIT/public domain оригинальным текстом и структурой, а third-party content остаётся под условиями владельцев [23] | **Отключён:** нет разрешения операторов endpoint |
+| [barry-far/V2ray-Config](https://github.com/barry-far/V2ray-Config) | MIT для репозитория; README/LICENSE не содержат отдельного согласия на redistribution endpoint или публичный доступ к серверам [24] | **Отключён** до документированного grant |
+| [Romaxa55/VLESS-Configs](https://github.com/Romaxa55/VLESS-Configs) | MIT для репозитория и README «Use freely», но происхождение данных и согласие операторов endpoint не подтверждены; точный feed не идентифицирован [25] | **Отключён:** недостаточно для активной проверки или публикации |
+| [mehdirzfx/v2ray-sub](https://github.com/mehdirzfx/v2ray-sub) | Агрегирует ссылки из 112 публичных GitHub-репозиториев; собственных прав на upstream endpoint не подтверждено [26] | **Отключён:** требуется очистка прав для каждого source |
+| `FreeFolksOn/abc-configs-free-vpn-proxy-list` | Web-сниппет указывает на Unlicense, но GitHub API вернул 404 на момент проверки [27] | **Неподтверждён:** не использовать |
+
+Вывод дополнительного поиска: итоги не изменились — ни один новый кандидат не получил одновременно `permissionGranted` и `publicAccessGranted`.
+
 ## Решение для SemkaVPN
 
 Ни один объект не получил статус «разрешено к включению» только на основании наличия GitHub, MIT/GPL или публичной subscription URL. Для Abc Configs есть подтверждение прав на распространение опубликованного snapshot, но нет разрешения операторов серверов; в коде он явно отмечен как частично разрешённый и остаётся отключённым. Для production feed SemkaVPN нужен отдельный документируемый grant от владельца проекта и, где агрегатор не владеет узлами, от владельцев endpoint либо источник с явными условиями, распространяющимися на конкретные данные. FastNodes можно рассматривать только при выполнении его DATA-TERMS и сохранении upstream-условий; остальные проекты остаются gap до такого разрешения.
@@ -103,3 +118,9 @@ FastNodes публикует готовые feeds в outputs branch: `top.txt`, 
 [19]: https://github.com/BIN-Network/Free-VPN-Configs "BIN Network Free VPN Configs public catalog"
 [20]: https://raw.githubusercontent.com/BIN-Network/Free-VPN-Configs/main/DATA-LICENSE.md "BIN Network catalog data license and underlying server exclusion"
 [21]: https://raw.githubusercontent.com/BIN-Network/Free-VPN-Configs/main/docs/verification.md "BIN Network verification and publication policy"
+[22]: https://github.com/MatinGhanbari/v2ray-configs#license-clarification "MatinGhanbari license clarification excluding third-party configurations"
+[23]: https://github.com/Durgaa17/Raam-Public-Vless#license "Raam Public VLESS license and third-party content boundary"
+[24]: https://github.com/barry-far/V2ray-Config "barry-far V2ray Config repository and MIT license"
+[25]: https://github.com/Romaxa55/VLESS-Configs "Romaxa55 VLESS Configs repository and license"
+[26]: https://github.com/mehdirzfx/v2ray-sub "mehdirzfx aggregated subscription repository"
+[27]: https://api.github.com/repos/FreeFolksOn/abc-configs-free-vpn-proxy-list "GitHub API 404 for FreeFolksOn abc configs mirror"
