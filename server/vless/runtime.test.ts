@@ -1,7 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { refreshVlessPool, type VlessPoolSnapshot } from "./refresh";
+import { createVlessPoolStore } from "./persistence";
 import {
   getVlessRuntimeStatus,
+  refreshVlessRuntime,
   startVlessRefreshRuntime,
   stopVlessRefreshRuntime,
 } from "./runtime";
@@ -40,11 +45,13 @@ describe("VLESS refresh runtime", () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-12-23T01:00:00.000Z"));
     refreshMock.mockReset();
+    process.env.SEMKAVPN_VLESS_STATE_FILE = "";
     stopVlessRefreshRuntime();
   });
 
   afterEach(() => {
     stopVlessRefreshRuntime();
+    delete process.env.SEMKAVPN_VLESS_STATE_FILE;
     vi.restoreAllMocks();
     vi.useRealTimers();
   });
@@ -100,6 +107,21 @@ describe("VLESS refresh runtime", () => {
     await flushPromises();
     await vi.advanceTimersByTimeAsync(60_000);
     expect(refreshMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("persists a successful refresh to the configured state file", async () => {
+    const directory = await mkdtemp(join(tmpdir(), "semkavpn-runtime-"));
+    const path = join(directory, "pool.json");
+    process.env.SEMKAVPN_VLESS_STATE_FILE = path;
+    const expected = snapshot();
+    refreshMock.mockResolvedValue(expected);
+    try {
+      await refreshVlessRuntime();
+      expect(await createVlessPoolStore(path).load()).toEqual(expected);
+      expect(getVlessRuntimeStatus().persistenceEnabled).toBe(true);
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+    }
   });
 
   it("rejects invalid refresh intervals", () => {

@@ -1,4 +1,5 @@
 import { buildVlessLink } from "./link";
+import { createVlessPoolStore, type VlessPoolStore } from "./persistence";
 import { refreshVlessPool, type VlessPoolSnapshot } from "./refresh";
 
 const MAX_POOL_AGE_MS = 90 * 60_000;
@@ -29,6 +30,17 @@ let runtimeStarted = false;
 let consecutiveFailures = 0;
 let lastAttemptStartedAt: string | null = null;
 let nextRefreshAt: string | null = null;
+let poolStore: VlessPoolStore | null = null;
+let poolStorePath: string | undefined;
+
+function getPoolStore(): VlessPoolStore | null {
+  const path = process.env.SEMKAVPN_VLESS_STATE_FILE?.trim();
+  if (path !== poolStorePath) {
+    poolStorePath = path;
+    poolStore = path ? createVlessPoolStore(path) : null;
+  }
+  return poolStore;
+}
 
 function isCurrentPoolFresh(): boolean {
   if (!currentPool.checkedAt) return false;
@@ -41,7 +53,9 @@ export async function refreshVlessRuntime(): Promise<VlessPoolSnapshot> {
   if (refreshInFlight) return refreshInFlight;
   lastAttemptStartedAt = new Date().toISOString();
   refreshInFlight = refreshVlessPool()
-    .then((snapshot) => {
+    .then(async (snapshot) => {
+      const store = getPoolStore();
+      if (store) await store.save(snapshot);
       currentPool = snapshot;
       lastError = null;
       return snapshot;
@@ -56,6 +70,16 @@ export async function refreshVlessRuntime(): Promise<VlessPoolSnapshot> {
       refreshInFlight = null;
     });
   return refreshInFlight;
+}
+
+async function restoreVlessRuntime(): Promise<void> {
+  const store = getPoolStore();
+  if (!store) return;
+  const restored = await store.load();
+  if (!restored) return;
+  const currentTime = Date.parse(currentPool.checkedAt);
+  const restoredTime = Date.parse(restored.checkedAt);
+  if (!currentPool.checkedAt || restoredTime > currentTime) currentPool = restored;
 }
 
 export function startVlessRefreshRuntime(intervalMinutes = 60): () => void {
@@ -96,7 +120,14 @@ export function startVlessRefreshRuntime(intervalMinutes = 60): () => void {
     }
   };
 
-  void runCycle();
+  void (async () => {
+    try {
+      await restoreVlessRuntime();
+    } catch (error) {
+      console.error("[SemkaVPN] VLESS state restore failed:", error);
+    }
+    if (runtimeGeneration === generation) await runCycle();
+  })();
   return () => stopVlessRefreshRuntime();
 }
 
@@ -109,10 +140,17 @@ export function stopVlessRefreshRuntime(): void {
   refreshTimer = null;
 }
 
+export async function shutdownVlessRefreshRuntime(): Promise<void> {
+  stopVlessRefreshRuntime();
+  if (refreshInFlight) await refreshInFlight.catch(() => undefined);
+}
+
 export function getVlessRuntimeStatus() {
   const fresh = isCurrentPoolFresh();
   return {
     checkedAt: currentPool.checkedAt || null,
+    lastSuccessfulRefreshAt: currentPool.checkedAt || null,
+    persistenceEnabled: Boolean(getPoolStore()),
     stale: !fresh,
     lastAttemptStartedAt,
     nextRefreshAt,

@@ -1,0 +1,78 @@
+import { mkdtemp, rm, stat, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { buildSubscription } from "./link";
+import { createVlessPoolStore } from "./persistence";
+import type { VlessPoolSnapshot } from "./refresh";
+
+const node = {
+  id: "approved-1",
+  label: "Approved node",
+  address: "8.8.8.8",
+  port: 443,
+  uuid: "550e8400-e29b-41d4-a716-446655440000",
+  network: "tcp" as const,
+  security: "tls" as const,
+  tlsServerName: "example.net",
+  healthy: true as const,
+  verified: true as const,
+  sourceId: "approved-feed",
+  country: "DE",
+  latencyMs: 32,
+  checkedAt: "2026-12-24T00:00:00.000Z",
+};
+
+const snapshot: VlessPoolSnapshot = {
+  checkedAt: node.checkedAt,
+  durationMs: 10,
+  sourceDiagnostics: [],
+  sourceCount: 1,
+  enabledSourceCount: 1,
+  fetchedSourceCount: 1,
+  candidateCount: 1,
+  deduplicatedCount: 0,
+  geolocatedCount: 1,
+  verifiedCount: 1,
+  rejectedCount: 0,
+  fastest: node,
+  servers: [node],
+  subscription: buildSubscription([node]),
+};
+
+describe("VLESS pool persistence", () => {
+  let directory: string;
+
+  beforeEach(async () => {
+    directory = await mkdtemp(join(tmpdir(), "semkavpn-pool-"));
+  });
+
+  afterEach(async () => {
+    vi.restoreAllMocks();
+    await rm(directory, { recursive: true, force: true });
+  });
+
+  it("round-trips a valid snapshot with private file permissions", async () => {
+    const path = join(directory, "pool.json");
+    const store = createVlessPoolStore(path);
+    await store.save(snapshot);
+    expect(await store.load()).toEqual(snapshot);
+    expect((await stat(path)).mode & 0o777).toBe(0o600);
+  });
+
+  it("refuses to persist an inconsistent snapshot", async () => {
+    const store = createVlessPoolStore(join(directory, "pool.json"));
+    await expect(store.save({ ...snapshot, verifiedCount: 0 })).rejects.toThrow("invalid");
+  });
+
+  it("fails closed when the state file is corrupted without logging its contents", async () => {
+    const path = join(directory, "pool.json");
+    await writeFile(path, "not-json", "utf8");
+    const warning = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const store = createVlessPoolStore(path);
+    expect(await store.load()).toBeNull();
+    expect(warning).toHaveBeenCalledWith("[SemkaVPN] Unable to restore VLESS pool state");
+    expect(warning.mock.calls.flat().join(" ")).not.toContain("not-json");
+    warning.mockRestore();
+  });
+});
