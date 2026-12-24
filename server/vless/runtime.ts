@@ -1,6 +1,7 @@
 import { buildVlessLink } from "./link";
 import { createVlessPoolStore, type VlessPoolStore } from "./persistence";
 import { refreshVlessPool, type VlessPoolSnapshot } from "./refresh";
+import { getVlessRegistryStore } from "./registry-store";
 
 const MAX_POOL_AGE_MS = 90 * 60_000;
 
@@ -53,7 +54,11 @@ function isCurrentPoolFresh(): boolean {
 export async function refreshVlessRuntime(): Promise<VlessPoolSnapshot> {
   if (refreshInFlight) return refreshInFlight;
   lastAttemptStartedAt = new Date().toISOString();
-  refreshInFlight = refreshVlessPool()
+  refreshInFlight = (async () => {
+    const registryStore = getVlessRegistryStore();
+    const registeredServers = registryStore ? (await registryStore.load()).servers : [];
+    return refreshVlessPool(undefined, { registeredServers, registryStore: registryStore ?? undefined });
+  })()
     .then(async (snapshot) => {
       const store = getPoolStore();
       if (store) await store.save(snapshot);
@@ -166,6 +171,7 @@ export function getVlessRuntimeStatus() {
     lastKnownSnapshotAgeMs,
     lastKnownVerifiedCount: lastSuccessfulPool?.verifiedCount ?? 0,
     persistenceEnabled: Boolean(getPoolStore()),
+    registryPersistenceEnabled: Boolean(getVlessRegistryStore()),
     stale: !fresh,
     lastAttemptStartedAt,
     nextRefreshAt,
@@ -180,6 +186,10 @@ export function getVlessRuntimeStatus() {
     geolocatedCount: fresh ? currentPool.geolocatedCount : 0,
     verifiedCount: fresh ? currentPool.verifiedCount : 0,
     rejectedCount: diagnosticPool?.rejectedCount ?? 0,
+    registeredServerCount: diagnosticPool?.registeredServerCount ?? 0,
+    registeredCandidateCount: fresh ? currentPool.registeredCandidateCount ?? 0 : 0,
+    registeredVerifiedCount: fresh ? currentPool.registeredVerifiedCount ?? 0 : 0,
+    registeredDiagnostics: fresh ? currentPool.registeredDiagnostics ?? [] : diagnosticPool?.registeredDiagnostics ?? [],
     lastError,
     fastest: fresh && currentPool.fastest ? {
       id: currentPool.fastest.id,

@@ -20,6 +20,11 @@ export type StaticVlessStatus = {
   verifiedCount: number;
   lastKnownVerifiedCount: number;
   rejectedCount: number;
+  registeredServerCount: number;
+  registeredCandidateCount: number;
+  registeredVerifiedCount: number;
+  lastKnownRegisteredVerifiedCount: number;
+  registeredDiagnostics: NonNullable<VlessPoolSnapshot["registeredDiagnostics"]>;
   lastError: string | null;
   fastest: {
     id: string;
@@ -121,6 +126,11 @@ export function createStaticVlessArtifacts(
       verifiedCount: publishable ? snapshot.verifiedCount : 0,
       lastKnownVerifiedCount: snapshot.verifiedCount,
       rejectedCount: snapshot.rejectedCount,
+      registeredServerCount: snapshot.registeredServerCount ?? 0,
+      registeredCandidateCount: publishable ? snapshot.registeredCandidateCount ?? 0 : 0,
+      registeredVerifiedCount: publishable ? snapshot.registeredVerifiedCount ?? 0 : 0,
+      lastKnownRegisteredVerifiedCount: snapshot.registeredVerifiedCount ?? 0,
+      registeredDiagnostics: snapshot.registeredDiagnostics ?? [],
       lastError,
       fastest: fastest ? publicNode(fastest) : null,
       servers: publishable ? snapshot.servers.map((node) => ({

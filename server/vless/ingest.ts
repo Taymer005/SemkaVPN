@@ -171,10 +171,14 @@ export function parseVlessPayload(payload: string, source: VlessSource): IngestR
   return { nodes: deduplicateVlessNodes(nodes), rejected };
 }
 
+export function vlessNodeKey(node: VlessNode): string {
+  return [node.address.toLowerCase(), node.port, node.uuid.toLowerCase(), node.network, node.security, node.tlsServerName ?? "", node.path ?? "", node.serviceName ?? "", node.fingerprint ?? "", node.flow ?? "", node.publicKey ?? "", node.shortId ?? ""].join("|");
+}
+
 export function deduplicateVlessNodes(nodes: ParsedVlessNode[]): ParsedVlessNode[] {
   const seen = new Set<string>();
   return nodes.filter((node) => {
-    const key = [node.address.toLowerCase(), node.port, node.uuid.toLowerCase(), node.network, node.security, node.tlsServerName ?? "", node.path ?? "", node.serviceName ?? "", node.fingerprint ?? "", node.flow ?? "", node.publicKey ?? "", node.shortId ?? ""].join("|");
+    const key = vlessNodeKey(node);
     if (seen.has(key)) return false;
     seen.add(key);
     return true;

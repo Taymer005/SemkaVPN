@@ -1,6 +1,7 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { refreshVlessPool } from "../server/vless/refresh";
+import { getVlessRegistryStore } from "../server/vless/registry-store";
 import {
   createStaticVlessArtifacts,
   createUnavailableStaticVlessArtifacts,
@@ -17,7 +18,9 @@ async function main(): Promise<void> {
   let artifacts;
 
   try {
-    const snapshot = await refreshVlessPool();
+    const registryStore = getVlessRegistryStore();
+    const registeredServers = registryStore ? (await registryStore.load()).servers : [];
+    const snapshot = await refreshVlessPool(undefined, { registeredServers, registryStore: registryStore ?? undefined });
     artifacts = createStaticVlessArtifacts(snapshot, new Date(), intervalMinutes);
   } catch (error) {
     const reason = error instanceof Error ? error.message : "VLESS refresh failed";

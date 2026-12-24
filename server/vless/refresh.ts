@@ -1,6 +1,8 @@
 import { buildSubscription, type VlessNode } from "./link";
-import { deduplicateVlessNodes, type ParsedVlessNode, type VlessSource } from "./ingest";
+import { deduplicateVlessNodes, vlessNodeKey, type ParsedVlessNode, type VlessSource } from "./ingest";
 import { geolocateVlessEndpoint, type GeolocatedVlessEndpoint } from "./geo";
+import { refreshRegisteredVlessServers, type RegisteredRefreshResult, type RegisteredServerDiagnostic } from "./registry-check";
+import type { RegisteredVlessServer, VlessRegistryStore } from "./registry-store";
 import { checkVlessWithXray, type XrayCheckResult } from "./xray-check";
 import { fetchApprovedVlessSource, getConfiguredVlessSources } from "./sources";
 
@@ -44,6 +46,10 @@ export type VlessPoolSnapshot = {
   fastest: VerifiedVlessNode | null;
   servers: VerifiedVlessNode[];
   subscription: string;
+  registeredServerCount?: number;
+  registeredCandidateCount?: number;
+  registeredVerifiedCount?: number;
+  registeredDiagnostics?: RegisteredServerDiagnostic[];
 };
 
 export type RefreshVlessPoolOptions = {
@@ -58,6 +64,8 @@ export type RefreshVlessPoolOptions = {
   deniedCountries?: readonly string[];
   probeTimeoutMs?: number;
   now?: () => Date;
+  registeredServers?: readonly RegisteredVlessServer[];
+  registryStore?: VlessRegistryStore;
 };
 
 async function mapConcurrent<T, R>(items: readonly T[], limit: number, mapper: (item: T, index: number) => Promise<R>): Promise<R[]> {
@@ -72,6 +80,33 @@ async function mapConcurrent<T, R>(items: readonly T[], limit: number, mapper: (
     }
   }));
   return results;
+}
+
+function mergeRegisteredPool(base: VlessPoolSnapshot, registered: RegisteredRefreshResult): VlessPoolSnapshot {
+  const seen = new Set<string>();
+  const servers = [...base.servers, ...registered.nodes].filter((node) => {
+    const key = vlessNodeKey(node);
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+  servers.sort((a, b) => a.latencyMs - b.latencyMs || a.label.localeCompare(b.label) || a.id.localeCompare(b.id));
+  return {
+    ...base,
+    durationMs: base.durationMs + registered.durationMs,
+    candidateCount: base.candidateCount + registered.candidateCount,
+    deduplicatedCount: base.deduplicatedCount + Math.max(0, base.servers.length + registered.nodes.length - servers.length),
+    geolocatedCount: base.geolocatedCount + registered.geolocatedCount,
+    verifiedCount: servers.length,
+    rejectedCount: base.rejectedCount + registered.rejectedCount,
+    fastest: servers[0] ?? null,
+    servers,
+    subscription: buildSubscription(servers),
+    registeredServerCount: registered.totalCount,
+    registeredCandidateCount: registered.candidateCount,
+    registeredVerifiedCount: registered.verifiedCount,
+    registeredDiagnostics: registered.diagnostics,
+  };
 }
 
 function isEnabledVlessSource(source: VlessSource): boolean {
@@ -133,6 +168,18 @@ export async function refreshVlessPool(
   const checkedAt = (options.now?.() ?? new Date()).toISOString();
   const enabledSources = sources.filter(isEnabledVlessSource);
   const fetchImpl = options.fetchImpl ?? fetch;
+  const registeredPromise = options.registeredServers
+    ? refreshRegisteredVlessServers(options.registeredServers, {
+      store: options.registryStore,
+      geolocate: options.geolocate,
+      checkNode: options.checkNode,
+      deniedCountries: options.deniedCountries,
+      probeTimeoutMs: options.probeTimeoutMs,
+      now: () => new Date(checkedAt),
+      concurrency: options.verifyConcurrency,
+    })
+    : null;
+  registeredPromise?.catch(() => undefined);
 
   const fetched = await mapConcurrent(enabledSources, options.fetchConcurrency ?? 4, async (source) => {
     try {
@@ -295,7 +342,7 @@ export async function refreshVlessPool(
     Math.max(0, unique.length - eligible.length) +
     Math.max(0, eligible.length - servers.length);
 
-  return {
+  const snapshot: VlessPoolSnapshot = {
     checkedAt,
     durationMs: Math.max(0, Date.now() - startedAt),
     sourceDiagnostics,
@@ -311,4 +358,5 @@ export async function refreshVlessPool(
     servers,
     subscription: buildSubscription(servers as VlessNode[]),
   };
+  return registeredPromise ? mergeRegisteredPool(snapshot, await registeredPromise) : snapshot;
 }

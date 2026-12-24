@@ -15,6 +15,15 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === "object" && !Array.isArray(value);
 }
 
+function isRegisteredDiagnostic(value: unknown): boolean {
+  if (!isRecord(value) || typeof value.serverId !== "string" || !value.serverId) return false;
+  if (value.state !== "pending" && value.state !== "verified" && value.state !== "unverified" && value.state !== "failed" && value.state !== "disabled") return false;
+  if (value.reasonCode !== null && (typeof value.reasonCode !== "string" || !/^[a-z][a-z0-9_]{0,63}$/.test(value.reasonCode))) return false;
+  if (value.lastCheckedAt !== null && (typeof value.lastCheckedAt !== "string" || !Number.isFinite(Date.parse(value.lastCheckedAt)))) return false;
+  if (value.latencyMs !== null && (typeof value.latencyMs !== "number" || !Number.isFinite(value.latencyMs) || value.latencyMs < 0)) return false;
+  return value.country === null || (typeof value.country === "string" && /^[A-Z]{2}$/.test(value.country));
+}
+
 function isVerifiedNode(value: unknown): value is StoredVlessNode {
   if (!isRecord(value)) return false;
   if (value.verified !== true || value.healthy !== true) return false;
@@ -44,6 +53,14 @@ export function isValidVlessPoolSnapshot(value: unknown): value is VlessPoolSnap
     const count = value[key];
     if (typeof count !== "number" || !Number.isInteger(count) || count < 0) return false;
   }
+  for (const key of ["registeredServerCount", "registeredCandidateCount", "registeredVerifiedCount"] as const) {
+    const count = value[key];
+    if (count !== undefined && (typeof count !== "number" || !Number.isInteger(count) || count < 0)) return false;
+  }
+  if (value.registeredDiagnostics !== undefined &&
+      (!Array.isArray(value.registeredDiagnostics) || !value.registeredDiagnostics.every(isRegisteredDiagnostic))) return false;
+  if (value.registeredServerCount !== undefined && value.registeredDiagnostics !== undefined &&
+      value.registeredDiagnostics.length !== value.registeredServerCount) return false;
 
   const servers = value.servers;
   if (!servers.every(isVerifiedNode)) return false;
