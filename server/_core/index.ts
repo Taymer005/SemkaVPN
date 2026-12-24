@@ -7,15 +7,21 @@ import { publicPlatformScript } from "./publicConfig";
 import { appRouter } from "../routers";
 import { createContext } from "./context";
 import { serveStatic, setupVite } from "./vite";
-import { getVlessAutoServer, getVlessRuntimeStatus, getVlessSubscription, startVlessRefreshRuntime } from "../vless/runtime";
+import { requestLogger, securityHeaders, vlessRateLimit } from "./httpSecurity";
+import { getVlessAutoServer, getVlessRuntimeStatus, getVlessSubscription, shutdownVlessRefreshRuntime, startVlessRefreshRuntime } from "../vless/runtime";
 
 async function startServer() {
   const app = express();
   const server = createServer(app);
+  app.disable("x-powered-by");
+  app.use(securityHeaders);
+  app.use(requestLogger);
   // Configure body parser with larger size limit for file uploads
   app.use(express.json({ limit: "50mb" }));
   app.use(express.urlencoded({ limit: "50mb", extended: true }));
-  app.get("/api/health", (_req, res) => res.json({ status: "ok" }));
+  app.get("/api/health", (_req, res) => res.json({ status: "ok", uptime: process.uptime(), timestamp: new Date().toISOString() }));
+  app.use("/api/vless", vlessRateLimit);
+  app.use("/sub/auto", vlessRateLimit);
   app.get("/api/vless/status", (_req, res) => {
     res.set("Cache-Control", "no-store").json(getVlessRuntimeStatus());
   });
@@ -75,6 +81,22 @@ async function startServer() {
   }
   startVlessRefreshRuntime(refreshMinutes);
   server.on("error", error => { console.error("Server failed:", error.message); process.exit(1); });
+  let shuttingDown = false;
+  const shutdown = () => {
+    if (shuttingDown) return;
+    shuttingDown = true;
+    const forceExit = setTimeout(() => process.exit(1), 5_000);
+    forceExit.unref();
+    void (async () => {
+      await shutdownVlessRefreshRuntime();
+      server.close(() => {
+        clearTimeout(forceExit);
+        process.exit(0);
+      });
+    })();
+  };
+  process.once("SIGTERM", shutdown);
+  process.once("SIGINT", shutdown);
   server.listen(port, "0.0.0.0", () => console.log(`Server listening on port ${port}`));
 }
 

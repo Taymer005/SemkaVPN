@@ -48,6 +48,34 @@ jobs:
       - name: Build
         run: pnpm build
 
+      - name: Smoke test production backend
+        run: |
+          NODE_ENV=production PORT=3100 SEMKAVPN_VLESS_STATE_FILE=/tmp/semkavpn-smoke/pool.json node dist/index.js &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true' EXIT
+          ready=0
+          for attempt in {1..30}; do
+            if curl -fsS http://127.0.0.1:3100/api/health > /tmp/semkavpn-health.json; then
+              ready=1
+              break
+            fi
+            sleep 1
+          done
+          test "$ready" = "1"
+          curl -fsS http://127.0.0.1:3100/api/vless/status > /tmp/semkavpn-status.json
+          test "$(curl -s -o /tmp/semkavpn-auto.json -w '%{http_code}' http://127.0.0.1:3100/api/vless/auto)" = "503"
+          test "$(curl -s -o /tmp/semkavpn-sub.txt -w '%{http_code}' http://127.0.0.1:3100/sub/auto)" = "503"
+          node --input-type=module <<'NODE'
+          import { readFileSync } from "node:fs";
+          const health = JSON.parse(readFileSync("/tmp/semkavpn-health.json", "utf8"));
+          const status = JSON.parse(readFileSync("/tmp/semkavpn-status.json", "utf8"));
+          if (health.status !== "ok" || typeof health.uptime !== "number") throw new Error("Invalid health response");
+          if (status.verifiedCount !== 0 || status.persistenceEnabled !== true) throw new Error("Unexpected smoke pool state");
+          NODE
+          kill "$pid" 2>/dev/null || true
+          wait "$pid" || true
+          trap - EXIT
+
       - name: Validate GitHub Pages static output
         run: |
           VITE_SEMKAVPN_STATIC=true VITE_SEMKAVPN_BASE=/SemkaVPN/ pnpm build:static

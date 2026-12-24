@@ -15,3 +15,9 @@ The control plane should register the node only after an external health check c
 ## Docker Compose
 
 `docker-compose.yml` runs the control plane and an optional local Xray service for development. The local Xray service is not a public VPN node and must not be presented as one. Do not expose it to users or use it for production payments.
+
+## Persistent state and production boundary
+
+Set `SEMKAVPN_VLESS_STATE_FILE=./.semkavpn/vless-pool.json` and mount the `semkavpn-data` volume at `/app/.semkavpn` for restart persistence. The state file is atomic, mode `0600`, and must not be committed.
+
+GitHub Pages can host the static frontend and subscription artifacts, but it cannot host the backend. No external backend deployment is performed by these templates. See [the production runbook](../docs/production.md) for health checks, monitoring, security boundaries, and remaining blockers.
