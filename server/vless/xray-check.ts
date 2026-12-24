@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawn } from "node:child_process";
 import { Socket, createServer } from "node:net";
-import type { VlessNode } from "./link";
+import { validateVlessNode, type VlessNode } from "./link";
 
 export type XrayCheckResult = {
   status: "verified" | "unverified" | "failed";
@@ -133,6 +133,10 @@ async function waitForTcpPort(port: number, timeoutMs: number): Promise<void> {
 
 export async function checkVlessWithXray(node: VlessNode, options: XrayCheckOptions = {}): Promise<XrayCheckResult> {
   const probeUrl = options.probeUrl ?? "https://www.gstatic.com/generate_204";
+  const nodeErrors = validateVlessNode(node);
+  if (nodeErrors.length > 0) {
+    return { status: "failed", reason: `Invalid VLESS node: ${nodeErrors.join("; ")}`, probeUrl };
+  }
   try {
     const target = new URL(probeUrl);
     if (target.protocol !== "https:" || target.username || target.password) {

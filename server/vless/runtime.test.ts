@@ -101,4 +101,9 @@ describe("VLESS refresh runtime", () => {
     await vi.advanceTimersByTimeAsync(60_000);
     expect(refreshMock).toHaveBeenCalledTimes(2);
   });
+
+  it("rejects invalid refresh intervals", () => {
+    expect(() => startVlessRefreshRuntime(0)).toThrow("interval");
+    expect(() => startVlessRefreshRuntime(Number.NaN)).toThrow("interval");
+  });
 });

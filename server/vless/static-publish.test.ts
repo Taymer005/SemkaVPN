@@ -109,4 +109,11 @@ describe("static VLESS artifacts", () => {
     expect(result.status.consecutiveFailures).toBe(1);
     expect(result.status.stale).toBe(true);
   });
+
+  it("fails closed when verified metadata and subscription disagree", () => {
+    const result = createStaticVlessArtifacts(snapshot({ verifiedCount: 0, fastest: null, servers: [], subscription: "dmxlc3M6Ly8=" }));
+    expect(result.status.stale).toBe(true);
+    expect(result.auto).toBeNull();
+    expect(result.subscription).toBe("");
+  });
 });

@@ -59,6 +59,9 @@ export async function refreshVlessRuntime(): Promise<VlessPoolSnapshot> {
 }
 
 export function startVlessRefreshRuntime(intervalMinutes = 60): () => void {
+  if (!Number.isInteger(intervalMinutes) || intervalMinutes < 1 || intervalMinutes > 1440) {
+    throw new Error("VLESS refresh interval must be an integer from 1 to 1440 minutes");
+  }
   if (runtimeStarted) return () => stopVlessRefreshRuntime();
   runtimeStarted = true;
   const generation = ++runtimeGeneration;

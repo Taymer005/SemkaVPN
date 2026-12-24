@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { checkVlessWithXray } from "./xray-check";
+import type { VlessNode } from "./link";
 
 const node = {
   id: "node-1",
@@ -25,5 +26,12 @@ describe("Xray VLESS checker", () => {
     const result = await checkVlessWithXray(node, { xrayBinary: "/definitely-missing/xray", curlBinary: "/definitely-missing/curl", timeoutMs: 1_000 });
     expect(result.status).toBe("unverified");
     expect(result.reason).toContain("unavailable");
+  });
+
+  it("rejects an invalid node before starting Xray", async () => {
+    const invalid = { ...node, network: "http" } as unknown as VlessNode;
+    const result = await checkVlessWithXray(invalid, { xrayBinary: "/definitely-missing/xray" });
+    expect(result.status).toBe("failed");
+    expect(result.reason).toContain("transport");
   });
 });

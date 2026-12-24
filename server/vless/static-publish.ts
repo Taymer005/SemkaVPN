@@ -56,6 +56,17 @@ export type StaticVlessArtifacts = {
 
 const MAX_POOL_AGE_MS = 90 * 60_000;
 
+function hasConsistentVerifiedPool(snapshot: VlessPoolSnapshot): boolean {
+  if (snapshot.verifiedCount === 0) {
+    return snapshot.servers.length === 0 && snapshot.fastest === null && snapshot.subscription === "";
+  }
+  return snapshot.verifiedCount > 0 &&
+    snapshot.servers.length === snapshot.verifiedCount &&
+    snapshot.fastest !== null &&
+    snapshot.servers[0]?.id === snapshot.fastest.id &&
+    snapshot.subscription !== "";
+}
+
 const EMPTY_SNAPSHOT: VlessPoolSnapshot = {
   checkedAt: "",
   durationMs: 0,
@@ -85,7 +96,8 @@ export function createStaticVlessArtifacts(
     !snapshot.checkedAt ||
     !Number.isFinite(checkedAtMs) ||
     ageMs < 0 ||
-    ageMs > MAX_POOL_AGE_MS;
+    ageMs > MAX_POOL_AGE_MS ||
+    !hasConsistentVerifiedPool(snapshot);
 
   // A stale snapshot is diagnostic data only. Never expose its old URI or
   // subscription credentials as a currently usable public configuration.
