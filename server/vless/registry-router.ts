@@ -5,7 +5,7 @@ import { adminProcedure, router } from "../_core/trpc";
 import { validateVlessNode, type VlessNode } from "./link";
 import { vlessNodeKey } from "./ingest";
 import { refreshRegisteredVlessServers, type RegisteredCheckOutcome } from "./registry-check";
-import { syncVlessRegistry } from "./runtime";
+import { publishVerifiedRegisteredServer, syncVlessRegistry } from "./runtime";
 import {
   appendVlessRegistryEvent,
   getVlessRegistryStore,
@@ -193,6 +193,9 @@ export async function checkVlessServer(id: string) {
     updated.servers.map((server) => server.id),
     updated.servers.filter((server) => server.status === "verified").map((server) => server.id),
   );
+  if (outcome.status === "verified" && outcome.node) {
+    await publishVerifiedRegisteredServer(id, outcome.node, updated.servers);
+  }
   return { server: toRegisteredVlessServerSummary(updatedServer), outcome: outcomeSummary(outcome) };
 }
 

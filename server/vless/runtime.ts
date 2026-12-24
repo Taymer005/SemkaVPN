@@ -1,7 +1,10 @@
-import { buildSubscription, buildVlessLink } from "./link";
+import { vlessNodeKey } from "./ingest";
+import { isPublicIpAddress } from "./geo";
+import { buildSubscription, buildVlessLink, validateVlessNode } from "./link";
 import { createVlessPoolStore, type VlessPoolStore } from "./persistence";
-import { refreshVlessPool, type VlessPoolSnapshot } from "./refresh";
-import { getVlessRegistryStore } from "./registry-store";
+import { refreshVlessPool, type VerifiedVlessNode, type VlessPoolSnapshot } from "./refresh";
+import type { RegisteredServerDiagnostic } from "./registry-check";
+import { getVlessRegistryStore, type RegisteredVlessServer } from "./registry-store";
 
 const MAX_POOL_AGE_MS = 90 * 60_000;
 
@@ -92,6 +95,76 @@ export function syncVlessRegistry(serverIds: readonly string[], verifiedServerId
   if (lastSuccessfulPool) lastSuccessfulPool = filterPoolByRegistryIds(lastSuccessfulPool, activeRegistryServerIds, knownRegistryServerIds);
 }
 
+export async function publishVerifiedRegisteredServer(
+  serverId: string,
+  node: VerifiedVlessNode,
+  registeredServers: readonly RegisteredVlessServer[],
+): Promise<void> {
+  const revision = registryRevision;
+  const registered = registeredServers.find((server) => server.id === serverId);
+  if (
+    !registered ||
+    registered.status !== "verified" ||
+    !activeRegistryServerIds.has(serverId) ||
+    revokedRegistryServerIds.has(serverId) ||
+    node.sourceId !== `registry:${serverId}` ||
+    !node.verified ||
+    !node.healthy ||
+    !isPublicIpAddress(node.address) ||
+    !/^[A-Z]{2}$/.test(node.country) ||
+    node.country === "RU" ||
+    node.country === "BY" ||
+    registered.deniedRegions.includes(node.country) ||
+    !Number.isFinite(Date.parse(node.checkedAt)) ||
+    typeof node.latencyMs !== "number" ||
+    !Number.isFinite(node.latencyMs) ||
+    node.latencyMs < 0 ||
+    validateVlessNode(node).length > 0
+  ) {
+    return;
+  }
+
+  const base = isCurrentPoolFresh()
+    ? currentPool
+    : { ...EMPTY_POOL, checkedAt: node.checkedAt };
+  const key = vlessNodeKey(node);
+  const servers = [
+    ...base.servers.filter((candidate) =>
+      candidate.sourceId !== node.sourceId && vlessNodeKey(candidate) !== key),
+    node,
+  ];
+  servers.sort((a, b) => a.latencyMs - b.latencyMs || a.label.localeCompare(b.label) || a.id.localeCompare(b.id));
+  const registeredDiagnostics: RegisteredServerDiagnostic[] = registeredServers.map((server) => ({
+    serverId: server.id,
+    state: server.status,
+    reasonCode: server.id === serverId ? "ok" : null,
+    lastCheckedAt: server.lastCheckedAt,
+    latencyMs: server.latencyMs,
+    country: server.country,
+  }));
+  const next: VlessPoolSnapshot = {
+    ...base,
+    checkedAt: base.checkedAt && Date.parse(base.checkedAt) > Date.parse(node.checkedAt)
+      ? base.checkedAt
+      : node.checkedAt,
+    candidateCount: Math.max(base.candidateCount, servers.length),
+    geolocatedCount: Math.max(base.geolocatedCount, servers.length),
+    verifiedCount: servers.length,
+    fastest: servers[0] ?? null,
+    servers,
+    subscription: buildSubscription(servers),
+    registeredServerCount: registeredServers.length,
+    registeredCandidateCount: registeredDiagnostics.filter((diagnostic) => diagnostic.state !== "disabled").length,
+    registeredVerifiedCount: servers.filter((candidate) => candidate.sourceId.startsWith("registry:")).length,
+    registeredDiagnostics,
+  };
+
+  if (revision !== registryRevision) return;
+  const store = getPoolStore();
+  if (store) await store.save(next);
+  if (revision === registryRevision) currentPool = next;
+}
+
 export function invalidateVlessRegistryServer(serverId: string): void {
   revokedRegistryServerIds.add(serverId);
   syncVlessRegistry(
@@ -152,7 +225,7 @@ export async function refreshVlessRuntime(): Promise<VlessPoolSnapshot> {
       return latest;
     })
     .catch((error) => {
-      currentPool = EMPTY_POOL;
+      if (revision === registryRevision) currentPool = EMPTY_POOL;
       lastError = error instanceof Error ? error.message : "VLESS refresh failed";
       throw error;
     });
