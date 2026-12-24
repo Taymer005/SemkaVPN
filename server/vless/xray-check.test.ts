@@ -5,7 +5,7 @@ import type { VlessNode } from "./link";
 const node = {
   id: "node-1",
   label: "Germany",
-  address: "vpn.example.com",
+  address: "8.8.8.8",
   port: 443,
   uuid: "11111111-1111-4111-8111-111111111111",
   network: "ws" as const,
@@ -20,6 +20,18 @@ describe("Xray VLESS checker", () => {
     const result = await checkVlessWithXray(node, { probeUrl: "http://127.0.0.1/admin" });
     expect(result.status).toBe("failed");
     expect(result.reason).toContain("HTTPS");
+  });
+
+  it("rejects local health-check targets before starting subprocesses", async () => {
+    const result = await checkVlessWithXray(node, { probeUrl: "https://127.0.0.1/admin", xrayBinary: "/definitely-missing/xray" });
+    expect(result.status).toBe("failed");
+    expect(result.reason).toContain("public HTTPS");
+  });
+
+  it("rejects hostname targets instead of letting Xray resolve them", async () => {
+    const result = await checkVlessWithXray({ ...node, address: "vpn.example.com" }, { xrayBinary: "/definitely-missing/xray" });
+    expect(result.status).toBe("failed");
+    expect(result.reason).toContain("public IP");
   });
 
   it("does not mark a node working when the Xray binary is unavailable", async () => {

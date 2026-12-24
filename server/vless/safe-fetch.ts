@@ -1,5 +1,5 @@
-import { lookup } from "node:dns/promises";
 import { isIP } from "node:net";
+import { resolveHostAddresses } from "./dns";
 import { request as httpsRequest } from "node:https";
 import { Readable } from "node:stream";
 import { isPublicIpAddress } from "./geo";
@@ -29,12 +29,6 @@ function validateHttpsUrl(url: URL): string {
     throw new Error("Safe HTTPS URL has an invalid or non-public host");
   }
   return hostname;
-}
-
-async function defaultResolveAddresses(hostname: string): Promise<string[]> {
-  if (isIP(hostname) !== 0) return [hostname];
-  const addresses = await lookup(hostname, { all: true, verbatim: true });
-  return addresses.map((entry) => entry.address);
 }
 
 function requestWithPinnedAddress(url: URL, address: string, signal: AbortSignal): Promise<Response> {
@@ -67,7 +61,7 @@ function requestWithPinnedAddress(url: URL, address: string, signal: AbortSignal
 }
 
 export async function fetchSafeHttps(input: string | URL, options: SafeHttpsOptions = {}): Promise<Response> {
-  const resolveAddresses = options.resolveAddresses ?? defaultResolveAddresses;
+  const resolveAddresses = options.resolveAddresses ?? resolveHostAddresses;
   const requestImpl = options.requestImpl ?? requestWithPinnedAddress;
   const maxRedirects = Math.max(0, Math.floor(options.maxRedirects ?? 3));
   const timeoutMs = Math.max(1, Math.floor(options.timeoutMs ?? 15_000));
@@ -102,8 +96,12 @@ export async function fetchSafeHttps(input: string | URL, options: SafeHttpsOpti
       reject(new Error("Safe HTTPS request timed out"));
     }, timeoutMs);
   });
+  const requestRun = run();
+  void requestRun.then((response) => {
+    if (controller.signal.aborted) void response.body?.cancel().catch(() => undefined);
+  }, () => undefined);
   try {
-    return await Promise.race([run(), timeout]);
+    return await Promise.race([requestRun, timeout]);
   } finally {
     if (timer) clearTimeout(timer);
   }

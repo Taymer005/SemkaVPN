@@ -35,7 +35,7 @@ export function validateVlessNode(node: VlessNode): string[] {
   if (node.security !== "none" && node.security !== "tls" && node.security !== "reality") errors.push("Node security must be none, tls, or reality");
   if (!Number.isInteger(node.port) || node.port < 1 || node.port > 65535) errors.push("Node port is invalid");
   if (!UUID_RE.test(node.uuid)) errors.push("A valid user UUID is required");
-  if (node.security === "tls" && !node.tlsServerName) errors.push("TLS server name is required");
+  if ((node.security === "tls" || node.security === "reality") && !node.tlsServerName) errors.push("TLS server name is required");
   if (node.flow && (node.flow !== "xtls-rprx-vision" || node.security !== "reality" || node.network !== "tcp")) errors.push("XTLS Vision flow requires VLESS TCP with REALITY");
   if (node.security === "reality" && (!node.publicKey || !node.shortId || !node.fingerprint)) errors.push("Reality public key, short id, and fingerprint are required");
   if (node.network === "ws" && !node.path) errors.push("WebSocket path is required");
@@ -64,6 +64,19 @@ export function buildVlessLink(node: VlessNode): string {
 export function buildSubscription(nodes: VlessNode[]): string {
   const links = nodes.filter((node) => node.healthy && validateVlessNode(node).length === 0).map(buildVlessLink);
   return Buffer.from(links.join("\n"), "utf8").toString("base64");
+}
+
+export function decodeSubscription(subscription: string): string[] {
+  if (!subscription) return [];
+  const normalized = subscription.trim();
+  if (!normalized || normalized.length % 4 !== 0 || !/^[A-Za-z0-9+/]*={0,2}$/.test(normalized)) {
+    throw new Error("Subscription must be canonical base64");
+  }
+  const decoded = Buffer.from(normalized, "base64").toString("utf8");
+  if (Buffer.from(decoded, "utf8").toString("base64") !== normalized) {
+    throw new Error("Subscription must be canonical base64");
+  }
+  return decoded.split(/\r?\n/).filter(Boolean);
 }
 
 export function buildSubscriptionUrl(baseUrl: string, userId: string, token: string): string {

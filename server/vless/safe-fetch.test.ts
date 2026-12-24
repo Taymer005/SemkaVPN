@@ -59,6 +59,21 @@ describe("safe HTTPS feed fetching", () => {
     expect(request).toHaveBeenCalledTimes(2);
   });
 
+  it("cancels a response body that arrives after the timeout", async () => {
+    const cancel = vi.fn();
+    const body = new ReadableStream<Uint8Array>({ cancel });
+    const request = vi.fn(() => new Promise<Response>((resolve) => {
+      setTimeout(() => resolve(new Response(body, { status: 200 })), 30);
+    }));
+    await expect(fetchSafeHttps("https://feed.example/test", {
+      resolveAddresses: async () => ["1.1.1.1"],
+      requestImpl: request,
+      timeoutMs: 5,
+    })).rejects.toThrow("timed out");
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(cancel).toHaveBeenCalledOnce();
+  });
+
   it("aborts requests that exceed the timeout", async () => {
     const request = vi.fn((_url: URL, _address: string, signal: AbortSignal) => new Promise<Response>((_resolve, reject) => {
       signal.addEventListener("abort", () => reject(new Error("aborted")), { once: true });

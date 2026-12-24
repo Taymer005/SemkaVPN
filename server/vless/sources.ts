@@ -1,7 +1,8 @@
-import { lookup } from "node:dns/promises";
 import { isIP } from "node:net";
+import { resolveHostAddresses } from "./dns";
 import { isPublicIpAddress } from "./geo";
 import { parseVlessPayload, type IngestResult, type VlessSource } from "./ingest";
+import { readLimitedResponseText } from "./response";
 import { fetchSafeHttps } from "./safe-fetch";
 
 /**
@@ -112,22 +113,6 @@ function isHttpsUrl(value: unknown): value is string {
   }
 }
 
-async function resolveFeedAddresses(hostname: string): Promise<string[]> {
-  if (isIP(hostname) !== 0) return [hostname];
-  let timer: NodeJS.Timeout | undefined;
-  try {
-    const resolved = await Promise.race([
-      lookup(hostname, { all: true, verbatim: true }),
-      new Promise<never>((_resolve, reject) => {
-        timer = setTimeout(() => reject(new Error("Source DNS lookup timed out")), 5_000);
-      }),
-    ]);
-    return resolved.map((entry) => entry.address);
-  } finally {
-    if (timer) clearTimeout(timer);
-  }
-}
-
 function sourceFailure(sourceId: string, reason: string): SourceFetchResult {
   return {
     fetched: false,
@@ -138,41 +123,6 @@ function sourceFailure(sourceId: string, reason: string): SourceFetchResult {
 }
 
 const MAX_SOURCE_BYTES = 5_000_000;
-
-async function readLimitedResponseText(response: Response): Promise<string | null> {
-  if (!response.body) {
-    const text = await response.text();
-    return new TextEncoder().encode(text).byteLength > MAX_SOURCE_BYTES ? null : text;
-  }
-
-  const reader = response.body.getReader();
-  const chunks: Uint8Array[] = [];
-  let totalBytes = 0;
-  try {
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      if (!value) continue;
-      totalBytes += value.byteLength;
-      if (totalBytes > MAX_SOURCE_BYTES) {
-        await reader.cancel().catch(() => undefined);
-        return null;
-      }
-      chunks.push(value);
-    }
-  } catch (error) {
-    await reader.cancel().catch(() => undefined);
-    throw error;
-  }
-
-  const bytes = new Uint8Array(totalBytes);
-  let offset = 0;
-  for (const chunk of chunks) {
-    bytes.set(chunk, offset);
-    offset += chunk.byteLength;
-  }
-  return new TextDecoder().decode(bytes);
-}
 
 /**
  * Additional feeds are operator-configured in SEMKAVPN_VLESS_SOURCES_JSON.
@@ -258,7 +208,7 @@ export function getConfiguredVlessSources(
 export async function fetchApprovedVlessSource(
   source: VlessSource,
   fetchImpl: typeof fetch = fetch,
-  resolveAddresses: (hostname: string) => Promise<string[]> = resolveFeedAddresses,
+  resolveAddresses: (hostname: string) => Promise<string[]> = resolveHostAddresses,
 ): Promise<SourceFetchResult> {
   if (!source.permissionGranted) {
     return {
@@ -325,7 +275,7 @@ export async function fetchApprovedVlessSource(
   }
   let payload: string | null;
   try {
-    payload = await readLimitedResponseText(response);
+    payload = await readLimitedResponseText(response, MAX_SOURCE_BYTES);
   } catch (error) {
     return sourceFailure(source.id, error instanceof Error ? error.message : "Source response could not be read");
   }

@@ -1,5 +1,6 @@
-import { lookup } from "node:dns/promises";
 import { isIP } from "node:net";
+import { resolveHostAddresses } from "./dns";
+import { readLimitedResponseText } from "./response";
 
 export type GeoLookupOptions = {
   fetchImpl?: typeof fetch;
@@ -27,23 +28,32 @@ function isPublicIpv4(address: string): boolean {
   return true;
 }
 
+function canonicalIpv6(address: string): string | null {
+  try {
+    const hostname = new URL(`http://[${address}]/`).hostname;
+    return hostname.startsWith("[") && hostname.endsWith("]") ? hostname.slice(1, -1) : hostname;
+  } catch {
+    return null;
+  }
+}
+
 export function isPublicIpAddress(address: string): boolean {
   const value = address.replace(/^\[|\]$/g, "").split("%")[0].toLowerCase();
   const family = isIP(value);
   if (family === 4) return isPublicIpv4(value);
   if (family !== 6) return false;
-  // Only global-unicast IPv6 in 2000::/3 is accepted. This excludes
-  // loopback, link-local, unique-local, multicast, mapped and documentation ranges.
-  if (!/^[23]/.test(value)) return false;
-  if (value.startsWith("2001:db8:") || value.startsWith("2001:0:") || value.startsWith("2001:10:") || value.startsWith("2001:20:")) return false;
+  const canonical = canonicalIpv6(value);
+  if (!canonical) return false;
+  const [first = "", second = "0"] = canonical.split(":");
+  const firstHex = Number.parseInt(first, 16);
+  const secondHex = Number.parseInt(second || "0", 16);
+  if (!Number.isFinite(firstHex) || firstHex < 0x2000 || firstHex > 0x3fff) return false;
+  if (firstHex === 0x2001 && (secondHex <= 0x01ff || secondHex === 0x0db8)) return false;
+  if (firstHex === 0x2002 || firstHex === 0x3fff) return false;
   return true;
 }
 
-async function resolveHostAddresses(host: string): Promise<string[]> {
-  const result = await lookup(host, { all: true, verbatim: true });
-  return result.map((entry) => entry.address);
-}
-
+const MAX_GEO_RESPONSE_BYTES = 16_384;
 const COUNTRY_CACHE_TTL_MS = 24 * 60 * 60 * 1_000;
 const COUNTRY_CACHE_MAX_ENTRIES = 5_000;
 const countryCache = new Map<string, { country: string; expiresAt: number }>();
@@ -64,7 +74,9 @@ async function countryForIp(ip: string, fetchImpl: typeof fetch, timeoutMs: numb
     signal: AbortSignal.timeout(timeoutMs),
   });
   if (!response.ok) throw new Error("Geolocation service returned HTTP " + response.status);
-  const payload = (await response.json()) as { success?: boolean; country_code?: string };
+  const text = await readLimitedResponseText(response, MAX_GEO_RESPONSE_BYTES);
+  if (text === null) throw new Error("Geolocation service response is too large");
+  const payload = JSON.parse(text) as { success?: boolean; country_code?: string };
   const countryCode = payload.country_code?.toUpperCase();
   if (payload.success !== true || !countryCode || !/^[A-Z]{2}$/.test(countryCode)) {
     throw new Error("Geolocation could not be verified");

@@ -22,6 +22,7 @@ const EMPTY_POOL: VlessPoolSnapshot = {
 };
 
 let currentPool: VlessPoolSnapshot = EMPTY_POOL;
+let lastSuccessfulPool: VlessPoolSnapshot | null = null;
 let lastError: string | null = null;
 let refreshInFlight: Promise<VlessPoolSnapshot> | null = null;
 let refreshTimer: NodeJS.Timeout | null = null;
@@ -57,6 +58,7 @@ export async function refreshVlessRuntime(): Promise<VlessPoolSnapshot> {
       const store = getPoolStore();
       if (store) await store.save(snapshot);
       currentPool = snapshot;
+      lastSuccessfulPool = snapshot;
       lastError = null;
       return snapshot;
     })
@@ -79,7 +81,10 @@ async function restoreVlessRuntime(): Promise<void> {
   if (!restored) return;
   const currentTime = Date.parse(currentPool.checkedAt);
   const restoredTime = Date.parse(restored.checkedAt);
-  if (!currentPool.checkedAt || restoredTime > currentTime) currentPool = restored;
+  if (!currentPool.checkedAt || restoredTime > currentTime) {
+    currentPool = restored;
+    lastSuccessfulPool = restored;
+  }
 }
 
 export function startVlessRefreshRuntime(intervalMinutes = 60): () => void {
@@ -149,25 +154,32 @@ export function getVlessRuntimeStatus() {
   const fresh = isCurrentPoolFresh();
   const checkedAtMs = Date.parse(currentPool.checkedAt);
   const snapshotAgeMs = currentPool.checkedAt && Number.isFinite(checkedAtMs) ? Date.now() - checkedAtMs : null;
+  const lastSuccessfulCheckedAtMs = lastSuccessfulPool ? Date.parse(lastSuccessfulPool.checkedAt) : Number.NaN;
+  const lastKnownSnapshotAgeMs = lastSuccessfulPool && Number.isFinite(lastSuccessfulCheckedAtMs)
+    ? Date.now() - lastSuccessfulCheckedAtMs
+    : null;
+  const diagnosticPool = fresh ? currentPool : lastSuccessfulPool;
   return {
     checkedAt: currentPool.checkedAt || null,
     snapshotAgeMs,
-    lastSuccessfulRefreshAt: currentPool.checkedAt || null,
+    lastSuccessfulRefreshAt: lastSuccessfulPool?.checkedAt || null,
+    lastKnownSnapshotAgeMs,
+    lastKnownVerifiedCount: lastSuccessfulPool?.verifiedCount ?? 0,
     persistenceEnabled: Boolean(getPoolStore()),
     stale: !fresh,
     lastAttemptStartedAt,
     nextRefreshAt,
     refreshInProgress: Boolean(refreshInFlight),
     consecutiveFailures,
-    lastRefreshDurationMs: currentPool.durationMs,
-    sourceDiagnostics: currentPool.sourceDiagnostics,
-    sourceCount: currentPool.sourceCount,
-    enabledSourceCount: currentPool.enabledSourceCount,
-    fetchedSourceCount: currentPool.fetchedSourceCount,
+    lastRefreshDurationMs: diagnosticPool?.durationMs ?? 0,
+    sourceDiagnostics: diagnosticPool?.sourceDiagnostics ?? [],
+    sourceCount: diagnosticPool?.sourceCount ?? 0,
+    enabledSourceCount: diagnosticPool?.enabledSourceCount ?? 0,
+    fetchedSourceCount: fresh ? currentPool.fetchedSourceCount : 0,
     candidateCount: fresh ? currentPool.candidateCount : 0,
     geolocatedCount: fresh ? currentPool.geolocatedCount : 0,
     verifiedCount: fresh ? currentPool.verifiedCount : 0,
-    rejectedCount: currentPool.rejectedCount,
+    rejectedCount: diagnosticPool?.rejectedCount ?? 0,
     lastError,
     fastest: fresh && currentPool.fastest ? {
       id: currentPool.fastest.id,

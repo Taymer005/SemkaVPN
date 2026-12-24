@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import QRCode from "qrcode";
-import { buildSubscription, buildSubscriptionUrl, buildVlessLink, validateVlessNode, type VlessNode } from "./link";
+import { buildSubscription, buildSubscriptionUrl, buildVlessLink, decodeSubscription, validateVlessNode, type VlessNode } from "./link";
 
 const base: VlessNode = { id: "nl-1", label: "Amsterdam", address: "vpn.example.com", port: 443, uuid: "11111111-1111-4111-8111-111111111111", network: "ws", security: "tls", healthy: true, tlsServerName: "vpn.example.com", path: "/edge", fingerprint: "chrome" };
 
@@ -40,6 +40,18 @@ describe("VLESS configuration builder", () => {
   });
   it("returns an empty subscription for an empty pool", () => {
     expect(buildSubscription([])).toBe("");
+    expect(decodeSubscription("")).toEqual([]);
+  });
+
+  it("decodes only canonical base64 subscriptions", () => {
+    const encoded = buildSubscription([base]);
+    expect(decodeSubscription(encoded)).toEqual([buildVlessLink(base)]);
+    expect(() => decodeSubscription("not-base64")).toThrow("canonical base64");
+  });
+
+  it("requires a server name for REALITY as well as TLS", () => {
+    const reality = { ...base, network: "tcp" as const, security: "reality" as const, tlsServerName: undefined, publicKey: "key", shortId: "1234", fingerprint: "chrome" };
+    expect(validateVlessNode(reality)).toContain("TLS server name is required");
   });
   it("generates a QR code for a stable HAPP subscription URL", async () => {
     const url = buildSubscriptionUrl("https://vpn.example.com", "user", "token");

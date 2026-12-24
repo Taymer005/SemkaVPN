@@ -63,6 +63,7 @@ describe("VLESS pool persistence", () => {
   it("refuses to persist an inconsistent snapshot", async () => {
     const store = createVlessPoolStore(join(directory, "pool.json"));
     await expect(store.save({ ...snapshot, verifiedCount: 0 })).rejects.toThrow("invalid");
+    await expect(store.save({ ...snapshot, subscription: buildSubscription([]) })).rejects.toThrow("invalid");
   });
 
   it("fails closed when the state file is corrupted without logging its contents", async () => {

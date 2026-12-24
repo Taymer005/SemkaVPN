@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { buildSubscription } from "./link";
 import { createStaticVlessArtifacts, createUnavailableStaticVlessArtifacts } from "./static-publish";
 import type { VlessPoolSnapshot } from "./refresh";
 
@@ -19,6 +20,8 @@ const node = {
   checkedAt: "2026-12-23T00:00:00.000Z",
 };
 
+const subscription = buildSubscription([node]);
+
 function snapshot(overrides: Partial<VlessPoolSnapshot> = {}): VlessPoolSnapshot {
   return {
     checkedAt: "2026-12-23T00:00:00.000Z",
@@ -34,7 +37,7 @@ function snapshot(overrides: Partial<VlessPoolSnapshot> = {}): VlessPoolSnapshot
     rejectedCount: 0,
     fastest: node,
     servers: [node],
-    subscription: "dmxlc3M6Ly8=",
+    subscription,
     ...overrides,
   };
 }
@@ -51,7 +54,7 @@ describe("static VLESS artifacts", () => {
     expect(result.status.fastest).toMatchObject({ label: "Approved node", country: "DE", latencyMs: 32 });
     expect(JSON.stringify(result.status)).not.toContain(node.uuid);
     expect(result.auto?.server.uri).toContain(node.uuid);
-    expect(result.subscription).toBe("dmxlc3M6Ly8=");
+    expect(result.subscription).toBe(subscription);
   });
 
   it("publishes an empty auto selection and subscription when no node is verified", () => {

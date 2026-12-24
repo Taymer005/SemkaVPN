@@ -2,8 +2,9 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawn } from "node:child_process";
-import { Socket, createServer } from "node:net";
-import { validateVlessNode, type VlessNode } from "./link";
+import { Socket, createServer, isIP } from "node:net";
+import { isPublicIpAddress } from "./geo";
+import { normalizeVlessAddress, validateVlessNode, type VlessNode } from "./link";
 
 export type XrayCheckResult = {
   status: "verified" | "unverified" | "failed";
@@ -137,10 +138,17 @@ export async function checkVlessWithXray(node: VlessNode, options: XrayCheckOpti
   if (nodeErrors.length > 0) {
     return { status: "failed", reason: `Invalid VLESS node: ${nodeErrors.join("; ")}`, probeUrl };
   }
+  const address = normalizeVlessAddress(node.address);
+  if (isIP(address) === 0 || !isPublicIpAddress(address)) {
+    return { status: "failed", reason: "Xray verification requires a validated public IP; hostname resolution is not allowed", probeUrl };
+  }
   try {
     const target = new URL(probeUrl);
-    if (target.protocol !== "https:" || target.username || target.password) {
-      return { status: "failed", reason: "The Xray health-check target must be an HTTPS URL without embedded credentials", probeUrl };
+    const probeAddress = normalizeVlessAddress(target.hostname);
+    const localProbe = probeAddress === "localhost" || probeAddress.endsWith(".localhost") ||
+      (isIP(probeAddress) !== 0 && !isPublicIpAddress(probeAddress));
+    if (target.protocol !== "https:" || target.username || target.password || target.hash || localProbe) {
+      return { status: "failed", reason: "The Xray health-check target must be a public HTTPS URL without credentials, fragments, or local addresses", probeUrl };
     }
   } catch {
     return { status: "failed", reason: "The Xray health-check target URL is invalid", probeUrl };
@@ -154,7 +162,7 @@ export async function checkVlessWithXray(node: VlessNode, options: XrayCheckOpti
   let curl: ReturnType<typeof spawn> | undefined;
   try {
     const socksPort = await reserveLocalPort();
-    await writeFile(configPath, JSON.stringify(xrayConfig(node, socksPort)), "utf8");
+    await writeFile(configPath, JSON.stringify(xrayConfig(node, socksPort)), { encoding: "utf8", mode: 0o600 });
     xray = spawn(xrayBinary, ["run", "-c", configPath], { stdio: "ignore" });
     await new Promise<void>((resolve, reject) => {
       const timer = setTimeout(() => resolve(), 500);

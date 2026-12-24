@@ -105,6 +105,29 @@ describe("VLESS source ingestion", () => {
     expect(result.nodes[0].serviceName).toBe("GunService");
   });
 
+  it("does not deduplicate gRPC nodes with different service names", () => {
+    const first = { ...node("grpc-one"), network: "grpc" as const, path: undefined, serviceName: "GunService" };
+    const second = { ...first, id: "grpc-two", serviceName: "OtherService" };
+    expect(deduplicateVlessNodes([first, second])).toHaveLength(2);
+  });
+
+  it("preserves REALITY fingerprint and bracketed IPv6 JSON outbounds", () => {
+    const payload = JSON.stringify({
+      outbounds: [{
+        type: "vless",
+        server: "2001:4860:4860::8888",
+        server_port: 443,
+        uuid: "11111111-1111-4111-8111-111111111111",
+        tls: { enabled: true, reality: true, server_name: "www.example.com", public_key: "public-key", short_id: "1234", fingerprint: "firefox" },
+      }],
+    });
+    const result = parseVlessPayload(payload, source);
+    expect(result.nodes).toHaveLength(1);
+    expect(result.nodes[0].address).toBe("2001:4860:4860::8888");
+    expect(result.nodes[0].fingerprint).toBe("firefox");
+    expect(buildVlessLink(result.nodes[0])).toContain("@[2001:4860:4860::8888]:443");
+  });
+
   it("rejects unsupported VLESS encryption modes", () => {
     const result = parseVlessPayload(uri.replace("type=ws", "encryption=aes&type=ws"), source);
     expect(result.nodes).toHaveLength(0);

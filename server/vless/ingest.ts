@@ -1,3 +1,4 @@
+import { isIP } from "node:net";
 import { normalizeVlessAddress, type VlessNode } from "./link";
 
 export type VlessSource = {
@@ -122,6 +123,7 @@ function jsonVlessUris(value: unknown): string[] {
       if (typeof tls.server_name === "string") query.set("sni", tls.server_name);
       if (typeof tls.public_key === "string") query.set("pbk", tls.public_key);
       if (typeof tls.short_id === "string") query.set("sid", tls.short_id);
+      if (typeof tls.fingerprint === "string") query.set("fp", tls.fingerprint);
     }
     if (item.flow === "xtls-rprx-vision") query.set("flow", "xtls-rprx-vision");
     const transport = item.transport as Record<string, unknown> | undefined;
@@ -133,7 +135,10 @@ function jsonVlessUris(value: unknown): string[] {
       const serviceName = typeof transport.serviceName === "string" ? transport.serviceName : transport.service_name;
       if (typeof serviceName === "string") query.set("serviceName", serviceName);
     }
-    return [`vless://${encodeURIComponent(item.uuid)}@${item.server}:${item.server_port}?${query.toString()}#${encodeURIComponent(String(item.tag ?? "VLESS"))}`];
+    const server = item.server.startsWith("[") && item.server.endsWith("]")
+      ? item.server
+      : isIP(item.server) === 6 ? `[${item.server}]` : item.server;
+    return [`vless://${encodeURIComponent(item.uuid)}@${server}:${item.server_port}?${query.toString()}#${encodeURIComponent(String(item.tag ?? "VLESS"))}`];
   });
   return [...directUris, ...fromOutbounds, ...Object.values(record).flatMap(jsonVlessUris)];
 }
@@ -169,7 +174,7 @@ export function parseVlessPayload(payload: string, source: VlessSource): IngestR
 export function deduplicateVlessNodes(nodes: ParsedVlessNode[]): ParsedVlessNode[] {
   const seen = new Set<string>();
   return nodes.filter((node) => {
-    const key = [node.address.toLowerCase(), node.port, node.uuid.toLowerCase(), node.network, node.security, node.tlsServerName ?? "", node.path ?? "", node.flow ?? "", node.publicKey ?? "", node.shortId ?? ""].join("|");
+    const key = [node.address.toLowerCase(), node.port, node.uuid.toLowerCase(), node.network, node.security, node.tlsServerName ?? "", node.path ?? "", node.serviceName ?? "", node.fingerprint ?? "", node.flow ?? "", node.publicKey ?? "", node.shortId ?? ""].join("|");
     if (seen.has(key)) return false;
     seen.add(key);
     return true;

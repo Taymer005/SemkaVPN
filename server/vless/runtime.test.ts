@@ -124,6 +124,23 @@ describe("VLESS refresh runtime", () => {
     }
   });
 
+  it("retains stale last-successful metadata after a failed refresh", async () => {
+    const successful = { ...snapshot(), sourceCount: 3, durationMs: 7 };
+    refreshMock.mockResolvedValueOnce(successful);
+    await refreshVlessRuntime();
+    refreshMock.mockRejectedValueOnce(new Error("temporary outage"));
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    await expect(refreshVlessRuntime()).rejects.toThrow("temporary outage");
+
+    const status = getVlessRuntimeStatus();
+    expect(status.stale).toBe(true);
+    expect(status.checkedAt).toBeNull();
+    expect(status.lastSuccessfulRefreshAt).toBe(successful.checkedAt);
+    expect(status.sourceCount).toBe(3);
+    expect(status.lastRefreshDurationMs).toBe(7);
+    expect(status.verifiedCount).toBe(0);
+  });
+
   it("rejects invalid refresh intervals", () => {
     expect(() => startVlessRefreshRuntime(0)).toThrow("interval");
     expect(() => startVlessRefreshRuntime(Number.NaN)).toThrow("interval");

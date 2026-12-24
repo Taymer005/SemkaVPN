@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
-import { validateVlessNode, type VlessNode } from "./link";
+import { buildSubscription, validateVlessNode, type VlessNode } from "./link";
 import type { VlessPoolSnapshot } from "./refresh";
 
 export type VlessPoolStore = {
@@ -24,7 +24,7 @@ function isVerifiedNode(value: unknown): value is StoredVlessNode {
   return validateVlessNode(value as unknown as VlessNode).length === 0;
 }
 
-function isValidSnapshot(value: unknown): value is VlessPoolSnapshot {
+export function isValidVlessPoolSnapshot(value: unknown): value is VlessPoolSnapshot {
   if (!isRecord(value)) return false;
   if (typeof value.checkedAt !== "string" || !Number.isFinite(Date.parse(value.checkedAt))) return false;
   if (typeof value.durationMs !== "number" || !Number.isFinite(value.durationMs) || value.durationMs < 0) return false;
@@ -50,18 +50,29 @@ function isValidSnapshot(value: unknown): value is VlessPoolSnapshot {
   const verifiedServers = servers as StoredVlessNode[];
   if (verifiedServers.length !== value.verifiedCount) return false;
   if (verifiedServers.length === 0) return value.fastest === null && value.subscription === "";
-  if (!isVerifiedNode(value.fastest) || value.fastest.id !== verifiedServers[0].id) return false;
+  const fastest = value.fastest;
+  const first = verifiedServers[0];
+  if (!isVerifiedNode(fastest) || fastest.id !== first.id ||
+      fastest.latencyMs !== first.latencyMs || fastest.country !== first.country ||
+      fastest.checkedAt !== first.checkedAt || fastest.sourceId !== first.sourceId ||
+      buildSubscription([fastest]) !== buildSubscription([first])) return false;
 
-  const links = Buffer.from(value.subscription, "base64").toString("utf8").split(/\r?\n/).filter(Boolean);
-  return links.length === verifiedServers.length && links.every((link) => link.startsWith("vless://"));
+  for (let index = 1; index < verifiedServers.length; index += 1) {
+    const previous = verifiedServers[index - 1];
+    const current = verifiedServers[index];
+    const order = previous.latencyMs - current.latencyMs ||
+      previous.label.localeCompare(current.label) || previous.id.localeCompare(current.id);
+    if (order > 0) return false;
+  }
+  return value.subscription === buildSubscription(verifiedServers);
 }
 
 function parseStoredSnapshot(raw: string): VlessPoolSnapshot | null {
   const parsed: unknown = JSON.parse(raw);
   if (isRecord(parsed) && parsed.version === 1 && "snapshot" in parsed) {
-    return isValidSnapshot(parsed.snapshot) ? parsed.snapshot : null;
+    return isValidVlessPoolSnapshot(parsed.snapshot) ? parsed.snapshot : null;
   }
-  return isValidSnapshot(parsed) ? parsed : null;
+  return isValidVlessPoolSnapshot(parsed) ? parsed : null;
 }
 
 export function createVlessPoolStore(filePath: string): VlessPoolStore {
@@ -80,7 +91,7 @@ export function createVlessPoolStore(filePath: string): VlessPoolStore {
       }
     },
     async save(snapshot) {
-      if (!isValidSnapshot(snapshot)) throw new Error("Refusing to persist an invalid VLESS pool snapshot");
+      if (!isValidVlessPoolSnapshot(snapshot)) throw new Error("Refusing to persist an invalid VLESS pool snapshot");
       const checkedAt = Date.parse(snapshot.checkedAt);
       const write = async () => {
         if (checkedAt < lastSavedAt) return;

@@ -11,6 +11,10 @@ describe("VLESS endpoint geolocation", () => {
     expect(isPublicIpAddress("203.0.113.10")).toBe(false);
     expect(isPublicIpAddress("::1")).toBe(false);
     expect(isPublicIpAddress("2001:db8::1")).toBe(false);
+    expect(isPublicIpAddress("2001:0db8:0:0:0:0:0:1")).toBe(false);
+    expect(isPublicIpAddress("2002::1")).toBe(false);
+    expect(isPublicIpAddress("3fff::1")).toBe(false);
+    expect(isPublicIpAddress("2001:4860:4860::8888")).toBe(true);
   });
 
   it("uses resolved public IP geolocation rather than URI metadata", async () => {
@@ -53,6 +57,12 @@ describe("VLESS endpoint geolocation", () => {
         return new Response(JSON.stringify({ success: true, country_code: country }), { status: 200 });
       },
     })).rejects.toThrow("multiple countries");
+  });
+
+  it("rejects an oversized geolocation response before parsing it", async () => {
+    await expect(geolocateVlessHost("4.4.4.4", {
+      fetchImpl: async () => new Response(new Uint8Array(20_000), { status: 200 }),
+    })).rejects.toThrow("too large");
   });
 
   it("fails closed when the geolocation service cannot establish a country", async () => {
