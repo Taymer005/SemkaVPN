@@ -91,6 +91,10 @@ type VlessSourceDiagnostic = {
 
 type VlessPoolStatus = {
   checkedAt: string | null;
+  lastSuccessfulRefreshAt?: string | null;
+  lastKnownSnapshotAgeMs?: number | null;
+  lastKnownVerifiedCount?: number;
+  persistenceEnabled?: boolean;
   stale: boolean;
   lastAttemptStartedAt: string | null;
   nextRefreshAt: string | null;
@@ -154,8 +158,9 @@ export default function Home() {
   const [poolError, setPoolError] = useState<string | null>(null);
   const [clockNow, setClockNow] = useState(Date.now());
   const activeLabel = useMemo(() => nav.find((item) => item.path === activePath)?.label ?? "Overview", [activePath]);
-  const lastRefreshText = poolStatus?.checkedAt
-    ? new Date(poolStatus.checkedAt).toLocaleTimeString("en-GB", { timeZone: "UTC", hour: "2-digit", minute: "2-digit" }) + " UTC"
+  const lastRefreshValue = poolStatus?.lastSuccessfulRefreshAt ?? poolStatus?.checkedAt;
+  const lastRefreshText = lastRefreshValue && Number.isFinite(Date.parse(lastRefreshValue))
+    ? new Date(lastRefreshValue).toLocaleTimeString("en-GB", { timeZone: "UTC", hour: "2-digit", minute: "2-digit" }) + " UTC"
     : "Not checked";
   const currentDateText = new Intl.DateTimeFormat("en-GB", {
     weekday: "long", day: "2-digit", month: "long", year: "numeric", timeZone: "UTC",
@@ -206,6 +211,11 @@ export default function Home() {
         const status = await statusResponse.json() as VlessPoolStatus;
         const autoResponse = await fetch(autoUrl, { cache: "no-store" });
         const automatic = autoResponse.ok ? await autoResponse.json() as VlessAutoServer | null : null;
+        const automaticIsCurrent = Boolean(
+          automatic &&
+          automatic.checkedAt === status.checkedAt &&
+          automatic.server?.uri?.startsWith("vless://")
+        );
         const checkedAt = status.checkedAt ? Date.parse(status.checkedAt) : Number.NaN;
         const ageMs = Date.now() - checkedAt;
         const stale = status.stale || !Number.isFinite(checkedAt) || ageMs < 0 || ageMs > 90 * 60_000;
@@ -214,7 +224,7 @@ export default function Home() {
           : status;
         if (cancelled) return;
         setPoolStatus(safeStatus);
-        setAutoServer(stale ? null : automatic);
+        setAutoServer(!stale && status.verifiedCount > 0 && automaticIsCurrent ? automatic : null);
         setPoolError(safeStatus.lastError ?? (stale ? "The latest pool snapshot is older than 90 minutes; no servers are available." : null));
       } catch (error) {
         if (cancelled) return;
@@ -249,7 +259,7 @@ export default function Home() {
 
   useEffect(() => {
     let active = true;
-    if (!poolStatus?.verifiedCount) {
+    if (!autoServer || !poolStatus?.verifiedCount) {
       setSubscriptionQr("");
       return () => { active = false; };
     }
@@ -262,7 +272,7 @@ export default function Home() {
       .then((value) => { if (active) setSubscriptionQr(value); })
       .catch(() => { if (active) setSubscriptionQr(""); });
     return () => { active = false; };
-  }, [poolStatus?.verifiedCount]);
+  }, [autoServer?.server.uri, poolStatus?.verifiedCount]);
 
   const copyVless = async () => {
     if (!autoServer) return;
@@ -276,7 +286,7 @@ export default function Home() {
 
   const copySubscription = async () => {
     const subscriptionUrl = getHappSubscriptionUrl();
-    if (!poolStatus?.verifiedCount || !subscriptionUrl) {
+    if (!autoServer || !poolStatus?.verifiedCount || !subscriptionUrl) {
       if (!subscriptionUrl) toast.error("HAPP subscription URL is not configured");
       return;
     }
@@ -334,7 +344,7 @@ export default function Home() {
             </div>
             <p className="wallet-warning" style={{ marginTop: 8 }}>
               {poolStatus
-                ? `${poolStatus.fetchedSourceCount} feeds fetched · ${poolStatus.candidateCount} candidates · ${poolStatus.verifiedCount} verified · next check: ${nextRefreshText}${poolStatus.lastRefreshDurationMs ? ` · last cycle: ${poolStatus.lastRefreshDurationMs} ms` : ""}${poolStatus.consecutiveFailures ? ` · retry failures: ${poolStatus.consecutiveFailures}` : ""}`
+                ? `${poolStatus.fetchedSourceCount} feeds fetched · ${poolStatus.candidateCount} candidates · ${poolStatus.verifiedCount} verified · next check: ${nextRefreshText}${poolStatus.lastRefreshDurationMs ? ` · last cycle: ${poolStatus.lastRefreshDurationMs} ms` : ""}${poolStatus.consecutiveFailures ? ` · retry failures: ${poolStatus.consecutiveFailures}` : ""}${poolStatus.stale && poolStatus.lastKnownVerifiedCount ? ` · last known verified: ${poolStatus.lastKnownVerifiedCount}` : ""}${poolStatus.persistenceEnabled === false ? " · persistence disabled" : ""}`
                 : poolError ?? "Waiting for the backend status endpoint."}
               {poolStatus?.stale ? " · Pool snapshot is stale; no nodes are served." : ""}
             </p>
@@ -377,7 +387,7 @@ export default function Home() {
                 <span>Scan in HAPP to import the full pool. Refresh the subscription in HAPP to receive later server updates.</span>
               </div>
             )}
-            {autoServer && <p className="wallet-warning" style={{ marginTop: 12 }}>Xray verification confirms connectivity, not operator trust. Only import nodes from operators you trust.</p>}<div className="vless-actions"><button className="secondary-button" disabled={!autoServer} onClick={copyVless}><Copy size={14} /> Copy fastest link</button><button className="secondary-button" disabled={!autoServer} onClick={openFastest}><ArrowUpRight size={14} /> Open in client</button><button className="secondary-button" disabled={!poolStatus?.verifiedCount} onClick={copySubscription}><Network size={14} /> Copy HAPP subscription</button><button className="secondary-button" disabled={!autoServer || !vlessQr} onClick={() => toast.info("Scan the QR code with a VLESS-compatible client.")}><QrCode size={14} /> Get QR</button></div></div></div><div className="activity-card wallet-card"><div><p className="eyebrow">PAYMENT WALLET · TON</p><h3>Send only to this address</h3></div><div className="wallet-content">{walletQr ? <img className="wallet-qr" src={walletQr} alt="TON payment wallet QR code" /> : <div className="wallet-qr wallet-qr-loading"><QrCode size={28} /></div>}<div className="wallet-details"><StatusPill tone="green">TON · UQ format</StatusPill><code>{PAYMENT_WALLET_ADDRESS}</code><button className="text-button" onClick={copyWallet}>{copied ? <><Check size={14} /> Copied</> : <><Copy size={14} /> Copy address</>}</button></div></div><p className="wallet-warning">Payment remains pending until a real TON transaction verifier confirms it.</p></div></section>
+            {autoServer && <p className="wallet-warning" style={{ marginTop: 12 }}>Xray verification confirms connectivity, not operator trust. Only import nodes from operators you trust.</p>}<div className="vless-actions"><button className="secondary-button" disabled={!autoServer} onClick={copyVless}><Copy size={14} /> Copy fastest link</button><button className="secondary-button" disabled={!autoServer} onClick={openFastest}><ArrowUpRight size={14} /> Open in client</button><button className="secondary-button" disabled={!autoServer || !poolStatus?.verifiedCount} onClick={copySubscription}><Network size={14} /> Copy HAPP subscription</button><button className="secondary-button" disabled={!autoServer || !vlessQr} onClick={() => toast.info("Scan the QR code with a VLESS-compatible client.")}><QrCode size={14} /> Get QR</button></div></div></div><div className="activity-card wallet-card"><div><p className="eyebrow">PAYMENT WALLET · TON</p><h3>Send only to this address</h3></div><div className="wallet-content">{walletQr ? <img className="wallet-qr" src={walletQr} alt="TON payment wallet QR code" /> : <div className="wallet-qr wallet-qr-loading"><QrCode size={28} /></div>}<div className="wallet-details"><StatusPill tone="green">TON · UQ format</StatusPill><code>{PAYMENT_WALLET_ADDRESS}</code><button className="text-button" onClick={copyWallet}>{copied ? <><Check size={14} /> Copied</> : <><Copy size={14} /> Copy address</>}</button></div></div><p className="wallet-warning">Payment remains pending until a real TON transaction verifier confirms it.</p></div></section>
           <footer><span><SignalMark small /> SemkaVPN control plane</span><span>UTC · Honest infrastructure by default</span></footer>
         </div>
       </main>

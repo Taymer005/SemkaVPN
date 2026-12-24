@@ -168,7 +168,18 @@ function vitePluginPublicPlatformConfig(): Plugin {
   };
 }
 
-const plugins = [vitePluginPublicPlatformConfig(), react(), tailwindcss(), jsxLocPlugin(), vitePluginManusDebugCollector()];
+function vitePluginSpaFallback(): Plugin {
+  return {
+    name: "semkavpn-spa-fallback",
+    closeBundle() {
+      const output = path.resolve(import.meta.dirname, "dist", "public");
+      const index = path.join(output, "index.html");
+      if (fs.existsSync(index)) fs.copyFileSync(index, path.join(output, "404.html"));
+    },
+  };
+}
+
+const plugins = [vitePluginPublicPlatformConfig(), react(), tailwindcss(), jsxLocPlugin(), vitePluginManusDebugCollector(), vitePluginSpaFallback()];
 
 export default defineConfig({
   base: process.env.VITE_SEMKAVPN_BASE ?? "/",
