@@ -47,7 +47,7 @@ async function main(): Promise<void> {
     verified: artifacts.status.verifiedCount,
     rejected: artifacts.status.rejectedCount,
     sourceDiagnostics: artifacts.status.sourceDiagnostics.map(({ id, state, fetched, candidateCount, rejectedCount, geolocatedCount, verifiedCount, reason }) => ({
-      id, state, fetched, candidateCount, rejectedCount, geolocatedCount, verifiedCount, reason,
+      id, state, fetched, candidateCount, rejectedCount, geolocatedCount, verifiedCount, verificationFailureReasons, reason,
     })),
     lastError: artifacts.status.lastError,
   }));
