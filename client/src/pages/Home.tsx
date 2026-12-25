@@ -36,6 +36,7 @@ const nav = [
 ];
 
 const PAYMENT_WALLET_ADDRESS = "UQCS0hP75N7YMTd91tXhPATDMObzFqx0Dz-TBLAEi0iC4KSx";
+const VOLUNTEER_SERVER_ISSUE_URL = "https://github.com/Taymer005/SemkaVPN/issues/new?template=volunteer-vless-server.yml";
 
 type BackendConfig = { url: string; error: string | null };
 
@@ -391,7 +392,7 @@ export default function Home() {
           </section>
 
           <section className="section-header"><div><p className="eyebrow">OPERATIONS</p><h3>What needs your attention</h3></div><span className="section-count">2 items</span></section>
-          <section className="attention-grid"><div className="attention-card attention-amber"><div className="attention-icon"><KeyRound size={18} /></div><div><h4>Connect your first node</h4><p>VLESS endpoint, UUID, transport, and TLS/Reality settings are required before issuing a client configuration.</p><button className="text-button" onClick={openAdmin}>Open VLESS setup <ArrowUpRight size={14} /></button></div></div><div className="attention-card"><div className="attention-icon attention-icon-muted"><WalletCards size={18} /></div><div><h4>Wallet configured · TON</h4><p>Public address is ready. Automatic payment confirmation is not configured yet.</p><button className="text-button" onClick={copyWallet}>{copied ? <><Check size={14} /> Copied</> : <><Copy size={14} /> Copy address</>}</button></div></div></section>
+          <section className="attention-grid"><div className="attention-card attention-amber"><div className="attention-icon"><KeyRound size={18} /></div><div><h4>Contribute an approved server</h4><p>Help grow the verified pool by offering a VLESS node you own or are authorized to operate. Permission evidence is reviewed before any active check; never post UUIDs or private keys publicly.</p><a className="text-button" href={VOLUNTEER_SERVER_ISSUE_URL} target="_blank" rel="noopener noreferrer">Offer a volunteer node <ArrowUpRight size={14} /></a></div></div><div className="attention-card"><div className="attention-icon attention-icon-muted"><WalletCards size={18} /></div><div><h4>Wallet configured · TON</h4><p>Public address is ready. Automatic payment confirmation is not configured yet.</p><button className="text-button" onClick={copyWallet}>{copied ? <><Check size={14} /> Copied</> : <><Copy size={14} /> Copy address</>}</button></div></div></section>
 
           <section className="lower-grid"><div className="activity-card"><div className="card-heading"><div><p className="eyebrow">AUTO SERVER</p><h3>Fastest verified VLESS node</h3></div><StatusPill tone={autoServer ? "green" : "muted"}>{autoServer ? `${autoServer.server.latencyMs} ms` : "Unavailable"}</StatusPill></div><div className="empty-state"><div className="empty-icon"><ScanLine size={20} /></div><strong>{autoServer ? autoServer.server.label : poolLoading ? "Checking server pool…" : "No VLESS configuration yet"}</strong><span>{autoServer ? `${autoServer.server.country} · ${poolStatus?.verifiedCount ?? 0} verified servers · selected automatically by measured latency.` : "Only real Xray-verified VLESS nodes are shown here. The first server is always the fastest."}</span>{vlessQr && <img src={vlessQr} alt="Fastest VLESS server QR code" style={{ width: 144, height: 144, borderRadius: 12, marginTop: 16, background: "#ffffff" }} />}
             {subscriptionQr && (
