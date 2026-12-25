@@ -73,6 +73,21 @@ export const researchedSources: readonly VlessSource[] = [
     minRefreshMinutes: 60,
     requireTlsOrReality: true,
   },
+  {
+    id: "bin-network-vless-pilot",
+    url: "https://raw.githubusercontent.com/BIN-Network/Free-VPN-Configs/main/catalog/vless.txt",
+    // CC BY 4.0 permits redistribution of the catalog data with attribution.
+    // It does not grant rights to the third-party servers behind the routes.
+    // All VLESS entries in the inspected manifest were pilot_only, auto_apply=false,
+    // and required a BIN acknowledgement, so this source must not enter auto publish.
+    permissionGranted: true,
+    publicAccessGranted: false,
+    rightsEvidenceUrl: "https://github.com/BIN-Network/Free-VPN-Configs/blob/main/DATA-LICENSE.md",
+    attribution: "BIN Network — https://github.com/BIN-Network/Free-VPN-Configs (CC BY 4.0 catalog data)",
+    trustWarning: "Pilot-only VLESS catalog: requires BIN acknowledgement and manual use; underlying server-operator public access is not independently authorized for SemkaVPN.",
+    allowedProtocols: ["vless"],
+    deniedRegions: ["RU", "BY"],
+  },
 ];
 
 export type SourceFetchResult = IngestResult & { fetched: boolean; reason?: string };
