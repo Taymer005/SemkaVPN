@@ -314,15 +314,15 @@ export async function refreshVlessPool(
       const country = (typeof location === "string" ? location : location.country).toUpperCase();
       if (!/^[A-Z]{2}$/.test(country)) return { sourceId: node.sourceId, rejection: "geo" as const };
       if (!isRegionAllowed(sourcesById.get(node.sourceId), country, deniedCountries)) return { sourceId: node.sourceId, rejection: "region" as const };
-      // Use the exact public IP whose country was checked. Xray must not
-      // resolve the original hostname again (DNS rebinding / SSRF protection).
-      const pinnedNode = typeof location === "string" ? node : { ...node, address: location.address };
-      return { sourceId: node.sourceId, entry: { node: pinnedNode, country } };
+      // Keep the original hostname in the published client profile. Pin only
+      // the active CI probe to the exact IP that was checked for SSRF safety.
+      const probeAddress = typeof location === "string" ? node.address : location.address;
+      return { sourceId: node.sourceId, entry: { node, probeAddress, country } };
     } catch {
       return { sourceId: node.sourceId, rejection: "geo" as const };
     }
   });
-  const eligible: Array<{ node: ParsedVlessNode; country: string }> = [];
+  const eligible: Array<{ node: ParsedVlessNode; probeAddress: string; country: string }> = [];
   for (const result of located) {
     if ("entry" in result && result.entry) {
       incrementSourceDiagnostic(result.sourceId, "geolocatedCount");
@@ -337,9 +337,10 @@ export async function refreshVlessPool(
 
   const checkNode = options.checkNode ?? ((node: VlessNode) =>
     checkVlessWithXray(node, { timeoutMs: options.probeTimeoutMs ?? 12_000 }));
-  const checked = await mapConcurrent(eligible, options.verifyConcurrency ?? 4, async ({ node, country }) => {
+  const checked = await mapConcurrent(eligible, options.verifyConcurrency ?? 4, async ({ node, probeAddress, country }) => {
     try {
-      const result = await checkNode(node);
+      const probeNode = probeAddress === node.address ? node : { ...node, address: probeAddress };
+      const result = await checkNode(probeNode);
       if (result.status !== "verified" || typeof result.latencyMs !== "number" || !Number.isFinite(result.latencyMs) || result.latencyMs < 0) {
         return { sourceId: node.sourceId, node: null, failureCode: classifyXrayFailure(result) };
       }
