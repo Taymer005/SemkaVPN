@@ -61,7 +61,7 @@ describe("static artifact subscription validation", () => {
       writeFile(join(output, "api", "vless", "auto.json"), JSON.stringify({
         selection: "fastest-verified",
         checkedAt: node.checkedAt,
-        server: { ...metadata, uri: automaticUri },
+        server: { ...metadata, label: "SemkaVPN - Auto", uri: automaticUri },
       }), "utf8"),
       writeFile(join(output, "sub", "auto.txt"), subscription, "utf8"),
     ]);
