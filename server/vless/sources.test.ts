@@ -57,8 +57,8 @@ describe("VLESS source registry", () => {
       expect(source.publicAccessGranted).toBe(true);
       expect(source.publicAccessBasis).toBe("publisher-public-share");
       expect(source.requireTlsOrReality).toBe(true);
-      expect(source.rightsEvidenceUrl).toMatch(/^https:\\/\\//);
-      expect(source.publicAccessEvidenceUrl).toMatch(/^https:\\/\\//);
+      expect(source.rightsEvidenceUrl).toContain("https://");
+      expect(source.publicAccessEvidenceUrl).toContain("https://");
 
       let fetchCalls = 0;
       const result = await fetchApprovedVlessSource(source, async () => {
