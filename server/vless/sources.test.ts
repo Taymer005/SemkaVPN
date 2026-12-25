@@ -64,7 +64,7 @@ describe("VLESS source registry", () => {
     const secure = "vless://22222222-2222-4222-8222-222222222222@tls.example:443?type=tcp&security=tls&sni=tls.example#TLS";
     const result = await fetchApprovedVlessSource(source, async () => {
       fetchCalls += 1;
-      return response(plaintext + "\\n" + secure);
+      return response(plaintext + "\n" + secure);
     }, publicResolve);
 
     expect(result.fetched).toBe(true);
@@ -86,7 +86,7 @@ describe("VLESS source registry", () => {
     expect(source.requireTlsOrReality).toBe(true);
 
     const uri = "vless://33333333-3333-4333-8333-333333333333@vpn.example.com:443?type=ws&security=tls&sni=vpn.example.com&path=%2Fedge#DE";
-    const mixed = Buffer.from(uri + "\\n" + "vmess://eyJhZGQiOiJleGFtcGxlLmNvbSJ9").toString("base64");
+    const mixed = Buffer.from(uri + "\n" + "vmess://eyJhZGQiOiJleGFtcGxlLmNvbSJ9").toString("base64");
     let fetchCalls = 0;
     const result = await fetchApprovedVlessSource(source, async () => {
       fetchCalls += 1;
