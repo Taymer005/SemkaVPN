@@ -12,6 +12,12 @@ describe("VLESS configuration builder", () => {
     expect(uri).toContain("security=tls");
     expect(uri).toContain("path=%2Fedge");
   });
+  it("keeps the WebSocket Host header separate from TLS SNI", () => {
+    const node: VlessNode = { ...base, tlsServerName: "tls-front.example", wsHost: "origin.example" };
+    const uri = buildVlessLink(node);
+    expect(uri).toContain("sni=tls-front.example");
+    expect(uri).toContain("host=origin.example");
+  });
   it("supports printable custom VLESS identifiers shorter than 30 bytes", () => {
     const custom: VlessNode = { ...base, uuid: "client:slot@7" };
     expect(validateVlessNode(custom)).toEqual([]);
