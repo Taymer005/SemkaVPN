@@ -87,7 +87,8 @@ function fromVlessUri(uri: string, source: VlessSource, index: number): ParsedVl
     healthy: false,
     sourceId,
     verified: false,
-    tlsServerName: asString(parsed.searchParams.get("sni") ?? parsed.searchParams.get("host")),
+    tlsServerName: asString(parsed.searchParams.get("sni")) ?? asString(parsed.searchParams.get("host")),
+    wsHost: asString(parsed.searchParams.get("host")),
     path: asString(parsed.searchParams.get("path")),
     serviceName: asString(parsed.searchParams.get("serviceName")),
     publicKey: asString(parsed.searchParams.get("pbk")),
@@ -129,6 +130,9 @@ function jsonVlessUris(value: unknown): string[] {
     if (transport?.type === "ws") {
       query.set("type", "ws");
       if (typeof transport.path === "string") query.set("path", transport.path);
+      const headers = transport.headers as Record<string, unknown> | undefined;
+      const host = typeof headers?.Host === "string" ? headers.Host : headers?.host;
+      if (typeof host === "string" && host.trim()) query.set("host", host);
     } else if (transport?.type === "grpc") {
       query.set("type", "grpc");
       const serviceName = typeof transport.serviceName === "string" ? transport.serviceName : transport.service_name;
@@ -171,7 +175,7 @@ export function parseVlessPayload(payload: string, source: VlessSource): IngestR
 }
 
 export function vlessNodeKey(node: VlessNode): string {
-  return [node.address.toLowerCase(), node.port, node.uuid.toLowerCase(), node.network, node.security, node.tlsServerName ?? "", node.path ?? "", node.serviceName ?? "", node.fingerprint ?? "", node.flow ?? "", node.publicKey ?? "", node.shortId ?? ""].join("|");
+  return [node.address.toLowerCase(), node.port, node.uuid.toLowerCase(), node.network, node.security, node.tlsServerName ?? "", node.wsHost ?? "", node.path ?? "", node.serviceName ?? "", node.fingerprint ?? "", node.flow ?? "", node.publicKey ?? "", node.shortId ?? ""].join("|");
 }
 
 export function deduplicateVlessNodes(nodes: ParsedVlessNode[]): ParsedVlessNode[] {
