@@ -29,7 +29,7 @@ export const researchedSources: readonly VlessSource[] = [
   },
   {
     id: "fastnodes-vless",
-    url: "https://raw.githubusercontent.com/rtwo2/FastNodes/outputs/protocols/vless.txt",
+    url: "https://raw.githubusercontent.com/rtwo2/FastNodes/outputs/sub/protocols/vless.txt",
     permissionGranted: false,
     publicAccessGranted: false,
     rightsEvidenceUrl: "https://raw.githubusercontent.com/rtwo2/FastNodes/main/DATA-TERMS.md",
