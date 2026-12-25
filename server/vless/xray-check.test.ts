@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkVlessWithXray } from "./xray-check";
+import { checkVlessWithXray, getXrayStartupFailureReason } from "./xray-check";
 import type { VlessNode } from "./link";
 
 const node = {
@@ -14,6 +14,28 @@ const node = {
   tlsServerName: "vpn.example.com",
   path: "/edge",
 };
+
+describe("Xray startup diagnostics", () => {
+  it("classifies invalid configuration without exposing the original error text", () => {
+    expect(getXrayStartupFailureReason("failed to decode config: secret endpoint details"))
+      .toBe("Xray rejected the generated VLESS configuration");
+  });
+
+  it("classifies local listener bind errors", () => {
+    expect(getXrayStartupFailureReason("failed to listen: bind: address already in use"))
+      .toBe("Xray could not bind its local SOCKS listener");
+  });
+
+  it("classifies missing runtime libraries", () => {
+    expect(getXrayStartupFailureReason("error while loading shared libraries"))
+      .toBe("Xray could not load a required runtime file");
+  });
+
+  it("does not return raw stderr for unknown startup failures", () => {
+    expect(getXrayStartupFailureReason("unexpected private endpoint or credential data"))
+      .toBe("Xray exited during startup with an unclassified diagnostic");
+  });
+});
 
 describe("Xray VLESS checker", () => {
   it("rejects non-HTTPS health-check URLs before starting subprocesses", async () => {
