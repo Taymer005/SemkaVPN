@@ -147,7 +147,7 @@ export function createStaticVlessArtifacts(
         uri: buildVlessLink(autoNode),
       },
     } : null,
-    subscription: fastest ? snapshot.subscription : "",
+    subscription: autoNode ? snapshot.subscription : "",
   };
 }
 
