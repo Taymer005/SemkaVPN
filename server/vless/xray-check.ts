@@ -17,8 +17,14 @@ export type XrayCheckOptions = {
   xrayBinary?: string;
   curlBinary?: string;
   probeUrl?: string;
+  probeUrls?: readonly string[];
   timeoutMs?: number;
 };
+
+const DEFAULT_PROBE_URLS = [
+  "https://www.gstatic.com/generate_204",
+  "https://cp.cloudflare.com/generate_204",
+] as const;
 
 function reserveLocalPort(): Promise<number> {
   return new Promise((resolve, reject) => {
@@ -51,7 +57,7 @@ export function createXrayConfig(node: VlessNode, socksPort: number): Record<str
   if (node.network === "grpc") streamSettings.grpcSettings = { serviceName: node.serviceName, multiMode: false };
   return {
     log: { loglevel: "warning" },
-    inbounds: [{ listen: "127.0.0.1", port: socksPort, protocol: "socks", settings: { auth: "noauth", udp: false } }],
+    inbounds: [{ tag: "socks-in", listen: "127.0.0.1", port: socksPort, protocol: "socks", settings: { auth: "noauth", udp: false } }],
     outbounds: [
       {
         protocol: "vless",
@@ -66,8 +72,11 @@ export function createXrayConfig(node: VlessNode, socksPort: number): Record<str
         },
         streamSettings,
       },
-      { protocol: "freedom", tag: "direct", settings: {} },
     ],
+    routing: {
+      domainStrategy: "AsIs",
+      rules: [{ type: "field", inboundTag: ["socks-in"], outboundTag: "proxy" }],
+    },
   };
 }
 
@@ -177,7 +186,15 @@ export function getXrayStartupFailureReason(stderr: string): string {
 }
 
 export async function checkVlessWithXray(node: VlessNode, options: XrayCheckOptions = {}): Promise<XrayCheckResult> {
-  const probeUrl = options.probeUrl ?? "https://www.gstatic.com/generate_204";
+  const probeUrls = options.probeUrls?.length
+    ? [...options.probeUrls]
+    : options.probeUrl
+      ? [options.probeUrl]
+      : [...DEFAULT_PROBE_URLS];
+  const probeUrl = probeUrls[0] ?? DEFAULT_PROBE_URLS[0];
+  if (probeUrls.length > 4) {
+    return { status: "failed", reason: "Xray verification supports no more than four HTTPS probe targets", probeUrl };
+  }
   const nodeErrors = validateVlessNode(node);
   if (nodeErrors.length > 0) {
     return { status: "failed", reason: `Invalid VLESS node: ${nodeErrors.join("; ")}`, probeUrl };
@@ -186,16 +203,18 @@ export async function checkVlessWithXray(node: VlessNode, options: XrayCheckOpti
   if (isIP(address) === 0 || !isPublicIpAddress(address)) {
     return { status: "failed", reason: "Xray verification requires a validated public IP; hostname resolution is not allowed", probeUrl };
   }
-  try {
-    const target = new URL(probeUrl);
-    const probeAddress = normalizeVlessAddress(target.hostname);
-    const localProbe = probeAddress === "localhost" || probeAddress.endsWith(".localhost") ||
-      (isIP(probeAddress) !== 0 && !isPublicIpAddress(probeAddress));
-    if (target.protocol !== "https:" || target.username || target.password || target.hash || localProbe) {
-      return { status: "failed", reason: "The Xray health-check target must be a public HTTPS URL without credentials, fragments, or local addresses", probeUrl };
+  for (const candidateUrl of probeUrls) {
+    try {
+      const target = new URL(candidateUrl);
+      const probeAddress = normalizeVlessAddress(target.hostname);
+      const localProbe = probeAddress === "localhost" || probeAddress.endsWith(".localhost") ||
+        (isIP(probeAddress) !== 0 && !isPublicIpAddress(probeAddress));
+      if (target.protocol !== "https:" || target.username || target.password || target.hash || localProbe) {
+        return { status: "failed", reason: "The Xray health-check targets must be public HTTPS URLs without credentials, fragments, or local addresses", probeUrl };
+      }
+    } catch {
+      return { status: "failed", reason: "An Xray health-check target URL is invalid", probeUrl };
     }
-  } catch {
-    return { status: "failed", reason: "The Xray health-check target URL is invalid", probeUrl };
   }
   const timeoutMs = Math.min(60_000, Math.max(1_000, options.timeoutMs ?? 15_000));
   const xrayBinary = options.xrayBinary ?? (process.env.SEMKAVPN_XRAY_BINARY?.trim() || "xray");
@@ -247,22 +266,52 @@ export async function checkVlessWithXray(node: VlessNode, options: XrayCheckOpti
     });
     if (xray.exitCode !== null) return { status: "failed", reason: getXrayStartupFailureReason(xrayStderr), probeUrl };
     await waitForTcpPort(socksPort, timeoutMs);
-    curl = spawn(curlBinary, ["--fail", "--silent", "--show-error", "--max-time", String(Math.ceil(timeoutMs / 1000)), "--socks5-hostname", `127.0.0.1:${socksPort}`, probeUrl], { stdio: "ignore" });
-    const startedAt = Date.now();
-    const result = await waitForExit(curl, timeoutMs);
-    if (result.error?.message.includes("ENOENT")) {
-      return { status: "unverified", reason: "curl binary is unavailable; no VLESS connection was verified", probeUrl };
+    const probeLatencies: number[] = [];
+    for (const targetUrl of probeUrls) {
+      let responseStatus = "";
+      curl = spawn(curlBinary, [
+        "--fail",
+        "--silent",
+        "--show-error",
+        "--max-time",
+        String(Math.ceil(timeoutMs / 1000)),
+        "--socks5-hostname",
+        `127.0.0.1:${socksPort}`,
+        "--output",
+        "/dev/null",
+        "--write-out",
+        "%{http_code}",
+        targetUrl,
+      ], { stdio: ["ignore", "pipe", "ignore"] });
+      curl.stdout?.on("data", (chunk: Buffer | string) => {
+        if (responseStatus.length < 16) responseStatus += String(chunk).slice(0, 16 - responseStatus.length);
+      });
+      const startedAt = Date.now();
+      const result = await waitForExit(curl, timeoutMs);
+      if (result.error?.message.includes("ENOENT")) {
+        return { status: "unverified", reason: "curl binary is unavailable; no VLESS connection was verified", probeUrl };
+      }
+      if (result.error) {
+        return { status: "failed", reason: "Unable to start the HTTPS probe process", probeUrl };
+      }
+      if (result.timedOut) {
+        return { status: "failed", reason: "HTTPS probe timed out through Xray", probeUrl };
+      }
+      if (result.code !== 0) {
+        return { status: "failed", reason: "HTTPS probe failed through Xray; the node is not marked working", probeUrl };
+      }
+      if (responseStatus.trim() !== "204") {
+        return { status: "failed", reason: "HTTPS probe returned an unexpected HTTP status through Xray", probeUrl };
+      }
+      probeLatencies.push(Date.now() - startedAt);
     }
-    if (result.error) {
-      return { status: "failed", reason: "Unable to start the HTTPS probe process", probeUrl };
-    }
-    if (result.timedOut) {
-      return { status: "failed", reason: "HTTPS probe timed out through Xray", probeUrl };
-    }
-    if (result.code === 0) {
-      return { status: "verified", reason: "HTTPS probe completed through a running Xray VLESS outbound", probeUrl, latencyMs: Date.now() - startedAt };
-    }
-    return { status: "failed", reason: "HTTPS probe failed through Xray; the node is not marked working", probeUrl };
+    const latencyMs = Math.round(probeLatencies.reduce((sum, latency) => sum + latency, 0) / probeLatencies.length);
+    return {
+      status: "verified",
+      reason: `All ${probeUrls.length} independent HTTPS 204 probes completed through the Xray VLESS outbound`,
+      probeUrl,
+      latencyMs,
+    };
   } catch (error) {
     const message = error instanceof Error ? error.message : "Unknown Xray execution error";
     if (message.includes("ENOENT")) return { status: "unverified", reason: "Xray or curl binary is unavailable; no VLESS connection was verified", probeUrl };

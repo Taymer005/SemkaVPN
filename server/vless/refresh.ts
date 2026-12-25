@@ -348,6 +348,9 @@ export async function refreshVlessPool(
         sourceId: node.sourceId,
         node: {
           ...node,
+          // Publish the exact IP that passed the Xray probe. Keep the original
+          // SNI/WS Host separately so TLS and virtual-host routing remain intact.
+          address: probeAddress,
           country,
           healthy: true as const,
           verified: true as const,

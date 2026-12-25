@@ -42,6 +42,7 @@ describe("Xray VLESS config builder", () => {
   it("uses the current flat VLESS outbound settings schema", () => {
     const config = createXrayConfig(node, 1080);
     const outbounds = config.outbounds as Array<{ settings: Record<string, unknown>; streamSettings: Record<string, unknown> }>;
+    expect(outbounds).toHaveLength(1);
     expect(outbounds[0].settings).toEqual({
       address: node.address,
       port: node.port,
@@ -56,7 +57,10 @@ describe("Xray VLESS config builder", () => {
       tlsSettings: { serverName: node.tlsServerName, allowInsecure: false, fingerprint: "chrome" },
       wsSettings: { path: "/edge", headers: { Host: node.wsHost } },
     });
-    expect(outbounds[1]).toEqual({ protocol: "freedom", tag: "direct", settings: {} });
+    expect(config.routing).toEqual({
+      domainStrategy: "AsIs",
+      rules: [{ type: "field", inboundTag: ["socks-in"], outboundTag: "proxy" }],
+    });
   });
 
   it("places REALITY Vision flow in VLESS outbound settings", () => {

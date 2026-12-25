@@ -117,8 +117,8 @@ describe("hourly VLESS pool refresh", () => {
     expect(result.verifiedCount).toBe(0);
   });
 
-  it("pins the Xray probe to the geolocated IP but preserves the source hostname for HAPP", async () => {
-    const payload = "vless://" + uuid + "@node.example:443?type=tcp&security=none#Pinned";
+  it("publishes the exact probed IP while retaining the original TLS SNI and WebSocket Host", async () => {
+    const payload = "vless://" + uuid + "@node.example:443?type=ws&security=tls&sni=front.example&host=origin.example&path=%2Fedge#Pinned";
     let probedAddress = "";
     const result = await refreshVlessPool(sources, {
       fetchImpl: async () => new Response(payload, { status: 200 }),
@@ -126,14 +126,20 @@ describe("hourly VLESS pool refresh", () => {
       geolocate: async () => ({ country: "DE", address: "203.0.113.8" }),
       checkNode: async (node) => {
         probedAddress = node.address;
+        expect(node.tlsServerName).toBe("front.example");
+        expect(node.wsHost).toBe("origin.example");
         return { status: "verified", reason: "test", probeUrl: "https://probe.example/", latencyMs: 21 };
       },
     });
     // 203.0.113.0/24 is reserved and never accepted by the real GeoIP layer;
-    // this fixture only proves that the refresh pipeline passes through its supplied pin.
+    // this fixture only proves that the refresh pipeline publishes its supplied pin.
     expect(probedAddress).toBe("203.0.113.8");
-    expect(result.servers[0].address).toBe("node.example");
-    expect(Buffer.from(result.subscription, "base64").toString("utf8")).toContain("@node.example:443");
+    expect(result.servers[0].address).toBe("203.0.113.8");
+    const subscriptionText = Buffer.from(result.subscription, "base64").toString("utf8");
+    expect(subscriptionText).toContain("@203.0.113.8:443");
+    expect(subscriptionText).toContain("sni=front.example");
+    expect(subscriptionText).toContain("host=origin.example");
+    expect(subscriptionText).not.toContain("@node.example:443");
   });
 
   it("keeps the Russia and Belarus block mandatory even when extra regions are denied", async () => {
