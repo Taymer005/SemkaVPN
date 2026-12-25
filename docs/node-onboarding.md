@@ -14,6 +14,10 @@ Before registering a node, the operator must confirm all of the following:
 
 A public SemkaVPN subscription exposes its VLESS credentials to every subscriber. Do not register a personal/private node or a node whose operator has not agreed to public distribution.
 
+## Volunteer server contributions
+
+Operators who want to contribute a node can open the [Volunteer VLESS server form](../.github/ISSUE_TEMPLATE/volunteer-vless-server.yml). The public form collects the operator's authority, consent scope, region, general connection type, evidence URLs, and capacity limits. It deliberately does not collect hostnames, IP addresses, VLESS URIs, UUIDs, Reality keys, or private subscription links. A maintainer reviews the public evidence first; accepted operators receive a private onboarding path for the credentials. Submitting the form does not automatically add or publish a server.
+
 ## Register through the protected admin page
 
 1. Run the backend with **SEMKAVPN_VLESS_REGISTRY_FILE** configured on a persistent volume.
