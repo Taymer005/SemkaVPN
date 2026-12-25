@@ -168,7 +168,7 @@ export async function checkVlessWithXray(node: VlessNode, options: XrayCheckOpti
     return { status: "failed", reason: "The Xray health-check target URL is invalid", probeUrl };
   }
   const timeoutMs = Math.min(60_000, Math.max(1_000, options.timeoutMs ?? 15_000));
-  const xrayBinary = options.xrayBinary ?? process.env.SEMKAVPN_XRAY_BINARY?.trim() || "xray";
+  const xrayBinary = options.xrayBinary ?? (process.env.SEMKAVPN_XRAY_BINARY?.trim() || "xray");
   const curlBinary = options.curlBinary ?? "curl";
   const tempDir = await mkdtemp(join(tmpdir(), "semkavpn-xray-"));
   const configPath = join(tempDir, "config.json");
