@@ -41,7 +41,7 @@ describe("static artifact subscription validation", () => {
     await rm(output, { recursive: true, force: true });
   });
 
-  async function writeArtifacts(automaticUri = buildVlessLink(node)) {
+  async function writeArtifacts(automaticUri = buildVlessLink(node), subscription = buildSubscription([node])) {
     const metadata = {
       id: node.id,
       label: node.label,
@@ -63,13 +63,19 @@ describe("static artifact subscription validation", () => {
         checkedAt: node.checkedAt,
         server: { ...metadata, uri: automaticUri },
       }), "utf8"),
-      writeFile(join(output, "sub", "auto.txt"), buildSubscription([node]), "utf8"),
+      writeFile(join(output, "sub", "auto.txt"), subscription, "utf8"),
     ]);
   }
 
   it("accepts a non-empty canonical base64 subscription and its fastest link", async () => {
     await writeArtifacts();
     expect(validateStaticArtifacts(output, "/SemkaVPN/")).toMatchObject({ base: "/SemkaVPN/", verifiedCount: 1, stale: false });
+  });
+
+  it("rejects a subscription that does not request hourly HAPP updates", async () => {
+    const legacy = Buffer.from(buildVlessLink(node), "utf8").toString("base64");
+    await writeArtifacts(buildVlessLink(node), legacy);
+    expect(() => validateStaticArtifacts(output, "/SemkaVPN/")).toThrow("one-hour profile update interval");
   });
 
   it("rejects a subscription whose first link is not the fastest node", async () => {
