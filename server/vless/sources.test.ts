@@ -39,6 +39,41 @@ describe("VLESS source registry", () => {
     expect(fetchCalls).toBe(0);
   });
 
+  it("imports the three additional public-share feeds as VLESS-only candidates", async () => {
+    const sourceIds = [
+      "au1rxx-free-vpn-subscriptions",
+      "nodesradar-free-vless",
+      "foxdetector-free-vless",
+    ] as const;
+    const uri = "vless://44444444-4444-4444-8444-444444444444@vpn.example.com:443?type=tcp&security=tls&sni=vpn.example.com#DE";
+    const mixed = Buffer.from(uri + "\\n" + "vmess://eyJhZGQiOiJleGFtcGxlLmNvbSJ9").toString("base64");
+
+    for (const sourceId of sourceIds) {
+      const source = researchedSources.find((item) => item.id === sourceId);
+      expect(source).toBeDefined();
+      if (!source) throw new Error(`Public-share source missing: ${sourceId}`);
+
+      expect(source.permissionGranted).toBe(true);
+      expect(source.publicAccessGranted).toBe(true);
+      expect(source.publicAccessBasis).toBe("publisher-public-share");
+      expect(source.requireTlsOrReality).toBe(true);
+      expect(source.rightsEvidenceUrl).toMatch(/^https:\\/\\//);
+      expect(source.publicAccessEvidenceUrl).toMatch(/^https:\\/\\//);
+
+      let fetchCalls = 0;
+      const result = await fetchApprovedVlessSource(source, async () => {
+        fetchCalls += 1;
+        return response(mixed);
+      }, publicResolve);
+
+      expect(result.fetched).toBe(true);
+      expect(result.nodes).toHaveLength(1);
+      expect(result.nodes[0].address).toBe("vpn.example.com");
+      expect(result.nodes[0].security).toBe("tls");
+      expect(fetchCalls).toBe(1);
+    }
+  });
+
   it("keeps researched third-party sources disabled until permission is granted", async () => {
     const result = await fetchApprovedVlessSource(researchedSources[0], async () => response("vless://unused"));
     expect(result.fetched).toBe(false);
