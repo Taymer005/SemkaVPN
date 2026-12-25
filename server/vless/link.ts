@@ -107,7 +107,15 @@ export function validateVlessNode(node: VlessNode): string[] {
 export function buildVlessLink(node: VlessNode): string {
   const errors = validateVlessNode(node);
   if (errors.length) throw new Error(errors.join("; "));
-  const params = new URLSearchParams({ type: node.network, security: node.security, encryption: "none", fp: node.fingerprint ?? "" });
+  // Keep the published HAPP profile identical to the Xray verifier:
+  // TLS probes use Chrome uTLS when the source does not specify a fingerprint.
+  const defaultFingerprint = node.security === "tls" ? "chrome" : "";
+  const params = new URLSearchParams({
+    type: node.network,
+    security: node.security,
+    encryption: "none",
+    fp: node.fingerprint ?? defaultFingerprint,
+  });
   if ((node.security === "tls" || node.security === "reality") && node.tlsServerName) params.set("sni", node.tlsServerName);
   if (node.network === "ws") {
     const host = node.wsHost ?? node.tlsServerName;
