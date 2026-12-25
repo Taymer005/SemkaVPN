@@ -43,10 +43,13 @@ describe("hourly VLESS pool refresh", () => {
     expect(result.fastest?.latencyMs).toBe(24);
     expect(result.subscription.length).toBeGreaterThan(0);
     const entries = Buffer.from(result.subscription, "base64").toString("utf8").split("\n");
-    expect(entries[0]).toBe("#profile-update-interval: 1");
+    expect(entries[0]).toBe("#profile-title: SemkaVPN");
+    expect(entries[1]).toBe("#profile-update-interval: 1");
     const links = entries.filter((entry) => entry.startsWith("vless://"));
-    expect(links).toHaveLength(2);
+    expect(links).toHaveLength(3);
+    expect(decodeURIComponent(new URL(links[0]).hash.slice(1))).toBe("SemkaVPN - Auto");
     expect(links[0]).toContain("fast.example");
+    expect(decodeURIComponent(new URL(links[1]).hash.slice(1))).toBe("SemkaVPN - #Германия #1");
     expect(links.every((link) => link.startsWith("vless://"))).toBe(true);
   });
 

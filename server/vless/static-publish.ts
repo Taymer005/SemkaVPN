@@ -1,4 +1,4 @@
-import { buildVlessLink } from "./link";
+import { buildVlessLink, getSemkaVpnAutoNode, renameVlessServersByCountry } from "./link";
 import { isValidVlessPoolSnapshot } from "./persistence";
 import type { VlessPoolSnapshot, VlessSourceDiagnostic } from "./refresh";
 
@@ -98,7 +98,7 @@ export function createStaticVlessArtifacts(
   // A stale snapshot is diagnostic data only. Never expose its old URI or
   // subscription credentials as a currently usable public configuration.
   const publishable = !stale;
-  const fastest = publishable ? snapshot.fastest : null;
+  const autoNode = publishable ? getSemkaVpnAutoNode(snapshot.servers) : null;
   const publicNode = (node: NonNullable<VlessPoolSnapshot["fastest"]>) => ({
     id: node.id,
     label: node.label,
@@ -132,19 +132,19 @@ export function createStaticVlessArtifacts(
       lastKnownRegisteredVerifiedCount: snapshot.registeredVerifiedCount ?? 0,
       registeredDiagnostics: snapshot.registeredDiagnostics ?? [],
       lastError,
-      fastest: fastest ? publicNode(fastest) : null,
-      servers: publishable ? snapshot.servers.map((node) => ({
+      fastest: autoNode ? publicNode(autoNode) : null,
+      servers: publishable ? renameVlessServersByCountry(snapshot.servers).map((node) => ({
         ...publicNode(node),
         sourceId: node.sourceId,
         checkedAt: node.checkedAt,
       })) : [],
     },
-    auto: fastest ? {
+    auto: autoNode ? {
       selection: "fastest-verified",
       checkedAt: snapshot.checkedAt,
       server: {
-        ...publicNode(fastest),
-        uri: buildVlessLink(fastest),
+        ...publicNode(autoNode),
+        uri: buildVlessLink(autoNode),
       },
     } : null,
     subscription: fastest ? snapshot.subscription : "",

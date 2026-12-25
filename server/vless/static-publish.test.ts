@@ -51,9 +51,12 @@ describe("static VLESS artifacts", () => {
     expect(result.status.lastKnownVerifiedCount).toBe(1);
     expect(result.status.nextRefreshAt).toBe("2026-12-23T01:05:00.000Z");
     expect(result.status.snapshotAgeMs).toBe(300000);
-    expect(result.status.fastest).toMatchObject({ label: "Approved node", country: "DE", latencyMs: 32 });
+    expect(result.status.fastest).toMatchObject({ label: "SemkaVPN - Auto", country: "DE", latencyMs: 32 });
+    expect(result.status.servers[0].label).toBe("SemkaVPN - #Германия #1");
+    expect(result.auto?.server.label).toBe("SemkaVPN - Auto");
     expect(JSON.stringify(result.status)).not.toContain(node.uuid);
     expect(result.auto?.server.uri).toContain(node.uuid);
+    expect(decodeURIComponent(new URL(result.auto!.server.uri).hash.slice(1))).toBe("SemkaVPN - Auto");
     expect(result.subscription).toBe(subscription);
   });
 

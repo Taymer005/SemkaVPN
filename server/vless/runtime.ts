@@ -1,6 +1,6 @@
 import { vlessNodeKey } from "./ingest";
 import { isPublicIpAddress } from "./geo";
-import { buildSubscription, buildVlessLink, validateVlessNode } from "./link";
+import { buildSubscription, buildVlessLink, getSemkaVpnAutoNode, renameVlessServersByCountry, validateVlessNode } from "./link";
 import { createVlessPoolStore, type VlessPoolStore } from "./persistence";
 import { refreshVlessPool, type VerifiedVlessNode, type VlessPoolSnapshot } from "./refresh";
 import type { RegisteredServerDiagnostic } from "./registry-check";
@@ -331,6 +331,7 @@ export function getVlessRuntimeStatus() {
     ? Date.now() - lastSuccessfulCheckedAtMs
     : null;
   const diagnosticPool = fresh ? currentPool : lastSuccessfulPool;
+  const autoNode = fresh ? getSemkaVpnAutoNode(currentPool.servers) : null;
   return {
     checkedAt: currentPool.checkedAt || null,
     snapshotAgeMs,
@@ -358,14 +359,14 @@ export function getVlessRuntimeStatus() {
     registeredVerifiedCount: fresh ? currentPool.registeredVerifiedCount ?? 0 : 0,
     registeredDiagnostics: fresh ? currentPool.registeredDiagnostics ?? [] : diagnosticPool?.registeredDiagnostics ?? [],
     lastError,
-    fastest: fresh && currentPool.fastest ? {
-      id: currentPool.fastest.id,
-      label: currentPool.fastest.label,
-      address: currentPool.fastest.address,
-      country: currentPool.fastest.country,
-      latencyMs: currentPool.fastest.latencyMs,
+    fastest: autoNode ? {
+      id: autoNode.id,
+      label: autoNode.label,
+      address: autoNode.address,
+      country: autoNode.country ?? "XX",
+      latencyMs: autoNode.latencyMs ?? 0,
     } : null,
-    servers: fresh ? currentPool.servers.map((node) => ({
+    servers: fresh ? renameVlessServersByCountry(currentPool.servers).map((node) => ({
       id: node.id,
       label: node.label,
       address: node.address,
@@ -379,7 +380,7 @@ export function getVlessRuntimeStatus() {
 
 export function getVlessAutoServer() {
   if (!isCurrentPoolFresh()) return null;
-  const node = currentPool.fastest;
+  const node = getSemkaVpnAutoNode(currentPool.servers);
   if (!node) return null;
   return {
     selection: "fastest-verified",

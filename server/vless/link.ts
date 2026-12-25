@@ -9,6 +9,8 @@ export type VlessNode = {
   network: "tcp" | "ws" | "grpc";
   security: "none" | "tls" | "reality";
   healthy: boolean;
+  country?: string;
+  latencyMs?: number;
   tlsServerName?: string;
   /** WebSocket HTTP Host header; intentionally independent from TLS SNI. */
   wsHost?: string;
@@ -34,7 +36,45 @@ export function isValidVlessId(value: string): boolean {
 const HOST_RE = /^(?=.{1,253}$)[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?$/i;
 
 export const HAPP_PROFILE_UPDATE_INTERVAL_HOURS = 1;
+export const HAPP_PROFILE_TITLE_DIRECTIVE = "#profile-title: SemkaVPN";
 export const HAPP_PROFILE_UPDATE_DIRECTIVE = `#profile-update-interval: ${HAPP_PROFILE_UPDATE_INTERVAL_HOURS}`;
+export const SEMKAVPN_AUTO_NODE_LABEL = "SemkaVPN - Auto";
+
+function displayCountryName(country?: string): string {
+  const code = (country ?? "").toUpperCase();
+  if (!/^[A-Z]{2}$/.test(code)) return "Unknown";
+  try {
+    return new Intl.DisplayNames(["ru"], { type: "region" }).of(code) ?? code;
+  } catch {
+    return code;
+  }
+}
+
+/** Return valid healthy nodes sorted by measured latency and named per country. */
+export function renameVlessServersByCountry<T extends VlessNode>(nodes: readonly T[]): T[] {
+  const ordered = nodes
+    .filter((node) => node.healthy && validateVlessNode(node).length === 0)
+    .map((node, index) => ({ node, index }))
+    .sort((a, b) => {
+      const aLatency = typeof a.node.latencyMs === "number" && Number.isFinite(a.node.latencyMs) ? a.node.latencyMs : Number.POSITIVE_INFINITY;
+      const bLatency = typeof b.node.latencyMs === "number" && Number.isFinite(b.node.latencyMs) ? b.node.latencyMs : Number.POSITIVE_INFINITY;
+      return aLatency - bLatency || a.index - b.index;
+    });
+  const counts = new Map<string, number>();
+  return ordered.map(({ node }) => {
+    const countryCode = /^[A-Z]{2}$/.test((node.country ?? "").toUpperCase()) ? (node.country ?? "").toUpperCase() : "XX";
+    const number = (counts.get(countryCode) ?? 0) + 1;
+    counts.set(countryCode, number);
+    const countryName = countryCode === "XX" ? "Unknown" : displayCountryName(countryCode);
+    return { ...node, label: `SemkaVPN - #${countryName} #${number}` } as T;
+  });
+}
+
+/** A stable alias for the fastest node; its URI changes on each pool refresh. */
+export function getSemkaVpnAutoNode<T extends VlessNode>(nodes: readonly T[]): T | null {
+  const fastest = renameVlessServersByCountry(nodes)[0];
+  return fastest ? ({ ...fastest, label: SEMKAVPN_AUTO_NODE_LABEL } as T) : null;
+}
 
 export function normalizeVlessAddress(address: string): string {
   const trimmed = address.trim();
@@ -83,9 +123,12 @@ export function buildVlessLink(node: VlessNode): string {
 }
 
 export function buildSubscription(nodes: VlessNode[]): string {
-  const links = nodes.filter((node) => node.healthy && validateVlessNode(node).length === 0).map(buildVlessLink);
-  if (links.length === 0) return "";
-  return Buffer.from([HAPP_PROFILE_UPDATE_DIRECTIVE, ...links].join("\n"), "utf8").toString("base64");
+  const namedNodes = renameVlessServersByCountry(nodes);
+  if (namedNodes.length === 0) return "";
+  const autoNode = getSemkaVpnAutoNode(namedNodes);
+  if (!autoNode) return "";
+  const links = [buildVlessLink(autoNode), ...namedNodes.map(buildVlessLink)];
+  return Buffer.from([HAPP_PROFILE_TITLE_DIRECTIVE, HAPP_PROFILE_UPDATE_DIRECTIVE, ...links].join("\n"), "utf8").toString("base64");
 }
 
 export function decodeSubscription(subscription: string): string[] {
