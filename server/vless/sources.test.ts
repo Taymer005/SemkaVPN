@@ -46,7 +46,7 @@ describe("VLESS source registry", () => {
       "foxdetector-free-vless",
     ] as const;
     const uri = "vless://44444444-4444-4444-8444-444444444444@vpn.example.com:443?type=tcp&security=tls&sni=vpn.example.com#DE";
-    const mixed = Buffer.from(uri + "\\n" + "vmess://eyJhZGQiOiJleGFtcGxlLmNvbSJ9").toString("base64");
+    const mixed = Buffer.from(uri + "\n" + "vmess://eyJhZGQiOiJleGFtcGxlLmNvbSJ9").toString("base64");
 
     for (const sourceId of sourceIds) {
       const source = researchedSources.find((item) => item.id === sourceId);
