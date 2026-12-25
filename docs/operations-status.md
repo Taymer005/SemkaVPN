@@ -19,7 +19,7 @@
 ## Source and permission status
 
 - Researched third-party source candidates remain disabled. Feed code/data licenses and public raw URLs do not establish endpoint-level redistribution and server-operator public-access permission.
-- Current provider-page audit found no official public VLESS feed with redistribution permission. VLESS.io exposes account-based service access; MeduzaVPN FREE advertises its ULTRA protocol rather than VLESS; Veli VPN is a client, not a server operator.
+- Current provider-page audit found no official public VLESS feed with redistribution permission. VLESS.io exposes account-based service access; MeduzaVPN FREE advertises its ULTRA protocol rather than VLESS; Veli VPN is a client, not a server operator. OpenTunnel and ClaudeSSH issue personal VLESS accounts that are not authorized for SemkaVPN redistribution; Simafri explicitly excludes VPN/proxy relays; VPSFree.io advertises personal WireGuard/OpenVPN use but no public VLESS redistribution permission.
 - No approved own/volunteer server has been registered.
 - Feed redistribution, server public-access, and active-check permissions remain separate requirements.
 
@@ -37,6 +37,7 @@
 - Public HAPP subscription: **not available** until at least one approved node passes the real Xray check.
 - Production backend deployment: **not configured/verified**.
 - GitHub Pages deployment: **not confirmed enabled**.
+- Newly found free VPS/VLESS offers accepted into the shared pool: **0** (none has both public redistribution permission and end-user server access authorization).
 - Paid VPS, domains, provider APIs or automatic billing created by this code: **none**.
 
 The runtime does not fabricate nodes. Feed-owner redistribution permission, server-operator public-access permission, and successful Xray verification are separate requirements. A running backend with persistent storage is needed for continuous API availability and admin history; the scheduled Pages-only path can publish snapshots without a continuously running backend. GitHub Actions/Pages alone do not provide a VLESS tunnel.
