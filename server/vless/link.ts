@@ -21,6 +21,9 @@ export type VlessNode = {
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const HOST_RE = /^(?=.{1,253}$)[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?$/i;
 
+export const HAPP_PROFILE_UPDATE_INTERVAL_HOURS = 1;
+export const HAPP_PROFILE_UPDATE_DIRECTIVE = `#profile-update-interval: ${HAPP_PROFILE_UPDATE_INTERVAL_HOURS}`;
+
 export function normalizeVlessAddress(address: string): string {
   const trimmed = address.trim();
   return trimmed.startsWith("[") && trimmed.endsWith("]") ? trimmed.slice(1, -1) : trimmed;
@@ -63,7 +66,8 @@ export function buildVlessLink(node: VlessNode): string {
 
 export function buildSubscription(nodes: VlessNode[]): string {
   const links = nodes.filter((node) => node.healthy && validateVlessNode(node).length === 0).map(buildVlessLink);
-  return Buffer.from(links.join("\n"), "utf8").toString("base64");
+  if (links.length === 0) return "";
+  return Buffer.from([HAPP_PROFILE_UPDATE_DIRECTIVE, ...links].join("\n"), "utf8").toString("base64");
 }
 
 export function decodeSubscription(subscription: string): string[] {
