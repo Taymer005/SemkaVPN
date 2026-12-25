@@ -58,6 +58,9 @@ describe("static VLESS artifacts", () => {
     expect(result.auto?.server.uri).toContain(node.uuid);
     expect(decodeURIComponent(new URL(result.auto!.server.uri).hash.slice(1))).toBe("SemkaVPN - Auto");
     expect(result.subscription).toBe(subscription);
+    const subscriptionLines = Buffer.from(result.subscription, "base64").toString("utf8").split("\n");
+    expect(subscriptionLines.filter((line) => line.startsWith("vless://"))).toHaveLength(1);
+    expect(decodeURIComponent(new URL(subscriptionLines[2]).hash.slice(1))).toBe("SemkaVPN - #Германия #1");
   });
 
   it("publishes an empty auto selection and subscription when no node is verified", () => {

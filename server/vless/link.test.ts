@@ -52,7 +52,7 @@ describe("VLESS configuration builder", () => {
   });
   it("excludes unhealthy nodes from subscriptions", () => {
     const output = Buffer.from(buildSubscription([base, { ...base, id: "bad", healthy: false }]), "base64").toString("utf8");
-    expect(output.split("\n")).toHaveLength(4);
+    expect(output.split("\n")).toHaveLength(3);
     expect(output.split("\n")[0]).toBe(HAPP_PROFILE_TITLE_DIRECTIVE);
     expect(output.split("\n")[1]).toBe(HAPP_PROFILE_UPDATE_DIRECTIVE);
     expect(output).toContain("vless://");
@@ -64,15 +64,14 @@ describe("VLESS configuration builder", () => {
       "Node security must be none, tls, or reality",
     ]));
     const output = Buffer.from(buildSubscription([base, invalid]), "base64").toString("utf8");
-    expect(output.split("\n")).toHaveLength(4);
+    expect(output.split("\n")).toHaveLength(3);
   });
   it("requests hourly subscription refresh in HAPP", () => {
     const decoded = decodeSubscription(buildSubscription([base]));
     expect(HAPP_PROFILE_UPDATE_INTERVAL_HOURS).toBe(1);
     expect(decoded[0]).toBe(HAPP_PROFILE_TITLE_DIRECTIVE);
     expect(decoded[1]).toBe("#profile-update-interval: 1");
-    expect(decodeURIComponent(new URL(decoded[2]).hash.slice(1))).toBe("SemkaVPN - Auto");
-    expect(decodeURIComponent(new URL(decoded[3]).hash.slice(1))).toBe("SemkaVPN - #Нидерланды #1");
+    expect(decodeURIComponent(new URL(decoded[2]).hash.slice(1))).toBe("SemkaVPN - #Нидерланды #1");
   });
 
   it("numbers each country independently after sorting nodes by measured latency", () => {
@@ -86,7 +85,6 @@ describe("VLESS configuration builder", () => {
     const labels = decoded.filter((line) => line.startsWith("vless://"))
       .map((line) => decodeURIComponent(new URL(line).hash.slice(1)));
     expect(labels).toEqual([
-      "SemkaVPN - Auto",
       "SemkaVPN - #Германия #1",
       "SemkaVPN - #Германия #2",
       "SemkaVPN - #Нидерланды #1",
@@ -104,7 +102,6 @@ describe("VLESS configuration builder", () => {
     expect(decodeSubscription(encoded)).toEqual([
       HAPP_PROFILE_TITLE_DIRECTIVE,
       HAPP_PROFILE_UPDATE_DIRECTIVE,
-      buildVlessLink({ ...base, label: "SemkaVPN - Auto" }),
       buildVlessLink({ ...base, label: "SemkaVPN - #Нидерланды #1" }),
     ]);
     expect(() => decodeSubscription("not-base64")).toThrow("canonical base64");

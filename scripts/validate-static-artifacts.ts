@@ -56,16 +56,15 @@ export function validateStaticArtifacts(
     if (entries.some((entry) => !entry.startsWith("vless://") && !entry.startsWith("#"))) {
       throw new Error("Subscription contains an unsupported entry");
     }
-    if (status.servers.length !== status.verifiedCount || links.length !== status.verifiedCount + 1) {
+    if (status.servers.length !== status.verifiedCount || links.length !== status.verifiedCount) {
       throw new Error("Verified metadata and subscription counts differ");
     }
     if (!automatic?.server?.uri?.startsWith("vless://")) throw new Error("Missing fastest VLESS URI");
-    if (links[0] !== automatic.server.uri) throw new Error("Fastest VLESS URI does not match subscription order");
-    const autoLabel = decodeURIComponent(new URL(links[0]).hash.slice(1));
-    if (autoLabel !== "SemkaVPN - Auto" || automatic.server.label !== "SemkaVPN - Auto") {
-      throw new Error("Missing SemkaVPN Auto entry");
-    }
-    const numberedLabels = links.slice(1).map((link) => decodeURIComponent(new URL(link).hash.slice(1)));
+    const normalizedFirst = links[0].split("#", 1)[0];
+    const normalizedFastest = automatic.server.uri.split("#", 1)[0];
+    if (normalizedFirst !== normalizedFastest) throw new Error("Fastest VLESS URI does not match subscription order");
+    if (automatic.server.label !== "SemkaVPN - Auto") throw new Error("Missing fastest-node dashboard alias");
+    const numberedLabels = links.map((link) => decodeURIComponent(new URL(link).hash.slice(1)));
     if (numberedLabels.some((label, index) => label !== status.servers[index]?.label)) {
       throw new Error("Country server labels do not match public status metadata");
     }

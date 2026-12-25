@@ -127,7 +127,7 @@ export function buildSubscription(nodes: VlessNode[]): string {
   if (namedNodes.length === 0) return "";
   const autoNode = getSemkaVpnAutoNode(namedNodes);
   if (!autoNode) return "";
-  const links = [buildVlessLink(autoNode), ...namedNodes.map(buildVlessLink)];
+  const links = namedNodes.map(buildVlessLink);
   return Buffer.from([HAPP_PROFILE_TITLE_DIRECTIVE, HAPP_PROFILE_UPDATE_DIRECTIVE, ...links].join("\n"), "utf8").toString("base64");
 }
 
