@@ -16,6 +16,29 @@ describe("VLESS source registry", () => {
     expect(source.rightsEvidenceUrl).toContain("DATA-TERMS.md");
   });
 
+  it("tracks the BIN Network pilot catalogue but never auto-fetches its VLESS entries", async () => {
+    const source = researchedSources.find((item) => item.id === "bin-network-vless-pilot");
+    expect(source).toBeDefined();
+    if (!source) throw new Error("BIN Network pilot source missing from source registry");
+
+    expect(source.permissionGranted).toBe(true);
+    expect(source.publicAccessGranted).toBe(false);
+    expect(source.url).toBe("https://raw.githubusercontent.com/BIN-Network/Free-VPN-Configs/main/catalog/vless.txt");
+    expect(source.rightsEvidenceUrl).toContain("DATA-LICENSE.md");
+    expect(source.trustWarning).toContain("pilot-only");
+
+    let fetchCalls = 0;
+    const result = await fetchApprovedVlessSource(source, async () => {
+      fetchCalls += 1;
+      return response("vless://must-not-be-fetched");
+    }, publicResolve);
+
+    expect(result.fetched).toBe(false);
+    expect(result.nodes).toHaveLength(0);
+    expect(result.reason).toContain("public access");
+    expect(fetchCalls).toBe(0);
+  });
+
   it("keeps researched third-party sources disabled until permission is granted", async () => {
     const result = await fetchApprovedVlessSource(researchedSources[0], async () => response("vless://unused"));
     expect(result.fetched).toBe(false);
