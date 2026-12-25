@@ -44,7 +44,10 @@ export function createXrayConfig(node: VlessNode, socksPort: number): Record<str
   if (node.security === "reality") {
     streamSettings.realitySettings = { serverName: node.tlsServerName, fingerprint: node.fingerprint ?? "chrome", publicKey: node.publicKey, shortId: node.shortId, spiderX: "/" };
   }
-  if (node.network === "ws") streamSettings.wsSettings = { path: node.path, headers: node.tlsServerName ? { Host: node.tlsServerName } : {} };
+  if (node.network === "ws") {
+    const host = node.wsHost ?? node.tlsServerName;
+    streamSettings.wsSettings = { path: node.path, headers: host ? { Host: host } : {} };
+  }
   if (node.network === "grpc") streamSettings.grpcSettings = { serviceName: node.serviceName, multiMode: false };
   return {
     log: { loglevel: "warning" },
