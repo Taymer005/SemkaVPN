@@ -5,6 +5,17 @@ const response = (body: string, init: ResponseInit = {}) => new Response(body, {
 const publicResolve = async () => ["1.1.1.1"];
 
 describe("VLESS source registry", () => {
+  it("tracks the current FastNodes VLESS output path but keeps the feed disabled", () => {
+    const source = researchedSources.find((item) => item.id === "fastnodes-vless");
+    expect(source).toBeDefined();
+    if (!source) throw new Error("FastNodes source missing from source registry");
+
+    expect(source.url).toBe("https://raw.githubusercontent.com/rtwo2/FastNodes/outputs/sub/protocols/vless.txt");
+    expect(source.permissionGranted).toBe(false);
+    expect(source.publicAccessGranted).toBe(false);
+    expect(source.rightsEvidenceUrl).toContain("DATA-TERMS.md");
+  });
+
   it("keeps researched third-party sources disabled until permission is granted", async () => {
     const result = await fetchApprovedVlessSource(researchedSources[0], async () => response("vless://unused"));
     expect(result.fetched).toBe(false);
