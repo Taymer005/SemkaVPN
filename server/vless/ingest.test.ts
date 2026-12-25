@@ -23,6 +23,17 @@ describe("VLESS source ingestion", () => {
     expect(result.nodes[0].tlsServerName).toBe("vpn.example.com");
   });
 
+  it("preserves WebSocket Host and TLS SNI as independent parameters", () => {
+    const splitHostUri = uri.replace("sni=vpn.example.com", "sni=tls-front.example&host=origin.example");
+    const result = parseVlessPayload(splitHostUri, source);
+    expect(result.nodes).toHaveLength(1);
+    expect(result.nodes[0].tlsServerName).toBe("tls-front.example");
+    expect(result.nodes[0].wsHost).toBe("origin.example");
+    const rebuilt = buildVlessLink(result.nodes[0]);
+    expect(rebuilt).toContain("sni=tls-front.example");
+    expect(rebuilt).toContain("host=origin.example");
+  });
+
   it("deduplicates equivalent nodes and blocks unapproved feeds", () => {
     expect(deduplicateVlessNodes([node("one"), node("two")])).toHaveLength(1);
     const blocked = parseVlessPayload(uri, { ...source, permissionGranted: false });
