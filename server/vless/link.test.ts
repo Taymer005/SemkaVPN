@@ -18,6 +18,10 @@ describe("VLESS configuration builder", () => {
     expect(uri).toContain("sni=tls-front.example");
     expect(uri).toContain("host=origin.example");
   });
+  it("rejects line breaks in the WebSocket Host header", () => {
+    expect(validateVlessNode({ ...base, wsHost: "origin.example\r\nInjected: true" }))
+      .toContain("WebSocket Host must not contain line breaks");
+  });
   it("supports printable custom VLESS identifiers shorter than 30 bytes", () => {
     const custom: VlessNode = { ...base, uuid: "client:slot@7" };
     expect(validateVlessNode(custom)).toEqual([]);
