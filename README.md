@@ -24,7 +24,7 @@ Five researched public feeds remain disabled for lack of feed-owner permission. 
  
 ### Approved own and volunteer servers
 
-Set `SEMKAVPN_VLESS_REGISTRY_FILE` on a persistent volume to enable the authenticated `/admin` registry. Admins can register own or volunteer servers with offline VLESS validation, record independent permission/public-access/active-check evidence, run authorized checks, inspect latency/uptime/history, and delete registrations. Registry files and admin responses do not expose credentials in logs or public status. The backend subscription merges currently verified registered servers with approved feeds; static Pages does not automatically receive the registry file. See [the production runbook](docs/production.md) and [release checklist](docs/release-checklist.md).
+Set `SEMKAVPN_VLESS_REGISTRY_FILE` on a persistent volume to enable the authenticated `/admin` registry. Admins can register own or volunteer servers with offline VLESS validation, record independent permission/public-access/active-check evidence, run authorized checks, inspect latency/uptime/history, and delete registrations. Registry files and admin responses do not expose credentials in logs or public status. The backend subscription merges currently verified registered servers with approved feeds. The Pages workflow can also load a valid registry export from the protected Actions secret SEMKAVPN_VLESS_REGISTRY_JSON, validate it in a temporary private file, and publish only verified nodes. See [node onboarding](docs/node-onboarding.md), [the production runbook](docs/production.md), and [release checklist](docs/release-checklist.md).
 
 ## VLESS user flow
 
