@@ -132,6 +132,20 @@ async function waitForTcpPort(port: number, timeoutMs: number): Promise<void> {
   throw lastError instanceof Error ? lastError : new Error("Xray SOCKS inbound did not become ready");
 }
 
+function getXrayStartupFailureReason(stderr: string): string {
+  const diagnostic = stderr.toLowerCase();
+  if (diagnostic.includes("unknown field") || diagnostic.includes("failed to build config") || diagnostic.includes("failed to load config") || diagnostic.includes("invalid config")) {
+    return "Xray rejected the generated VLESS configuration";
+  }
+  if (diagnostic.includes("permission denied") || diagnostic.includes("operation not permitted")) {
+    return "Xray executable permission was denied";
+  }
+  if (diagnostic.includes("no such file or directory")) {
+    return "Xray could not load a required runtime file";
+  }
+  return "Xray exited before the VLESS SOCKS listener became ready";
+}
+
 export async function checkVlessWithXray(node: VlessNode, options: XrayCheckOptions = {}): Promise<XrayCheckResult> {
   const probeUrl = options.probeUrl ?? "https://www.gstatic.com/generate_204";
   const nodeErrors = validateVlessNode(node);
@@ -154,16 +168,20 @@ export async function checkVlessWithXray(node: VlessNode, options: XrayCheckOpti
     return { status: "failed", reason: "The Xray health-check target URL is invalid", probeUrl };
   }
   const timeoutMs = Math.min(60_000, Math.max(1_000, options.timeoutMs ?? 15_000));
-  const xrayBinary = options.xrayBinary ?? "xray";
+  const xrayBinary = options.xrayBinary ?? process.env.SEMKAVPN_XRAY_BINARY?.trim() ?? "xray";
   const curlBinary = options.curlBinary ?? "curl";
   const tempDir = await mkdtemp(join(tmpdir(), "semkavpn-xray-"));
   const configPath = join(tempDir, "config.json");
   let xray: ReturnType<typeof spawn> | undefined;
   let curl: ReturnType<typeof spawn> | undefined;
+  let xrayStderr = "";
   try {
     const socksPort = await reserveLocalPort();
     await writeFile(configPath, JSON.stringify(xrayConfig(node, socksPort)), { encoding: "utf8", mode: 0o600 });
-    xray = spawn(xrayBinary, ["run", "-c", configPath], { stdio: "ignore" });
+    xray = spawn(xrayBinary, ["run", "-c", configPath], { stdio: ["ignore", "ignore", "pipe"] });
+    xray.stderr?.on("data", (chunk: Buffer | string) => {
+      if (xrayStderr.length < 4_096) xrayStderr += String(chunk).slice(0, 4_096 - xrayStderr.length);
+    });
     await new Promise<void>((resolve, reject) => {
       const timer = setTimeout(() => resolve(), 500);
       xray?.once("error", (error) => {
@@ -171,7 +189,7 @@ export async function checkVlessWithXray(node: VlessNode, options: XrayCheckOpti
         reject(error);
       });
     });
-    if (xray.exitCode !== null) return { status: "unverified", reason: "Xray exited before probe; no VLESS connection was verified", probeUrl };
+    if (xray.exitCode !== null) return { status: "failed", reason: getXrayStartupFailureReason(xrayStderr), probeUrl };
     await waitForTcpPort(socksPort, timeoutMs);
     curl = spawn(curlBinary, ["--fail", "--silent", "--show-error", "--max-time", String(Math.ceil(timeoutMs / 1000)), "--socks5-hostname", `127.0.0.1:${socksPort}`, probeUrl], { stdio: "ignore" });
     const startedAt = Date.now();
