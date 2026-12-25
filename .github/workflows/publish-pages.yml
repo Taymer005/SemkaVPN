@@ -66,51 +66,17 @@ jobs:
           VITE_SEMKAVPN_STATIC: "true"
           VITE_SEMKAVPN_BASE: ${{ steps.pages.outputs.base_path }}/
 
-      # Optional JSON export of the private registry file created by the protected
-      # backend /admin flow. It stays in the runner temp directory and is never
-      # copied into the public Pages artifact; only verified public VLESS links
-      # are emitted by the static publisher.
       - name: Prepare optional approved-node registry
         env:
           SEMKAVPN_VLESS_REGISTRY_JSON: ${{ secrets.SEMKAVPN_VLESS_REGISTRY_JSON }}
+          SEMKAVPN_VLESS_REGISTRY_FILE: ${{ runner.temp }}/semkavpn-vless-registry.json
         run: |
-          if [ -z "${SEMKAVPN_VLESS_REGISTRY_JSON}" ]; then
+          if [ -z "$SEMKAVPN_VLESS_REGISTRY_JSON" ]; then
             echo "No approved-node registry configured; refreshing approved feeds only."
             exit 0
           fi
-
-          export REGISTRY_FILE="$RUNNER_TEMP/semkavpn-vless-registry.json"
-          node --input-type=module <<'NODE'
-          import { writeFile } from "node:fs/promises";
-
-          const raw = process.env.SEMKAVPN_VLESS_REGISTRY_JSON ?? "";
-          let registry;
-          try {
-            registry = JSON.parse(raw);
-          } catch {
-            throw new Error("SEMKAVPN_VLESS_REGISTRY_JSON must contain valid JSON");
-          }
-
-          if (
-            !registry ||
-            typeof registry !== "object" ||
-            Array.isArray(registry) ||
-            registry.version !== 1 ||
-            !Array.isArray(registry.servers) ||
-            !Array.isArray(registry.history) ||
-            (registry.events !== undefined && !Array.isArray(registry.events))
-          ) {
-            throw new Error("SEMKAVPN_VLESS_REGISTRY_JSON has an unsupported registry shape");
-          }
-
-          await writeFile(
-            process.env.REGISTRY_FILE,
-            JSON.stringify(registry),
-            { encoding: "utf8", mode: 0o600, flag: "wx" },
-          );
-          console.log(`Prepared ${registry.servers.length} approved registry record(s).`);
-          NODE
-          echo "SEMKAVPN_VLESS_REGISTRY_FILE=$REGISTRY_FILE" >> "$GITHUB_ENV"
+          pnpm exec tsx scripts/prepare-pages-registry.ts
+          echo "SEMKAVPN_VLESS_REGISTRY_FILE=$SEMKAVPN_VLESS_REGISTRY_FILE" >> "$GITHUB_ENV"
 
       - name: Refresh and write public pool artifacts
         run: pnpm publish:static-vless
