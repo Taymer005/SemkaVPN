@@ -86,6 +86,30 @@ jobs:
           wait "$pid" || true
           trap - EXIT
 
+      - name: Install pinned Xray verifier for static feed checks
+        run: |
+          case "$(uname -m)" in
+            x86_64|amd64)
+              XRAY_ASSET="Xray-linux-64.zip"
+              XRAY_SHA="70d9c5eaee8950b117c1a00ee118ae1e65d3bfd4217c7447a4b37b0cb9d7d34e"
+              ;;
+            aarch64|arm64)
+              XRAY_ASSET="Xray-linux-arm64-v8a.zip"
+              XRAY_SHA="8285bb6947cd549abdee391ec022860bdf1230a410b4fc57bd2ecbedbe9c4bd6"
+              ;;
+            *)
+              echo "Unsupported runner architecture: $(uname -m)" >&2
+              exit 1
+              ;;
+          esac
+          mkdir -p "$RUNNER_TEMP/semkavpn-xray"
+          curl -fsSLo "$RUNNER_TEMP/xray.zip" "https://github.com/XTLS/Xray-core/releases/download/v26.12.22/$XRAY_ASSET"
+          echo "$XRAY_SHA  $RUNNER_TEMP/xray.zip" | sha256sum -c -
+          unzip -q "$RUNNER_TEMP/xray.zip" xray -d "$RUNNER_TEMP/semkavpn-xray"
+          chmod 0755 "$RUNNER_TEMP/semkavpn-xray/xray"
+          echo "$RUNNER_TEMP/semkavpn-xray" >> "$GITHUB_PATH"
+          "$RUNNER_TEMP/semkavpn-xray/xray" version
+
       - name: Validate GitHub Pages static output
         env:
           VITE_SEMKAVPN_STATIC: "true"
