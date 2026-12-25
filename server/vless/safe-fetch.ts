@@ -1,4 +1,29 @@
 import { isIP } from "node:net";
+
+type PinnedLookupOptions = number | { all?: boolean } | undefined;
+type PinnedLookupCallback = (
+  error: NodeJS.ErrnoException | null,
+  address: string | Array<{ address: string; family: number }>,
+  family?: number,
+) => void;
+
+/**
+ * Node 22 may invoke custom lookups with { all: true } (autoSelectFamily).
+ * In that case the callback must receive an array of { address, family } records,
+ * not the legacy single-address form. Keep this resolver pinned to one validated IP.
+ */
+export function createPinnedLookup(address: string) {
+  const family = isIP(address);
+  if (family === 0) throw new Error("Invalid pinned IP address");
+  return (_hostname: string, options: PinnedLookupOptions, callback: PinnedLookupCallback): void => {
+    if (typeof options === "object" && options !== null && options.all === true) {
+      callback(null, [{ address, family }]);
+      return;
+    }
+    callback(null, address, family);
+  };
+}
+
 import { resolveHostAddresses } from "./dns";
 import { request as httpsRequest } from "node:https";
 import { Readable } from "node:stream";
@@ -38,7 +63,7 @@ function requestWithPinnedAddress(url: URL, address: string, signal: AbortSignal
       method: "GET",
       headers: { accept: "text/plain, application/json", host: url.host },
       servername: isIP(hostname) === 0 ? hostname : undefined,
-      lookup: (_hostname, _options, callback) => callback(null, address, isIP(address)),
+      lookup: createPinnedLookup(address),
       signal,
     }, (response) => {
       const headers = new Headers();
