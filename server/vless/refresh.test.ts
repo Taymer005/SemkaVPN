@@ -115,7 +115,7 @@ describe("hourly VLESS pool refresh", () => {
     expect(result.verifiedCount).toBe(0);
   });
 
-  it("uses the exact geolocated IP for the Xray probe and published node", async () => {
+  it("pins the Xray probe to the geolocated IP but preserves the source hostname for HAPP", async () => {
     const payload = "vless://" + uuid + "@node.example:443?type=tcp&security=none#Pinned";
     let probedAddress = "";
     const result = await refreshVlessPool(sources, {
@@ -130,7 +130,8 @@ describe("hourly VLESS pool refresh", () => {
     // 203.0.113.0/24 is reserved and never accepted by the real GeoIP layer;
     // this fixture only proves that the refresh pipeline passes through its supplied pin.
     expect(probedAddress).toBe("203.0.113.8");
-    expect(result.servers[0].address).toBe("203.0.113.8");
+    expect(result.servers[0].address).toBe("node.example");
+    expect(Buffer.from(result.subscription, "base64").toString("utf8")).toContain("@node.example:443");
   });
 
   it("keeps the Russia and Belarus block mandatory even when extra regions are denied", async () => {
