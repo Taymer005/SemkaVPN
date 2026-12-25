@@ -40,6 +40,23 @@ describe("VLESS source ingestion", () => {
     expect(deduplicateVlessNodes([vision, noFlow])).toHaveLength(2);
   });
 
+  it("imports Xray-supported printable custom VLESS identifiers", () => {
+    const customUri = uri.replace("11111111-1111-4111-8111-111111111111", "client%3Aslot%407");
+    const result = parseVlessPayload(customUri, source);
+    expect(result.nodes).toHaveLength(1);
+    expect(result.nodes[0].uuid).toBe("client:slot@7");
+    expect(buildVlessLink(result.nodes[0])).toContain("vless://client%3Aslot%407@");
+  });
+
+  it("rejects REALITY over WebSocket during ingestion", () => {
+    const invalid = uri
+      .replace("security=tls", "security=reality")
+      .replace("&path=", "&fp=chrome&pbk=public-key&sid=1234&path=");
+    const result = parseVlessPayload(invalid, source);
+    expect(result.nodes).toHaveLength(0);
+    expect(result.rejected[0].reason).toContain("REALITY is not supported with WebSocket transport");
+  });
+
   it("preserves REALITY TCP XTLS Vision flow", () => {
     const visionUri = "vless://11111111-1111-4111-8111-111111111111@vpn.example.com:443?type=tcp&security=reality&sni=www.example.com&fp=firefox&pbk=public-key&sid=1234&flow=xtls-rprx-vision#Germany";
     const result = parseVlessPayload(visionUri, source);

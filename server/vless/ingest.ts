@@ -1,5 +1,5 @@
 import { isIP } from "node:net";
-import { normalizeVlessAddress, type VlessNode } from "./link";
+import { isValidVlessId, normalizeVlessAddress, type VlessNode } from "./link";
 
 export type VlessSource = {
   id: string;
@@ -31,8 +31,6 @@ export type IngestResult = {
   rejected: Array<{ sourceId: string; reason: string }>;
 };
 
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-
 function decodeBase64IfNeeded(input: string): string {
   const trimmed = input.trim();
   if (!trimmed) return "";
@@ -49,7 +47,7 @@ function decodeBase64IfNeeded(input: string): string {
 }
 
 function requiredUuid(value: string | null): string {
-  if (!value || !UUID_RE.test(value)) throw new Error("Invalid VLESS UUID");
+  if (!value || !isValidVlessId(value)) throw new Error("Invalid VLESS user ID");
   return value;
 }
 
@@ -99,6 +97,7 @@ function fromVlessUri(uri: string, source: VlessSource, index: number): ParsedVl
   };
   if (security === "tls" && !node.tlsServerName) throw new Error("TLS SNI is missing");
   if (security === "reality" && (!node.publicKey || !node.shortId || !node.tlsServerName || !node.fingerprint)) throw new Error("Reality parameters are incomplete");
+  if (security === "reality" && network === "ws") throw new Error("REALITY is not supported with WebSocket transport");
   if (node.flow && (node.flow !== "xtls-rprx-vision" || security !== "reality" || network !== "tcp")) throw new Error("Unsupported VLESS flow; XTLS Vision requires TCP with REALITY");
   if (network === "ws" && !node.path) throw new Error("WebSocket path is missing");
   if (network === "grpc" && !node.serviceName) throw new Error("gRPC service name is missing");

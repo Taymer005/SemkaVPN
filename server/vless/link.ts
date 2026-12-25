@@ -18,7 +18,13 @@ export type VlessNode = {
   flow?: "xtls-rprx-vision";
 };
 
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+/** Xray accepts a UUID or a printable custom identifier shorter than 30 UTF-8 bytes. */
+export function isValidVlessId(value: string): boolean {
+  const byteLength = Buffer.byteLength(value, "utf8");
+  return UUID_RE.test(value) || (byteLength > 0 && byteLength < 30 && !/[\\u0000-\\u001f\\u007f]/.test(value));
+}
 const HOST_RE = /^(?=.{1,253}$)[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?$/i;
 
 export const HAPP_PROFILE_UPDATE_INTERVAL_HOURS = 1;
@@ -37,8 +43,9 @@ export function validateVlessNode(node: VlessNode): string[] {
   if (node.network !== "tcp" && node.network !== "ws" && node.network !== "grpc") errors.push("Node transport must be tcp, ws, or grpc");
   if (node.security !== "none" && node.security !== "tls" && node.security !== "reality") errors.push("Node security must be none, tls, or reality");
   if (!Number.isInteger(node.port) || node.port < 1 || node.port > 65535) errors.push("Node port is invalid");
-  if (!UUID_RE.test(node.uuid)) errors.push("A valid user UUID is required");
+  if (!isValidVlessId(node.uuid)) errors.push("VLESS user ID must be a UUID or a printable identifier shorter than 30 bytes");
   if ((node.security === "tls" || node.security === "reality") && !node.tlsServerName) errors.push("TLS server name is required");
+  if (node.security === "reality" && node.network === "ws") errors.push("REALITY is not supported with WebSocket transport");
   if (node.flow && (node.flow !== "xtls-rprx-vision" || node.security !== "reality" || node.network !== "tcp")) errors.push("XTLS Vision flow requires VLESS TCP with REALITY");
   if (node.security === "reality" && (!node.publicKey || !node.shortId || !node.fingerprint)) errors.push("Reality public key, short id, and fingerprint are required");
   if (node.network === "ws" && !node.path) errors.push("WebSocket path is required");
@@ -61,7 +68,7 @@ export function buildVlessLink(node: VlessNode): string {
   if (!params.get("fp")) params.delete("fp");
   const normalizedAddress = normalizeVlessAddress(node.address);
   const address = isIP(normalizedAddress) === 6 ? `[${normalizedAddress}]` : normalizedAddress;
-  return `vless://${node.uuid}@${address}:${node.port}?${params.toString()}#${encodeURIComponent(node.label)}`;
+  return `vless://${encodeURIComponent(node.uuid)}@${address}:${node.port}?${params.toString()}#${encodeURIComponent(node.label)}`;
 }
 
 export function buildSubscription(nodes: VlessNode[]): string {

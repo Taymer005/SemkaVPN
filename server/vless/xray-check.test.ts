@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkVlessWithXray, getXrayStartupFailureReason } from "./xray-check";
+import { checkVlessWithXray, createXrayConfig, getXrayStartupFailureReason } from "./xray-check";
 import type { VlessNode } from "./link";
 
 const node = {
@@ -34,6 +34,60 @@ describe("Xray startup diagnostics", () => {
   it("does not return raw stderr for unknown startup failures", () => {
     expect(getXrayStartupFailureReason("unexpected private endpoint or credential data"))
       .toBe("Xray exited during startup with an unclassified diagnostic");
+  });
+});
+
+describe("Xray VLESS config builder", () => {
+  it("uses the current flat VLESS outbound settings schema", () => {
+    const config = createXrayConfig(node, 1080);
+    const outbounds = config.outbounds as Array<{ settings: Record<string, unknown>; streamSettings: Record<string, unknown> }>;
+    expect(outbounds[0].settings).toEqual({
+      address: node.address,
+      port: node.port,
+      id: node.uuid,
+      encryption: "none",
+      level: 0,
+    });
+    expect(outbounds[0].settings).not.toHaveProperty("vnext");
+    expect(outbounds[0].streamSettings).toMatchObject({
+      network: "ws",
+      security: "tls",
+      tlsSettings: { serverName: node.tlsServerName, allowInsecure: false, fingerprint: "chrome" },
+      wsSettings: { path: "/edge", headers: { Host: node.tlsServerName } },
+    });
+    expect(outbounds[1]).toEqual({ protocol: "freedom", tag: "direct", settings: {} });
+  });
+
+  it("places REALITY Vision flow in VLESS outbound settings", () => {
+    const realityNode: VlessNode = {
+      ...node,
+      network: "tcp",
+      security: "reality",
+      tlsServerName: "www.example.com",
+      publicKey: "public-key",
+      shortId: "1234",
+      fingerprint: "chrome",
+      flow: "xtls-rprx-vision",
+    };
+    const config = createXrayConfig(realityNode, 1081);
+    const outbounds = config.outbounds as Array<{ settings: Record<string, unknown>; streamSettings: Record<string, unknown> }>;
+    expect(outbounds[0].settings).toMatchObject({
+      address: realityNode.address,
+      port: realityNode.port,
+      id: realityNode.uuid,
+      encryption: "none",
+      flow: "xtls-rprx-vision",
+    });
+    expect(outbounds[0].streamSettings).toMatchObject({
+      network: "tcp",
+      security: "reality",
+      realitySettings: {
+        serverName: "www.example.com",
+        publicKey: "public-key",
+        shortId: "1234",
+        fingerprint: "chrome",
+      },
+    });
   });
 });
 

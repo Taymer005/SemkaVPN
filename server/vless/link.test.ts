@@ -12,6 +12,22 @@ describe("VLESS configuration builder", () => {
     expect(uri).toContain("security=tls");
     expect(uri).toContain("path=%2Fedge");
   });
+  it("supports printable custom VLESS identifiers shorter than 30 bytes", () => {
+    const custom: VlessNode = { ...base, uuid: "client:slot@7" };
+    expect(validateVlessNode(custom)).toEqual([]);
+    expect(buildVlessLink(custom)).toContain("vless://client%3Aslot%407@");
+  });
+  it("rejects REALITY over WebSocket", () => {
+    const invalid: VlessNode = {
+      ...base,
+      security: "reality",
+      tlsServerName: "www.example.com",
+      publicKey: "public-key",
+      shortId: "1234",
+      fingerprint: "chrome",
+    };
+    expect(validateVlessNode(invalid)).toContain("REALITY is not supported with WebSocket transport");
+  });
   it("round-trips XTLS Vision flow for REALITY TCP configs", () => {
     const node: VlessNode = { ...base, network: "tcp", security: "reality", tlsServerName: "www.example.com", publicKey: "public-key", shortId: "1234", fingerprint: "firefox", flow: "xtls-rprx-vision" };
     const uri = buildVlessLink(node);

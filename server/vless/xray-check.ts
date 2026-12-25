@@ -36,7 +36,7 @@ function reserveLocalPort(): Promise<number> {
   });
 }
 
-function xrayConfig(node: VlessNode, socksPort: number): Record<string, unknown> {
+export function createXrayConfig(node: VlessNode, socksPort: number): Record<string, unknown> {
   const streamSettings: Record<string, unknown> = { network: node.network, security: node.security };
   if (node.security === "tls") {
     streamSettings.tlsSettings = { serverName: node.tlsServerName, fingerprint: node.fingerprint ?? "chrome", allowInsecure: false };
@@ -47,11 +47,23 @@ function xrayConfig(node: VlessNode, socksPort: number): Record<string, unknown>
   if (node.network === "ws") streamSettings.wsSettings = { path: node.path, headers: node.tlsServerName ? { Host: node.tlsServerName } : {} };
   if (node.network === "grpc") streamSettings.grpcSettings = { serviceName: node.serviceName, multiMode: false };
   return {
-    log: { loglevel: "none" },
+    log: { loglevel: "warning" },
     inbounds: [{ listen: "127.0.0.1", port: socksPort, protocol: "socks", settings: { auth: "noauth", udp: false } }],
     outbounds: [
-      { protocol: "vless", settings: { vnext: [{ address: node.address, port: node.port, users: [{ id: node.uuid, encryption: "none", ...(node.flow ? { flow: node.flow } : {}) }] }] }, streamSettings },
-      { protocol: "freedom", tag: "direct" },
+      {
+        protocol: "vless",
+        tag: "proxy",
+        settings: {
+          address: node.address,
+          port: node.port,
+          id: node.uuid,
+          encryption: "none",
+          level: 0,
+          ...(node.flow ? { flow: node.flow } : {}),
+        },
+        streamSettings,
+      },
+      { protocol: "freedom", tag: "direct", settings: {} },
     ],
   };
 }
@@ -192,7 +204,7 @@ export async function checkVlessWithXray(node: VlessNode, options: XrayCheckOpti
   let xrayStderr = "";
   try {
     const socksPort = await reserveLocalPort();
-    await writeFile(configPath, JSON.stringify(xrayConfig(node, socksPort)), { encoding: "utf8", mode: 0o600 });
+    await writeFile(configPath, JSON.stringify(createXrayConfig(node, socksPort)), { encoding: "utf8", mode: 0o600 });
 
     // Validate the generated config before attempting a network probe. This
     // separates invalid Xray JSON/schema from unreachable public endpoints.
