@@ -12,12 +12,14 @@
 - Atomic persistent pool and registry storage are supported for backend deployments with a persistent volume.
 - An authenticated admin registry supports own/volunteer nodes, separate permission evidence, authorized health checks, latency/history, and immediate removal when a registration is revoked or deleted.
 - The static GitHub Pages publisher can refresh approved feeds and an optional approved own/volunteer registry every scheduled run. It reads SEMKAVPN_VLESS_REGISTRY_JSON from an Actions secret, validates the registry state, writes a temporary mode-0600 file, and removes it after publication. Only verified VLESS links are written to the public subscription; the registry file is not published.
+- A public volunteer-server issue form collects operator authority, consent scope, proof URLs, region, general transport/security metadata, and capacity limits without accepting public VLESS credentials. Accepted operators must provide connection secrets privately through the protected admin onboarding path.
 - A tested registry preparation helper rejects malformed/invalid state, caps input size, refuses overwrites, and has unit tests for those cases.
 - GitHub Actions validates code, runs tests, performs a backend smoke test, validates static Pages output, and builds the production Docker image with the pinned Xray verifier.
 
 ## Source and permission status
 
-- Six researched third-party source candidates remain disabled. Their code/data licenses do not establish endpoint-level redistribution and server-operator public-access permission.
+- Researched third-party source candidates remain disabled. Feed code/data licenses and public raw URLs do not establish endpoint-level redistribution and server-operator public-access permission.
+- Current provider-page audit found no official public VLESS feed with redistribution permission. VLESS.io exposes account-based service access; MeduzaVPN FREE advertises its ULTRA protocol rather than VLESS; Veli VPN is a client, not a server operator.
 - No approved own/volunteer server has been registered.
 - Feed redistribution, server public-access, and active-check permissions remain separate requirements.
 
