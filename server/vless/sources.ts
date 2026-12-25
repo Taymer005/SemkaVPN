@@ -58,19 +58,37 @@ export const researchedSources: readonly VlessSource[] = [
   {
     id: "abc-configs-public-vless",
     url: "https://raw.githubusercontent.com/freeVpnMan/abc-configs-free-vpn-proxy/main/README.md",
-    // The publisher explicitly licenses its published config list under Unlicense
-    // and instructs readers to copy, import, and connect to the posted share links.
-    // Server operators remain unknown; only publicly shared TLS/REALITY links are accepted.
+    // The publisher releases the published config list under Unlicense and explicitly
+    // instructs readers to copy, import, and connect to the publicly shared links.
+    // Treat this as a publisher-public-share source, not an operator-controlled fleet.
     permissionGranted: true,
-    publicAccessGranted: false,
+    publicAccessGranted: true,
     publicAccessBasis: "publisher-public-share",
-    trustWarning: "Publicly shared third-party endpoints; server operators are unknown. Do not use for sensitive accounts.",
+    trustWarning: "Publicly shared third-party endpoints; server operators are unknown. Xray checks reachability, not trust. Avoid sensitive accounts and traffic.",
     rightsEvidenceUrl: "https://github.com/freeVpnMan/abc-configs-free-vpn-proxy#license",
     publicAccessEvidenceUrl: "https://github.com/freeVpnMan/abc-configs-free-vpn-proxy#how-to-use-a-config",
-    attribution: "Abc Configs — https://github.com/freeVpnMan/abc-configs-free-vpn-proxy",
+    attribution: "Abc Configs — https://github.com/freeVpnMan/abc-configs-free-vpn-proxy (Unlicense)",
     allowedProtocols: ["vless"],
     deniedRegions: ["RU", "BY"],
-    minRefreshMinutes: 60,
+    minRefreshMinutes: 1440,
+    requireTlsOrReality: true,
+  },
+  {
+    id: "pawdroid-free-servers-vless",
+    url: "https://raw.githubusercontent.com/Pawdroid/Free-servers/main/sub",
+    // The publisher labels these as free nodes and provides a public subscription
+    // URL with client import instructions. The feed mixes protocols; parser admits
+    // VLESS only. This is a public-share source, not proof of server ownership.
+    permissionGranted: true,
+    publicAccessGranted: true,
+    publicAccessBasis: "publisher-public-share",
+    trustWarning: "Public free-node subscription; operators are unknown. Xray checks reachability, not trust. Avoid sensitive accounts and traffic.",
+    rightsEvidenceUrl: "https://github.com/Pawdroid/Free-servers/blob/main/README.md",
+    publicAccessEvidenceUrl: "https://github.com/Pawdroid/Free-servers/blob/main/static/README-en.md#subscription-url",
+    attribution: "Pawdroid/Free-servers — https://github.com/Pawdroid/Free-servers",
+    allowedProtocols: ["vless"],
+    deniedRegions: ["RU", "BY"],
+    minRefreshMinutes: 360,
     requireTlsOrReality: true,
   },
   {
