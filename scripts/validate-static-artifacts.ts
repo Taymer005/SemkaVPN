@@ -1,7 +1,7 @@
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
-import { decodeSubscription, HAPP_PROFILE_UPDATE_DIRECTIVE } from "../server/vless/link";
+import { decodeSubscription, HAPP_PROFILE_TITLE_DIRECTIVE, HAPP_PROFILE_UPDATE_DIRECTIVE } from "../server/vless/link";
 
 export function validateStaticArtifacts(
   output = resolve("dist/public"),
@@ -50,17 +50,25 @@ export function validateStaticArtifacts(
   } else {
     const links = entries.filter((entry) => entry.startsWith("vless://"));
     const directives = entries.filter((entry) => entry.startsWith("#"));
-    if (entries[0] !== HAPP_PROFILE_UPDATE_DIRECTIVE || directives.length !== 1) {
-      throw new Error("HAPP subscription must request a one-hour profile update interval");
+    if (entries[0] !== HAPP_PROFILE_TITLE_DIRECTIVE || entries[1] !== HAPP_PROFILE_UPDATE_DIRECTIVE || directives.length !== 2) {
+      throw new Error("HAPP subscription must include its title and request a one-hour profile update interval");
     }
     if (entries.some((entry) => !entry.startsWith("vless://") && !entry.startsWith("#"))) {
       throw new Error("Subscription contains an unsupported entry");
     }
-    if (status.servers.length !== status.verifiedCount || links.length !== status.verifiedCount) {
+    if (status.servers.length !== status.verifiedCount || links.length !== status.verifiedCount + 1) {
       throw new Error("Verified metadata and subscription counts differ");
     }
     if (!automatic?.server?.uri?.startsWith("vless://")) throw new Error("Missing fastest VLESS URI");
     if (links[0] !== automatic.server.uri) throw new Error("Fastest VLESS URI does not match subscription order");
+    const autoLabel = decodeURIComponent(new URL(links[0]).hash.slice(1));
+    if (autoLabel !== "SemkaVPN - Auto" || automatic.server.label !== "SemkaVPN - Auto") {
+      throw new Error("Missing SemkaVPN Auto entry");
+    }
+    const numberedLabels = links.slice(1).map((link) => decodeURIComponent(new URL(link).hash.slice(1)));
+    if (numberedLabels.some((label, index) => label !== status.servers[index]?.label)) {
+      throw new Error("Country server labels do not match public status metadata");
+    }
     if (status.fastest?.id !== status.servers[0]?.id) throw new Error("Fastest node does not match subscription order");
   }
 

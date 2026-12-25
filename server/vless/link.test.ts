@@ -88,8 +88,8 @@ describe("VLESS configuration builder", () => {
     expect(labels).toEqual([
       "SemkaVPN - Auto",
       "SemkaVPN - #Германия #1",
-      "SemkaVPN - #Нидерланды #1",
       "SemkaVPN - #Германия #2",
+      "SemkaVPN - #Нидерланды #1",
       "SemkaVPN - #Германия #3",
     ]);
   });

@@ -41,10 +41,10 @@ describe("static artifact subscription validation", () => {
     await rm(output, { recursive: true, force: true });
   });
 
-  async function writeArtifacts(automaticUri = buildVlessLink(node), subscription = buildSubscription([node])) {
+  async function writeArtifacts(automaticUri = buildVlessLink({ ...node, label: "SemkaVPN - Auto" }), subscription = buildSubscription([node])) {
     const metadata = {
       id: node.id,
-      label: node.label,
+      label: "SemkaVPN - #Германия #1",
       address: node.address,
       country: node.country,
       latencyMs: node.latencyMs,
@@ -56,7 +56,7 @@ describe("static artifact subscription validation", () => {
         stale: false,
         verifiedCount: 1,
         servers: [metadata],
-        fastest: metadata,
+        fastest: { ...metadata, label: "SemkaVPN - Auto" },
       }), "utf8"),
       writeFile(join(output, "api", "vless", "auto.json"), JSON.stringify({
         selection: "fastest-verified",
@@ -79,7 +79,7 @@ describe("static artifact subscription validation", () => {
   });
 
   it("rejects a subscription whose first link is not the fastest node", async () => {
-    await writeArtifacts(buildVlessLink({ ...node, id: "other", label: "Other" }));
+    await writeArtifacts(buildVlessLink({ ...node, address: "9.9.9.9", label: "SemkaVPN - Auto" }));
     expect(() => validateStaticArtifacts(output, "/SemkaVPN/")).toThrow("Fastest VLESS URI");
   });
 });
