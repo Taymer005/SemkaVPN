@@ -1,7 +1,7 @@
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
-import { decodeSubscription } from "../server/vless/link";
+import { decodeSubscription, HAPP_PROFILE_UPDATE_DIRECTIVE } from "../server/vless/link";
 
 export function validateStaticArtifacts(
   output = resolve("dist/public"),
@@ -31,9 +31,9 @@ export function validateStaticArtifacts(
   const status = JSON.parse(readFileSync(resolve(output, "api/vless/status.json"), "utf8"));
   const automatic = JSON.parse(readFileSync(resolve(output, "api/vless/auto.json"), "utf8"));
   const subscription = readFileSync(resolve(output, "sub/auto.txt"), "utf8");
-  let links: string[];
+  let entries: string[];
   try {
-    links = decodeSubscription(subscription);
+    entries = decodeSubscription(subscription);
   } catch {
     throw new Error("Subscription artifact must contain canonical base64");
   }
@@ -48,12 +48,19 @@ export function validateStaticArtifacts(
   } else if (status.verifiedCount === 0) {
     if (automatic !== null || subscription !== "") throw new Error("Empty pool must not publish a subscription");
   } else {
+    const links = entries.filter((entry) => entry.startsWith("vless://"));
+    const directives = entries.filter((entry) => entry.startsWith("#"));
+    if (entries[0] !== HAPP_PROFILE_UPDATE_DIRECTIVE || directives.length !== 1) {
+      throw new Error("HAPP subscription must request a one-hour profile update interval");
+    }
+    if (entries.some((entry) => !entry.startsWith("vless://") && !entry.startsWith("#"))) {
+      throw new Error("Subscription contains an unsupported entry");
+    }
     if (status.servers.length !== status.verifiedCount || links.length !== status.verifiedCount) {
       throw new Error("Verified metadata and subscription counts differ");
     }
     if (!automatic?.server?.uri?.startsWith("vless://")) throw new Error("Missing fastest VLESS URI");
     if (links[0] !== automatic.server.uri) throw new Error("Fastest VLESS URI does not match subscription order");
-    if (links.some((link: string) => !link.startsWith("vless://"))) throw new Error("Subscription contains a non-VLESS entry");
     if (status.fastest?.id !== status.servers[0]?.id) throw new Error("Fastest node does not match subscription order");
   }
 
