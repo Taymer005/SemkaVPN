@@ -1,0 +1,116 @@
+name: Volunteer VLESS server
+description: Offer a VLESS node that you own or are authorized to operate. Do not include connection credentials here.
+title: "[Volunteer VLESS node]: "
+labels: ["help wanted"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for offering infrastructure to SemkaVPN.
+
+        **Never post a VLESS URI, UUID, Reality public/private key, short ID, SSH credential, private subscription link, or full server configuration in this issue.** Issues are public. If the contribution is accepted, a maintainer will provide a private onboarding path.
+
+        A server is not automatically accepted. It must pass permission review, safety checks, regional policy, and a real Xray HTTPS check before it appears in the public subscription.
+  - type: checkboxes
+    id: authority
+    attributes:
+      label: Operator authority and permission
+      options:
+        - label: I own/control this server, or I am explicitly authorized by its owner to offer it.
+          required: true
+        - label: The operator permits SemkaVPN to publish its VLESS connection configuration in a public subscription accessible to all subscribers.
+          required: true
+        - label: The operator permits public end users to connect to this server.
+          required: true
+        - label: The operator permits automated and manual Xray HTTPS health checks against this server.
+          required: true
+        - label: I understand that public subscribers can copy and retain the published connection configuration; SemkaVPN cannot remotely erase copies already downloaded.
+          required: true
+  - type: input
+    id: operator
+    attributes:
+      label: Operator or organization
+      description: Public name or GitHub handle of the operator. Do not include private contact details.
+      placeholder: Example operator
+    validations:
+      required: true
+  - type: input
+    id: region
+    attributes:
+      label: Server region
+      description: Country code or general region only. Do not post the IP address or hostname here.
+      placeholder: DE
+    validations:
+      required: true
+  - type: dropdown
+    id: transport
+    attributes:
+      label: VLESS transport
+      options:
+        - TCP
+        - WebSocket
+        - gRPC
+        - Not sure
+    validations:
+      required: true
+  - type: dropdown
+    id: security
+    attributes:
+      label: Security mode
+      options:
+        - TLS
+        - REALITY
+        - Not sure
+    validations:
+      required: true
+  - type: input
+    id: redistribution-evidence
+    attributes:
+      label: Public evidence for configuration redistribution
+      description: HTTPS URL to operator terms or a written public statement authorizing SemkaVPN to redistribute the configuration.
+      placeholder: https://example.net/terms
+    validations:
+      required: true
+  - type: input
+    id: public-access-evidence
+    attributes:
+      label: Public evidence for end-user access
+      description: HTTPS URL explicitly allowing SemkaVPN subscribers to use the server.
+      placeholder: https://example.net/public-access
+    validations:
+      required: true
+  - type: input
+    id: active-check-evidence
+    attributes:
+      label: Public evidence for active health checks
+      description: HTTPS URL explicitly allowing automated/manual Xray HTTPS checks.
+      placeholder: https://example.net/health-check-policy
+    validations:
+      required: true
+  - type: input
+    id: attribution
+    attributes:
+      label: Attribution text
+      description: How the operator should be credited in SemkaVPN diagnostics.
+      placeholder: Example operator — https://example.net
+    validations:
+      required: true
+  - type: textarea
+    id: limits
+    attributes:
+      label: Capacity and usage limits
+      description: Describe operator-set limits, expected availability, bandwidth caps, user caps, maintenance window, and any fair-use restrictions. Do not make guarantees you cannot support.
+      placeholder: |
+        Concurrent user limit:
+        Bandwidth/traffic policy:
+        Expected availability:
+        Maintenance:
+    validations:
+      required: true
+  - type: checkboxes
+    id: final
+    attributes:
+      label: Final confirmation
+      options:
+        - label: I have not included any VLESS URI, UUID, private key, SSH credential, private subscription URL, or other secret in this public issue.
+          required: true

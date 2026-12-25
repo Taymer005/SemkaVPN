@@ -10,6 +10,13 @@ import "./index.css";
 
 const queryClient = new QueryClient();
 
+const logApiError = (target: string, error: unknown) => {
+  const code = error instanceof TRPCClientError && typeof error.data?.code === "string" && /^[A-Z0-9_]+$/.test(error.data.code)
+    ? error.data.code
+    : "UNKNOWN";
+  console.error(target, code);
+};
+
 const redirectToLoginIfUnauthorized = (error: unknown) => {
   if (!(error instanceof TRPCClientError)) return;
   if (typeof window === "undefined") return;
@@ -26,7 +33,7 @@ queryClient.getQueryCache().subscribe(event => {
   if (event.type === "updated" && event.action.type === "error") {
     const error = event.query.state.error;
     redirectToLoginIfUnauthorized(error);
-    console.error("[API Query Error]", error);
+    logApiError("[API Query Error]", error);
   }
 });
 
@@ -34,7 +41,7 @@ queryClient.getMutationCache().subscribe(event => {
   if (event.type === "updated" && event.action.type === "error") {
     const error = event.mutation.state.error;
     redirectToLoginIfUnauthorized(error);
-    console.error("[API Mutation Error]", error);
+    logApiError("[API Mutation Error]", error);
   }
 });
 

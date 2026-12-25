@@ -1,0 +1,51 @@
+name: Authorized VLESS feed proposal
+description: Propose a feed only when both the feed owner and server operators permit public redistribution and access.
+title: "[Feed review] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Submit source metadata and public policy links only.
+        **Do not paste VLESS URIs, UUIDs, private keys, subscription contents, or personal contact details.**
+        A proposal remains disabled until a maintainer reviews both permission records.
+  - type: input
+    id: feed_url
+    attributes:
+      label: Public HTTPS feed URL
+      description: URL that returns VLESS-only feed data. Do not include credentials or tokens in the URL.
+      placeholder: https://example.org/vless.txt
+    validations:
+      required: true
+  - type: input
+    id: feed_rights
+    attributes:
+      label: Feed redistribution evidence
+      description: Public terms or owner statement permitting automated retrieval and redistribution of the feed contents.
+      placeholder: https://example.org/redistribution-policy
+    validations:
+      required: true
+  - type: input
+    id: operator_rights
+    attributes:
+      label: Server-operator public-access evidence
+      description: Public statement from the underlying server operators permitting public end-user connections to these nodes.
+      placeholder: https://example.org/server-operator-policy
+    validations:
+      required: true
+  - type: input
+    id: attribution
+    attributes:
+      label: Required attribution
+      description: How the feed owner asks to be credited.
+      placeholder: Example feed — https://example.org
+    validations:
+      required: true
+  - type: checkboxes
+    id: attestations
+    attributes:
+      label: Permission checks
+      options:
+        - label: I checked the feed owner's current terms and they permit automated retrieval and public redistribution of the feed data.
+          required: true
+        - label: I checked the underlying server operators' terms and they permit public end-user access to the listed nodes.
+          required: true

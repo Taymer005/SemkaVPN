@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { checkVlessWithXray } from "./xray-check";
+import { checkVlessWithXray, createXrayConfig, getXrayStartupFailureReason } from "./xray-check";
+import type { VlessNode } from "./link";
 
 const node = {
   id: "node-1",
   label: "Germany",
-  address: "vpn.example.com",
+  address: "8.8.8.8",
   port: 443,
   uuid: "11111111-1111-4111-8111-111111111111",
   network: "ws" as const,
@@ -14,10 +15,111 @@ const node = {
   path: "/edge",
 };
 
+describe("Xray startup diagnostics", () => {
+  it("classifies invalid configuration without exposing the original error text", () => {
+    expect(getXrayStartupFailureReason("failed to decode config: secret endpoint details"))
+      .toBe("Xray rejected the generated VLESS configuration");
+  });
+
+  it("classifies local listener bind errors", () => {
+    expect(getXrayStartupFailureReason("failed to listen: bind: address already in use"))
+      .toBe("Xray could not bind its local SOCKS listener");
+  });
+
+  it("classifies missing runtime libraries", () => {
+    expect(getXrayStartupFailureReason("error while loading shared libraries"))
+      .toBe("Xray could not load a required runtime file");
+  });
+
+  it("does not return raw stderr for unknown startup failures", () => {
+    expect(getXrayStartupFailureReason("unexpected private endpoint or credential data"))
+      .toBe("Xray exited during startup with an unclassified diagnostic");
+  });
+});
+
+describe("Xray VLESS config builder", () => {
+  it("uses the current flat VLESS outbound settings schema", () => {
+    const config = createXrayConfig(node, 1080);
+    const outbounds = config.outbounds as Array<{ settings: Record<string, unknown>; streamSettings: Record<string, unknown> }>;
+    expect(outbounds[0].settings).toEqual({
+      address: node.address,
+      port: node.port,
+      id: node.uuid,
+      encryption: "none",
+      level: 0,
+    });
+    expect(outbounds[0].settings).not.toHaveProperty("vnext");
+    expect(outbounds[0].streamSettings).toMatchObject({
+      network: "ws",
+      security: "tls",
+      tlsSettings: { serverName: node.tlsServerName, allowInsecure: false, fingerprint: "chrome" },
+      wsSettings: { path: "/edge", headers: { Host: node.tlsServerName } },
+    });
+    expect(outbounds[1]).toEqual({ protocol: "freedom", tag: "direct", settings: {} });
+  });
+
+  it("places REALITY Vision flow in VLESS outbound settings", () => {
+    const realityNode: VlessNode = {
+      ...node,
+      network: "tcp",
+      security: "reality",
+      tlsServerName: "www.example.com",
+      publicKey: "public-key",
+      shortId: "1234",
+      fingerprint: "chrome",
+      flow: "xtls-rprx-vision",
+    };
+    const config = createXrayConfig(realityNode, 1081);
+    const outbounds = config.outbounds as Array<{ settings: Record<string, unknown>; streamSettings: Record<string, unknown> }>;
+    expect(outbounds[0].settings).toMatchObject({
+      address: realityNode.address,
+      port: realityNode.port,
+      id: realityNode.uuid,
+      encryption: "none",
+      flow: "xtls-rprx-vision",
+    });
+    expect(outbounds[0].streamSettings).toMatchObject({
+      network: "tcp",
+      security: "reality",
+      realitySettings: {
+        serverName: "www.example.com",
+        publicKey: "public-key",
+        shortId: "1234",
+        fingerprint: "chrome",
+      },
+    });
+  });
+});
+
 describe("Xray VLESS checker", () => {
+  it("rejects non-HTTPS health-check URLs before starting subprocesses", async () => {
+    const result = await checkVlessWithXray(node, { probeUrl: "http://127.0.0.1/admin" });
+    expect(result.status).toBe("failed");
+    expect(result.reason).toContain("HTTPS");
+  });
+
+  it("rejects local health-check targets before starting subprocesses", async () => {
+    const result = await checkVlessWithXray(node, { probeUrl: "https://127.0.0.1/admin", xrayBinary: "/definitely-missing/xray" });
+    expect(result.status).toBe("failed");
+    expect(result.reason).toContain("public HTTPS");
+  });
+
+  it("rejects hostname targets instead of letting Xray resolve them", async () => {
+    const result = await checkVlessWithXray({ ...node, address: "vpn.example.com" }, { xrayBinary: "/definitely-missing/xray" });
+    expect(result.status).toBe("failed");
+    expect(result.reason).toContain("public IP");
+  });
+
   it("does not mark a node working when the Xray binary is unavailable", async () => {
     const result = await checkVlessWithXray(node, { xrayBinary: "/definitely-missing/xray", curlBinary: "/definitely-missing/curl", timeoutMs: 1_000 });
     expect(result.status).toBe("unverified");
     expect(result.reason).toContain("unavailable");
+  });
+
+  it("rejects an invalid node before starting Xray", async () => {
+    const invalid = { ...node, network: "http" } as unknown as VlessNode;
+    const result = await checkVlessWithXray(invalid, { xrayBinary: "/definitely-missing/xray" });
+    expect(result.status).toBe("failed");
+    expect(result.reason).toContain("transport");
   });
 });

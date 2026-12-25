@@ -1,0 +1,123 @@
+import { describe, expect, it } from "vitest";
+import { buildSubscription } from "./link";
+import { createStaticVlessArtifacts, createUnavailableStaticVlessArtifacts } from "./static-publish";
+import type { VlessPoolSnapshot } from "./refresh";
+
+const node = {
+  id: "approved-1",
+  label: "Approved node",
+  address: "203.0.113.10",
+  port: 443,
+  uuid: "550e8400-e29b-41d4-a716-446655440000",
+  network: "tcp" as const,
+  security: "tls" as const,
+  tlsServerName: "example.net",
+  healthy: true as const,
+  verified: true as const,
+  sourceId: "approved-feed",
+  country: "DE",
+  latencyMs: 32,
+  checkedAt: "2026-12-23T00:00:00.000Z",
+};
+
+const subscription = buildSubscription([node]);
+
+function snapshot(overrides: Partial<VlessPoolSnapshot> = {}): VlessPoolSnapshot {
+  return {
+    checkedAt: "2026-12-23T00:00:00.000Z",
+    durationMs: 450,
+    sourceDiagnostics: [],
+    sourceCount: 1,
+    enabledSourceCount: 1,
+    fetchedSourceCount: 1,
+    candidateCount: 1,
+    deduplicatedCount: 0,
+    geolocatedCount: 1,
+    verifiedCount: 1,
+    rejectedCount: 0,
+    fastest: node,
+    servers: [node],
+    subscription,
+    ...overrides,
+  };
+}
+
+describe("static VLESS artifacts", () => {
+  it("publishes safe status metadata and the fastest link separately", () => {
+    const generatedAt = new Date("2026-12-23T00:05:00.000Z");
+    const result = createStaticVlessArtifacts(snapshot(), generatedAt, 60);
+
+    expect(result.status.verifiedCount).toBe(1);
+    expect(result.status.lastKnownVerifiedCount).toBe(1);
+    expect(result.status.nextRefreshAt).toBe("2026-12-23T01:05:00.000Z");
+    expect(result.status.snapshotAgeMs).toBe(300000);
+    expect(result.status.fastest).toMatchObject({ label: "Approved node", country: "DE", latencyMs: 32 });
+    expect(JSON.stringify(result.status)).not.toContain(node.uuid);
+    expect(result.auto?.server.uri).toContain(node.uuid);
+    expect(result.subscription).toBe(subscription);
+  });
+
+  it("publishes an empty auto selection and subscription when no node is verified", () => {
+    const empty = snapshot({ fastest: null, servers: [], verifiedCount: 0, subscription: "" });
+    const result = createStaticVlessArtifacts(empty);
+
+    expect(result.auto).toBeNull();
+    expect(result.subscription).toBe("");
+    expect(result.status.verifiedCount).toBe(0);
+  });
+
+  it("fails closed and removes all configs when the pool snapshot is stale", () => {
+    const generatedAt = new Date("2026-12-23T02:00:00.000Z");
+    const oldSnapshot = snapshot({ checkedAt: "2026-12-23T00:00:00.000Z" });
+    const result = createStaticVlessArtifacts(oldSnapshot, generatedAt, 60);
+
+    expect(result.status.stale).toBe(true);
+    expect(result.status.candidateCount).toBe(0);
+    expect(result.status.geolocatedCount).toBe(0);
+    expect(result.status.verifiedCount).toBe(0);
+    expect(result.status.lastKnownVerifiedCount).toBe(1);
+    expect(result.status.servers).toEqual([]);
+    expect(result.status.fastest).toBeNull();
+    expect(result.auto).toBeNull();
+    expect(result.subscription).toBe("");
+  });
+
+  it("fails closed when the pool snapshot is future-dated", () => {
+    const generatedAt = new Date("2026-12-23T00:00:00.000Z");
+    const futureSnapshot = snapshot({ checkedAt: "2026-12-23T00:05:00.000Z" });
+    const result = createStaticVlessArtifacts(futureSnapshot, generatedAt, 60);
+
+    expect(result.status.stale).toBe(true);
+    expect(result.status.verifiedCount).toBe(0);
+    expect(result.auto).toBeNull();
+    expect(result.subscription).toBe("");
+  });
+
+  it("fails closed when the pool timestamp is invalid", () => {
+    const result = createStaticVlessArtifacts(snapshot({ checkedAt: "not-a-date" }));
+
+    expect(result.status.stale).toBe(true);
+    expect(result.status.verifiedCount).toBe(0);
+    expect(result.auto).toBeNull();
+    expect(result.subscription).toBe("");
+  });
+
+  it("fails closed with an empty pool if refresh throws", () => {
+    const result = createUnavailableStaticVlessArtifacts("Invalid source configuration", new Date("2026-12-23T00:00:00.000Z"));
+
+    expect(result.auto).toBeNull();
+    expect(result.subscription).toBe("");
+    expect(result.status.verifiedCount).toBe(0);
+    expect(result.status.lastKnownVerifiedCount).toBe(0);
+    expect(result.status.lastError).toBe("Invalid source configuration");
+    expect(result.status.consecutiveFailures).toBe(1);
+    expect(result.status.stale).toBe(true);
+  });
+
+  it("fails closed when verified metadata and subscription disagree", () => {
+    const result = createStaticVlessArtifacts(snapshot({ verifiedCount: 0, fastest: null, servers: [], subscription: "dmxlc3M6Ly8=" }));
+    expect(result.status.stale).toBe(true);
+    expect(result.auto).toBeNull();
+    expect(result.subscription).toBe("");
+  });
+});

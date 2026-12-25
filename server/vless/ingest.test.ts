@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { deduplicateVlessNodes, extractVlessUris, parseVlessPayload, type ParsedVlessNode, type VlessSource } from "./ingest";
+import { buildVlessLink, validateVlessNode } from "./link";
 
-const source: VlessSource = { id: "approved-feed", url: "https://example.test/vless.txt", permissionGranted: true, allowedProtocols: ["vless"], deniedRegions: ["RU", "BY"] };
+const source: VlessSource = { id: "approved-feed", url: "https://example.test/vless.txt", permissionGranted: true, publicAccessGranted: true, allowedProtocols: ["vless"], deniedRegions: ["RU", "BY"] };
 const uri = "vless://11111111-1111-4111-8111-111111111111@vpn.example.com:443?type=ws&security=tls&sni=vpn.example.com&path=%2Fedge#Germany";
 
 function node(id: string): ParsedVlessNode {
@@ -27,13 +28,126 @@ describe("VLESS source ingestion", () => {
     const blocked = parseVlessPayload(uri, { ...source, permissionGranted: false });
     expect(blocked.nodes).toHaveLength(0);
     expect(blocked.rejected[0].reason).toContain("permission");
+
+    const noPublicAccess = parseVlessPayload(uri, { ...source, publicAccessGranted: false });
+    expect(noPublicAccess.nodes).toHaveLength(0);
+    expect(noPublicAccess.rejected[0].reason).toContain("Public end-user access");
   });
 
-  it("rejects denied regions and invalid VLESS parameters", () => {
-    const denied = parseVlessPayload(uri.replace("&path=", "&country=Germany&path="), { ...source, deniedRegions: ["Germany"] });
-    expect(denied.nodes).toHaveLength(0);
-    expect(denied.rejected[0].reason).toContain("denied");
-    const invalid = parseVlessPayload(uri.replace("11111111-1111-4111-8111-111111111111", "not-a-uuid"), source);
+  it("does not collapse different flow modes into one node identity", () => {
+    const vision: ParsedVlessNode = { ...node("vision"), network: "tcp", security: "reality", tlsServerName: "www.example.com", publicKey: "key", shortId: "1234", fingerprint: "firefox", flow: "xtls-rprx-vision" };
+    const noFlow: ParsedVlessNode = { ...vision, id: "plain", flow: undefined };
+    expect(deduplicateVlessNodes([vision, noFlow])).toHaveLength(2);
+  });
+
+  it("imports Xray-supported printable custom VLESS identifiers", () => {
+    const customUri = uri.replace("11111111-1111-4111-8111-111111111111", "client%3Aslot%407");
+    const result = parseVlessPayload(customUri, source);
+    expect(result.nodes).toHaveLength(1);
+    expect(result.nodes[0].uuid).toBe("client:slot@7");
+    expect(buildVlessLink(result.nodes[0])).toContain("vless://client%3Aslot%407@");
+  });
+
+  it("rejects REALITY over WebSocket during ingestion", () => {
+    const invalid = uri
+      .replace("security=tls", "security=reality")
+      .replace("&path=", "&fp=chrome&pbk=public-key&sid=1234&path=");
+    const result = parseVlessPayload(invalid, source);
+    expect(result.nodes).toHaveLength(0);
+    expect(result.rejected[0].reason).toContain("REALITY is not supported with WebSocket transport");
+  });
+
+  it("preserves REALITY TCP XTLS Vision flow", () => {
+    const visionUri = "vless://11111111-1111-4111-8111-111111111111@vpn.example.com:443?type=tcp&security=reality&sni=www.example.com&fp=firefox&pbk=public-key&sid=1234&flow=xtls-rprx-vision#Germany";
+    const result = parseVlessPayload(visionUri, source);
+    expect(result.nodes).toHaveLength(1);
+    expect(result.nodes[0].flow).toBe("xtls-rprx-vision");
+    expect(result.nodes[0].security).toBe("reality");
+    expect(result.nodes[0].network).toBe("tcp");
+  });
+
+  it("rejects invalid VLESS flow combinations", () => {
+    const invalidFlow = uri.replace("#Germany", "&flow=xtls-rprx-vision#Germany");
+    const result = parseVlessPayload(invalidFlow, source);
+    expect(result.nodes).toHaveLength(0);
+    expect(result.rejected[0].reason).toContain("requires TCP with REALITY");
+  });
+
+  it("ignores untrusted country labels and rejects invalid VLESS parameters", () => {
+    const claimedRussia = parseVlessPayload(uri.replace("&path=", "&country=RU&path="), source);
+    expect(claimedRussia.nodes).toHaveLength(1);
+    expect(claimedRussia.nodes[0].country).toBeUndefined();
+    const invalid = parseVlessPayload(uri.replace("11111111-1111-4111-8111-111111111111", "x".repeat(30)), source);
     expect(invalid.nodes).toHaveLength(0);
+  });
+
+  it("normalizes bracketed IPv6 hosts for offline validation and link round-trips", () => {
+    const ipv6Uri = "vless://11111111-1111-4111-8111-111111111111@[2001:4860:4860::8888]:443?type=tcp&security=tls&sni=example.com#IPv6";
+    const result = parseVlessPayload(ipv6Uri, source);
+    expect(result.nodes).toHaveLength(1);
+    expect(result.nodes[0].address).toBe("2001:4860:4860::8888");
+    expect(validateVlessNode(result.nodes[0])).toEqual([]);
+    expect(buildVlessLink(result.nodes[0])).toContain("@[2001:4860:4860::8888]:443");
+  });
+
+  it("keeps direct URIs and additional JSON outbounds in the same payload", () => {
+    const outbound = {
+      type: "vless",
+      tag: "Second",
+      server: "second.example",
+      server_port: 443,
+      uuid: "22222222-2222-4222-8222-222222222222",
+      tls: { enabled: true, server_name: "second.example" },
+      transport: { type: "ws", path: "/second" },
+    };
+    const result = parseVlessPayload(JSON.stringify({ uri, outbounds: [outbound] }), source);
+    expect(result.nodes.map((node) => node.address)).toEqual(["vpn.example.com", "second.example"]);
+  });
+
+  it("imports gRPC JSON outbounds with their service name", () => {
+    const payload = JSON.stringify({
+      outbounds: [{
+        type: "vless",
+        tag: "GRPC",
+        server: "grpc.example",
+        server_port: 443,
+        uuid: "11111111-1111-4111-8111-111111111111",
+        tls: { enabled: true, server_name: "grpc.example" },
+        transport: { type: "grpc", service_name: "GunService" },
+      }],
+    });
+    const result = parseVlessPayload(payload, source);
+    expect(result.nodes).toHaveLength(1);
+    expect(result.nodes[0].network).toBe("grpc");
+    expect(result.nodes[0].serviceName).toBe("GunService");
+  });
+
+  it("does not deduplicate gRPC nodes with different service names", () => {
+    const first = { ...node("grpc-one"), network: "grpc" as const, path: undefined, serviceName: "GunService" };
+    const second = { ...first, id: "grpc-two", serviceName: "OtherService" };
+    expect(deduplicateVlessNodes([first, second])).toHaveLength(2);
+  });
+
+  it("preserves REALITY fingerprint and bracketed IPv6 JSON outbounds", () => {
+    const payload = JSON.stringify({
+      outbounds: [{
+        type: "vless",
+        server: "2001:4860:4860::8888",
+        server_port: 443,
+        uuid: "11111111-1111-4111-8111-111111111111",
+        tls: { enabled: true, reality: true, server_name: "www.example.com", public_key: "public-key", short_id: "1234", fingerprint: "firefox" },
+      }],
+    });
+    const result = parseVlessPayload(payload, source);
+    expect(result.nodes).toHaveLength(1);
+    expect(result.nodes[0].address).toBe("2001:4860:4860::8888");
+    expect(result.nodes[0].fingerprint).toBe("firefox");
+    expect(buildVlessLink(result.nodes[0])).toContain("@[2001:4860:4860::8888]:443");
+  });
+
+  it("rejects unsupported VLESS encryption modes", () => {
+    const result = parseVlessPayload(uri.replace("type=ws", "encryption=aes&type=ws"), source);
+    expect(result.nodes).toHaveLength(0);
+    expect(result.rejected[0].reason).toContain("encryption");
   });
 });

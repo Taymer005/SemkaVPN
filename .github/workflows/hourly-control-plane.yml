@@ -1,17 +1,18 @@
-name: Hourly control-plane checks
+name: Control-plane CI
 
 on:
   workflow_dispatch:
-  schedule:
-    # GitHub Actions may delay scheduled workflows; this is not an exact-minute SLA.
-    - cron: "17 * * * *"
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
 
 permissions:
   contents: read
 
 concurrency:
   group: semkavpn-control-plane
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   verify-control-plane:
@@ -35,6 +36,9 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      - name: Validate deployment shell scripts
+        run: bash -n deploy/scripts/install-xray-node.sh
+
       - name: Typecheck
         run: pnpm check
 
@@ -44,17 +48,95 @@ jobs:
       - name: Build
         run: pnpm build
 
+      - name: Smoke test production backend
+        run: |
+          HOST=127.0.0.1 NODE_ENV=production PORT=3100 SEMKAVPN_VLESS_STATE_FILE=/tmp/semkavpn-smoke/pool.json SEMKAVPN_VLESS_REGISTRY_FILE=/tmp/semkavpn-smoke/registry.json node dist/index.js &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true' EXIT
+          ready=0
+          for attempt in {1..30}; do
+            if curl -fsS http://127.0.0.1:3100/api/health > /tmp/semkavpn-health.json; then
+              ready=1
+              break
+            fi
+            sleep 1
+          done
+          test "$ready" = "1"
+          curl -fsS http://127.0.0.1:3100/api/vless/status > /tmp/semkavpn-status.json
+          test "$(curl -s -o /tmp/semkavpn-auto.json -w '%{http_code}' http://127.0.0.1:3100/api/vless/auto)" = "503"
+          test "$(curl -s -D /tmp/semkavpn-sub-headers.txt -o /tmp/semkavpn-sub.txt -w '%{http_code}' http://127.0.0.1:3100/sub/auto)" = "503"
+          test "$(curl -s -o /tmp/semkavpn-admin-get.json -w '%{http_code}' http://127.0.0.1:3100/api/trpc/vlessAdmin.list)" = "403"
+          test "$(curl -s -o /tmp/semkavpn-admin-post.json -w '%{http_code}' -X POST -H 'Content-Type: application/json' --data '{}' http://127.0.0.1:3100/api/trpc/vlessAdmin.register)" = "403"
+          grep -qi '^Content-Type: text/plain' /tmp/semkavpn-sub-headers.txt
+          grep -qi '^Cache-Control: no-store' /tmp/semkavpn-sub-headers.txt
+          for attempt in {1..30}; do
+            test -f /tmp/semkavpn-smoke/registry.json && break
+            sleep 1
+          done
+          test -f /tmp/semkavpn-smoke/registry.json
+          test "$(stat -c '%a' /tmp/semkavpn-smoke/registry.json)" = "600"
+          node --input-type=module <<'NODE'
+          import { readFileSync } from "node:fs";
+          const health = JSON.parse(readFileSync("/tmp/semkavpn-health.json", "utf8"));
+          const status = JSON.parse(readFileSync("/tmp/semkavpn-status.json", "utf8"));
+          if (health.status !== "ok" || typeof health.uptime !== "number") throw new Error("Invalid health response");
+          if (status.verifiedCount !== 0 || status.persistenceEnabled !== true || status.registryPersistenceEnabled !== true || status.registeredServerCount !== 0) throw new Error("Unexpected smoke pool state");
+          NODE
+          kill "$pid" 2>/dev/null || true
+          wait "$pid" || true
+          trap - EXIT
+
+      - name: Install pinned Xray verifier for static feed checks
+        run: |
+          case "$(uname -m)" in
+            x86_64|amd64)
+              XRAY_ASSET="Xray-linux-64.zip"
+              XRAY_SHA="70d9c5eaee8950b117c1a00ee118ae1e65d3bfd4217c7447a4b37b0cb9d7d34e"
+              ;;
+            aarch64|arm64)
+              XRAY_ASSET="Xray-linux-arm64-v8a.zip"
+              XRAY_SHA="8285bb6947cd549abdee391ec022860bdf1230a410b4fc57bd2ecbedbe9c4bd6"
+              ;;
+            *)
+              echo "Unsupported runner architecture: $(uname -m)" >&2
+              exit 1
+              ;;
+          esac
+          mkdir -p "$RUNNER_TEMP/semkavpn-xray"
+          curl -fsSLo "$RUNNER_TEMP/xray.zip" "https://github.com/XTLS/Xray-core/releases/download/v26.12.22/$XRAY_ASSET"
+          echo "$XRAY_SHA  $RUNNER_TEMP/xray.zip" | sha256sum -c -
+          unzip -q "$RUNNER_TEMP/xray.zip" xray -d "$RUNNER_TEMP/semkavpn-xray"
+          chmod 0755 "$RUNNER_TEMP/semkavpn-xray/xray"
+          test -x "$RUNNER_TEMP/semkavpn-xray/xray"
+          echo "$RUNNER_TEMP/semkavpn-xray" >> "$GITHUB_PATH"
+          echo "SEMKAVPN_XRAY_BINARY=$RUNNER_TEMP/semkavpn-xray/xray" >> "$GITHUB_ENV"
+          "$RUNNER_TEMP/semkavpn-xray/xray" version
+
+      - name: Validate GitHub Pages static output
+        env:
+          VITE_SEMKAVPN_STATIC: "true"
+          VITE_SEMKAVPN_BASE: /SemkaVPN/
+          SEMKAVPN_XRAY_BINARY: ${{ runner.temp }}/semkavpn-xray/xray
+        run: |
+          test -x "$SEMKAVPN_XRAY_BINARY"
+          "$SEMKAVPN_XRAY_BINARY" version
+          pnpm build:static
+          pnpm publish:static-vless
+          pnpm validate:static
+
+      - name: Build production Docker image (includes pinned Xray verifier)
+        run: docker build --tag semkavpn:ci .
+
       - name: Report infrastructure state
         env:
           INFRA_PROVIDER: ${{ secrets.INFRA_PROVIDER }}
           INFRA_PROVIDER_API_KEY: ${{ secrets.INFRA_PROVIDER_API_KEY }}
           VLESS_CONTROL_ENDPOINT: ${{ secrets.VLESS_CONTROL_ENDPOINT }}
         run: |
+          echo "CI completed. The live VLESS pool refresh runs inside each deployed SemkaVPN server process."
+          echo "This workflow does not claim that any public endpoint is reachable or safe."
           if [ -z "$INFRA_PROVIDER" ] || [ -z "$INFRA_PROVIDER_API_KEY" ] || [ -z "$VLESS_CONTROL_ENDPOINT" ]; then
-            echo "SemkaVPN status: 0 owned VLESS nodes; no provider/control endpoint configured."
-            echo "No VPS, domain, paid API, or third-party subscription is created by this workflow."
-            exit 0
+            echo "Owned provider nodes: 0 configured. No VPS, domain, paid API, or automatic billing is created by CI."
+          else
+            echo "Provider credentials detected; provisioning remains fail-closed until an audited adapter is configured."
           fi
-          echo "Provider credentials are present, but provider provisioning is fail-closed until an audited adapter is configured."
-          echo "No node is claimed as working by this workflow."
-          exit 0
