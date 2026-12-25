@@ -1,7 +1,7 @@
 name: Volunteer VLESS server
 description: Offer a VLESS node that you own or are authorized to operate. Do not include connection credentials here.
 title: "[Volunteer VLESS node]: "
-labels: ["server-contribution", "needs-review"]
+labels: ["help wanted"]
 body:
   - type: markdown
     attributes:
