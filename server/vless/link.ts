@@ -51,7 +51,7 @@ export function validateVlessNode(node: VlessNode): string[] {
   if (!Number.isInteger(node.port) || node.port < 1 || node.port > 65535) errors.push("Node port is invalid");
   if (!isValidVlessId(node.uuid)) errors.push("VLESS user ID must be a UUID or a printable identifier shorter than 30 bytes");
   if ((node.security === "tls" || node.security === "reality") && !node.tlsServerName) errors.push("TLS server name is required");
-  if (node.wsHost && /[\\r\\n]/.test(node.wsHost)) errors.push("WebSocket Host must not contain line breaks");
+  if (node.wsHost && /[\r\n]/.test(node.wsHost)) errors.push("WebSocket Host must not contain line breaks");
   if (node.security === "reality" && node.network === "ws") errors.push("REALITY is not supported with WebSocket transport");
   if (node.flow && (node.flow !== "xtls-rprx-vision" || node.security !== "reality" || node.network !== "tcp")) errors.push("XTLS Vision flow requires VLESS TCP with REALITY");
   if (node.security === "reality" && (!node.publicKey || !node.shortId || !node.fingerprint)) errors.push("Reality public key, short id, and fingerprint are required");
