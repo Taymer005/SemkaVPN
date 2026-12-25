@@ -114,7 +114,10 @@ jobs:
         env:
           VITE_SEMKAVPN_STATIC: "true"
           VITE_SEMKAVPN_BASE: /SemkaVPN/
+          SEMKAVPN_XRAY_BINARY: ${{ runner.temp }}/semkavpn-xray/xray
         run: |
+          test -x "$SEMKAVPN_XRAY_BINARY"
+          "$SEMKAVPN_XRAY_BINARY" version
           pnpm build:static
           pnpm publish:static-vless
           pnpm validate:static
