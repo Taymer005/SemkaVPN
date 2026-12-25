@@ -1,7 +1,27 @@
 import { describe, expect, it, vi } from "vitest";
-import { fetchSafeHttps } from "./safe-fetch";
+import { createPinnedLookup, fetchSafeHttps } from "./safe-fetch";
 
 const redirect = (location: string) => new Response(null, { status: 302, headers: { location } });
+
+describe("pinned DNS lookup callback", () => {
+  it("returns an address record array when Node requests all addresses", () => {
+    const lookup = createPinnedLookup("1.1.1.1");
+    const calls: unknown[][] = [];
+    lookup("feed.example", { all: true }, (...args) => calls.push(args));
+    expect(calls).toEqual([[null, [{ address: "1.1.1.1", family: 4 }]]]);
+  });
+
+  it("returns the legacy single-address tuple for ordinary lookups", () => {
+    const lookup = createPinnedLookup("2606:4700:4700::1111");
+    const calls: unknown[][] = [];
+    lookup("feed.example", { all: false }, (...args) => calls.push(args));
+    expect(calls).toEqual([[null, "2606:4700:4700::1111", 6]]);
+  });
+
+  it("rejects a value that is not an IP address", () => {
+    expect(() => createPinnedLookup("not-an-ip")).toThrow("Invalid pinned IP address");
+  });
+});
 
 describe("safe HTTPS feed fetching", () => {
   it("rejects private DNS answers before making a request", async () => {
