@@ -18,7 +18,7 @@
 
 ## Source and permission status
 
-- Researched third-party source candidates remain disabled. Feed code/data licenses and public raw URLs do not establish endpoint-level redistribution and server-operator public-access permission.
+- Seven researched source candidates are recorded in the source registry; all remain disabled unless their individual publication and server-access requirements are satisfied. BIN Network's 22-entry VLESS pilot catalogue is recorded with redistribution permission for the catalog data only, but all entries require BIN acknowledgement, are marked pilot_only/auto_apply=false, and the data licence does not grant rights to the underlying third-party servers.
 - Current provider-page audit found no official public VLESS feed with redistribution permission. VLESS.io exposes account-based service access; MeduzaVPN FREE advertises its ULTRA protocol rather than VLESS; Veli VPN is a client, not a server operator. OpenTunnel and ClaudeSSH issue personal VLESS accounts that are not authorized for SemkaVPN redistribution; Simafri explicitly excludes VPN/proxy relays; VPSFree.io advertises personal WireGuard/OpenVPN use but no public VLESS redistribution permission.
 - No approved own/volunteer server has been registered.
 - Feed redistribution, server public-access, and active-check permissions remain separate requirements.
@@ -32,12 +32,12 @@
 ## Live infrastructure status
 
 - Owned VLESS/Xray nodes: **0 known**.
-- Enabled third-party feeds by default: **0**.
+- Enabled third-party feeds by default: **0** (including the newly recorded BIN Network pilot feed).
 - Verified live nodes: **0** (no authorized non-empty source or registered server is configured).
 - Public HAPP subscription: **not available** until at least one approved node passes the real Xray check.
 - Production backend deployment: **not configured/verified**.
 - GitHub Pages deployment: **not confirmed enabled**.
-- Newly found free VPS/VLESS offers accepted into the shared pool: **0** (none has both public redistribution permission and end-user server access authorization).
+- Newly found free VPS/VLESS offers accepted into the shared pool: **0** (BIN Network's pilot catalog is not eligible for automatic use; no source has both the required public redistribution and server-operator access authorization for SemkaVPN).
 - Paid VPS, domains, provider APIs or automatic billing created by this code: **none**.
 
 The runtime does not fabricate nodes. Feed-owner redistribution permission, server-operator public-access permission, and successful Xray verification are separate requirements. A running backend with persistent storage is needed for continuous API availability and admin history; the scheduled Pages-only path can publish snapshots without a continuously running backend. GitHub Actions/Pages alone do not provide a VLESS tunnel.
