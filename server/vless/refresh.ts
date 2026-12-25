@@ -143,7 +143,11 @@ function selectFairVlessCandidates(
 
 function classifyXrayFailure(result: XrayCheckResult): string {
   const reason = result.reason.toLowerCase();
-  if (result.status === "unverified" || reason.includes("binary is unavailable")) return "xray_unavailable";
+  if (reason.includes("binary is unavailable") || result.status === "unverified") return "xray_binary_unavailable";
+  if (reason.includes("rejected the generated vless configuration")) return "xray_config_rejected";
+  if (reason.includes("executable permission")) return "xray_permission_denied";
+  if (reason.includes("required runtime file")) return "xray_runtime_missing";
+  if (reason.includes("exited before the vless socks listener")) return "xray_startup_failed";
   if (reason.includes("timed out") || reason.includes("timeout")) return "probe_timeout";
   if (reason.includes("https probe failed")) return "https_probe_failed";
   if (reason.includes("socks") || reason.includes("inbound did not become ready")) return "xray_inbound_failed";
