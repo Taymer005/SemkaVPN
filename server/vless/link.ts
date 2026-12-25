@@ -23,7 +23,11 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-
 /** Xray accepts a UUID or a printable custom identifier shorter than 30 UTF-8 bytes. */
 export function isValidVlessId(value: string): boolean {
   const byteLength = Buffer.byteLength(value, "utf8");
-  return UUID_RE.test(value) || (byteLength > 0 && byteLength < 30 && !/[\\u0000-\\u001f\\u007f]/.test(value));
+  const hasControlCharacters = Array.from(value).some((character) => {
+    const codePoint = character.codePointAt(0) ?? 0;
+    return codePoint < 0x20 || (codePoint >= 0x7f && codePoint <= 0x9f);
+  });
+  return UUID_RE.test(value) || (byteLength > 0 && byteLength < 30 && !hasControlCharacters);
 }
 const HOST_RE = /^(?=.{1,253}$)[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?$/i;
 
