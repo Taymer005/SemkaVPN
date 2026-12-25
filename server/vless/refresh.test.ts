@@ -50,6 +50,35 @@ describe("hourly VLESS pool refresh", () => {
     expect(links.every((link) => link.startsWith("vless://"))).toBe(true);
   });
 
+  it("distributes the bounded GeoIP/Xray probe budget fairly across enabled feeds", async () => {
+    const testSources: VlessSource[] = ["a", "b", "c"].map((id) => ({
+      ...sources[0],
+      id: `feed-${id}`,
+      url: `https://${id}.example/vless.txt`,
+    }));
+    const payloads = new Map<string, string>();
+    for (const id of ["a", "b", "c"]) {
+      payloads.set(`https://${id}.example/vless.txt`, [1, 2, 3, 4].map((n) =>
+        `vless://${uuid}@${id}-${n}.example:443?type=tcp&security=tls&sni=${id}-${n}.example#${id}-${n}`
+      ).join("\\n"));
+    }
+    const geoChecked: string[] = [];
+    const result = await refreshVlessPool(testSources, {
+      fetchImpl: async (input) => new Response(payloads.get(String(input)) ?? "", { status: 200 }),
+      resolveSourceAddresses: async () => ["1.1.1.1"],
+      geolocate: async (host) => { geoChecked.push(host); return "DE"; },
+      checkNode: async () => ({ status: "verified", reason: "test", probeUrl: "https://probe.example/", latencyMs: 20 }),
+      maxCandidates: 5,
+      geoConcurrency: 5,
+      verifyConcurrency: 5,
+    });
+
+    expect(result.candidateCount).toBe(12);
+    expect(result.geolocatedCount).toBe(5);
+    expect(result.verifiedCount).toBe(5);
+    expect(geoChecked).toEqual(["a-1.example", "b-1.example", "c-1.example", "a-2.example", "b-2.example"]);
+    expect(result.sourceDiagnostics.map((item) => item.geolocatedCount)).toEqual([2, 2, 1]);
+  });
   it("reports malformed source URLs instead of aborting the entire refresh", async () => {
     let calls = 0;
     const malformedSource = { ...sources[0], id: "malformed-url", url: "https://[" };
@@ -153,6 +182,7 @@ describe("hourly VLESS pool refresh", () => {
       regionRejectedCount: 1,
       geoErrorCount: 1,
       verificationFailedCount: 1,
+      verificationFailureReasons: { xray_failed: 1 },
       rejectedCount: 3,
     });
     expect(result.sourceDiagnostics[0].reason).toContain("No verified nodes");
