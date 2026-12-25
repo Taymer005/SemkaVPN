@@ -25,15 +25,16 @@
 
 ## Verification status
 
-- Last completed pre-onboarding CI run: **success** (typecheck, tests, build, production backend smoke test, static artifact validation, Docker image build).
-- New registry preparation tests and the updated Pages workflow are committed to the feature branch; the latest CI run should be checked in [GitHub Actions](https://github.com/Taymer005/SemkaVPN/actions).
+- Latest completed CI run: **success** on commit `8ad3d6e60c9868a10dae4084510e3b13775601a3` (run [51732116230](https://github.com/Taymer005/SemkaVPN/actions/runs/51732116230)); typecheck, **264 tests**, production build, backend smoke test, static artifact validation, and Docker image build all passed.
+- Static feed verification in that CI sample: **2,488 candidates**, **233 Xray/HTTPS-verified nodes** (AU1Rxx 83, Pawdroid 3, NodesRadar 76, FoxDetector 72). Six NodesRadar and seven FoxDetector candidates failed the HTTPS probe; Abc Configs had 11 invalid user IDs. Counts are time-specific and can change on the next refresh.
+- The 233-node result is from the GitHub Actions runner only. It is not a deployed service or a promise of availability, privacy, or future reachability; the upstream server operators are third parties and remain unidentified.
 - PR: [#1 — Implement hourly verified VLESS pool and fastest auto selection](https://github.com/Taymer005/SemkaVPN/pull/1), still open and draft.
 
 ## Live infrastructure status
 
 - Owned VLESS/Xray nodes: **0 known**.
 - Enabled third-party public-share feeds: **5** (Abc Configs, Pawdroid, AU1Rxx, NodesRadar, FoxDetector); BIN Network and four other researched candidates remain disabled.
-- Production verified live nodes: **0 deployed/confirmed** because no backend/Pages deployment is active. CI runs GeoIP and Xray checks against the five public-share feeds, but a successful CI candidate count does not itself create a production endpoint or public HAPP subscription.
+- CI-sample verified nodes: **233** on 25.12.2026 (see verification above). Production deployed/confirmed nodes: **0** because no backend/Pages deployment is active; a successful CI sample does not create a production endpoint or public HAPP subscription.
 - Public HAPP subscription: **not available** until at least one approved node passes the real Xray check.
 - Production backend deployment: **not configured/verified**.
 - GitHub Pages deployment: **not confirmed enabled**.

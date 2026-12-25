@@ -2,7 +2,7 @@
 
 ## Current release boundary
 
-The repository can build, test, smoke-test and publish static artifacts. Five built-in public-share VLESS feeds are configured (Abc Configs, Pawdroid, AU1Rxx, NodesRadar and FoxDetector), but each candidate still requires a successful real Xray verification. A production backend is not deployed, GitHub Pages is not enabled, and real HAPP client import/refresh is unverified. Do not announce a public launch until every owner action below is complete.
+The repository can build, test, smoke-test and publish static artifacts. Five built-in public-share VLESS feeds are configured. The latest CI sample verified 233 nodes through GeoIP and real Xray HTTPS probes, but those results are not a production deployment. A production backend is not deployed, GitHub Pages is not enabled, and real HAPP client import/refresh is unverified. Do not announce a public launch until every owner action below is complete.
 
 ## Environment variables
 
