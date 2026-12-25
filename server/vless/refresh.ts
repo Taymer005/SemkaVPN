@@ -28,6 +28,7 @@ export type VlessSourceDiagnostic = {
   regionRejectedCount: number;
   geoErrorCount: number;
   verificationFailedCount: number;
+  verificationFailureReasons: Record<string, number>;
   reason: string | null;
 };
 
@@ -109,6 +110,47 @@ function mergeRegisteredPool(base: VlessPoolSnapshot, registered: RegisteredRefr
   };
 }
 
+function selectFairVlessCandidates(
+  fetched: readonly { nodes: readonly ParsedVlessNode[] }[],
+  maxCandidates: number,
+): ParsedVlessNode[] {
+  const queues = fetched.map((result) => deduplicateVlessNodes([...result.nodes]));
+  const offsets = queues.map(() => 0);
+  const seen = new Set<string>();
+  const selected: ParsedVlessNode[] = [];
+  const limit = Math.max(1, Math.floor(maxCandidates));
+
+  // Take one candidate from each enabled source per round. A large aggregator
+  // therefore cannot consume the entire probe budget before smaller feeds run.
+  while (selected.length < limit) {
+    let progressed = false;
+    for (let sourceIndex = 0; sourceIndex < queues.length && selected.length < limit; sourceIndex += 1) {
+      const queue = queues[sourceIndex];
+      while (offsets[sourceIndex] < queue.length) {
+        const candidate = queue[offsets[sourceIndex]++];
+        const key = vlessNodeKey(candidate);
+        if (seen.has(key)) continue;
+        seen.add(key);
+        selected.push(candidate);
+        progressed = true;
+        break;
+      }
+    }
+    if (!progressed) break;
+  }
+  return selected;
+}
+
+function classifyXrayFailure(result: XrayCheckResult): string {
+  const reason = result.reason.toLowerCase();
+  if (result.status === "unverified" || reason.includes("binary is unavailable")) return "xray_unavailable";
+  if (reason.includes("timed out") || reason.includes("timeout")) return "probe_timeout";
+  if (reason.includes("https probe failed")) return "https_probe_failed";
+  if (reason.includes("socks") || reason.includes("inbound did not become ready")) return "xray_inbound_failed";
+  if (reason.includes("xray exited")) return "xray_exited";
+  if (reason.includes("unable to start")) return "probe_process_failed";
+  return "xray_failed";
+}
 function isEnabledVlessSource(source: VlessSource): boolean {
   if (!source.permissionGranted || !source.publicAccessGranted) return false;
   if (source.allowedProtocols.length !== 1 || source.allowedProtocols[0] !== "vless") return false;
@@ -156,6 +198,7 @@ function createSourceDiagnostic(
     regionRejectedCount: 0,
     geoErrorCount: 0,
     verificationFailedCount: 0,
+    verificationFailureReasons: {},
     reason,
   };
 }
@@ -255,7 +298,8 @@ export async function refreshVlessPool(
   };
 
   const candidates = fetched.flatMap((result) => result.nodes);
-  const unique = deduplicateVlessNodes(candidates).slice(0, Math.max(1, options.maxCandidates ?? 250));
+  const fullyDeduplicated = deduplicateVlessNodes(candidates);
+  const unique = selectFairVlessCandidates(fetched, options.maxCandidates ?? 250);
   const geolocate = options.geolocate ?? ((host: string) => geolocateVlessEndpoint(host));
   const deniedCountries = new Set(["RU", "BY", ...(options.deniedCountries ?? [])].map((code) => code.toUpperCase()));
   const sourcesById = new Map(sources.map((source) => [source.id, source]));
@@ -293,7 +337,7 @@ export async function refreshVlessPool(
     try {
       const result = await checkNode(node);
       if (result.status !== "verified" || typeof result.latencyMs !== "number" || !Number.isFinite(result.latencyMs) || result.latencyMs < 0) {
-        return { sourceId: node.sourceId, node: null };
+        return { sourceId: node.sourceId, node: null, failureCode: classifyXrayFailure(result) };
       }
       return {
         sourceId: node.sourceId,
@@ -307,13 +351,18 @@ export async function refreshVlessPool(
         } satisfies VerifiedVlessNode,
       };
     } catch {
-      return { sourceId: node.sourceId, node: null };
+      return { sourceId: node.sourceId, node: null, failureCode: "xray_exception" };
     }
   });
 
   const servers = checked.flatMap((result) => {
     if (!result.node) {
       incrementSourceDiagnostic(result.sourceId, "verificationFailedCount");
+      const diagnostic = diagnosticsBySourceId.get(result.sourceId);
+      if (diagnostic) {
+        const code = "failureCode" in result && result.failureCode ? result.failureCode : "xray_failed";
+        diagnostic.verificationFailureReasons[code] = (diagnostic.verificationFailureReasons[code] ?? 0) + 1;
+      }
       return [];
     }
     incrementSourceDiagnostic(result.sourceId, "verifiedCount");
@@ -326,7 +375,12 @@ export async function refreshVlessPool(
     const failures: string[] = [];
     if (diagnostic.regionRejectedCount > 0) failures.push(`${diagnostic.regionRejectedCount} blocked by region policy`);
     if (diagnostic.geoErrorCount > 0) failures.push(`${diagnostic.geoErrorCount} failed GeoIP lookup`);
-    if (diagnostic.verificationFailedCount > 0) failures.push(`${diagnostic.verificationFailedCount} failed Xray HTTPS verification`);
+    if (diagnostic.verificationFailedCount > 0) {
+      const byCode = Object.entries(diagnostic.verificationFailureReasons)
+        .map(([code, count]) => `${count} ${code}`)
+        .join(", ");
+      failures.push(`${diagnostic.verificationFailedCount} failed Xray HTTPS verification${byCode ? ` (${byCode})` : ""}`);
+    }
     if (diagnostic.verifiedCount === 0) {
       diagnostic.reason = failures.length > 0
         ? `No verified nodes: ${failures.join("; ")}.`
@@ -338,7 +392,8 @@ export async function refreshVlessPool(
   const fastest = servers[0] ?? null;
   const rejectedCount =
     fetched.reduce((sum, result) => sum + result.rejected.length, 0) +
-    Math.max(0, candidates.length - unique.length) +
+    Math.max(0, candidates.length - fullyDeduplicated.length) +
+    Math.max(0, fullyDeduplicated.length - unique.length) +
     Math.max(0, unique.length - eligible.length) +
     Math.max(0, eligible.length - servers.length);
 
@@ -350,7 +405,7 @@ export async function refreshVlessPool(
     enabledSourceCount: enabledSources.length,
     fetchedSourceCount: fetched.filter((result) => result.fetched).length,
     candidateCount: candidates.length,
-    deduplicatedCount: Math.max(0, candidates.length - unique.length),
+    deduplicatedCount: Math.max(0, candidates.length - fullyDeduplicated.length),
     geolocatedCount: eligible.length,
     verifiedCount: servers.length,
     rejectedCount,
