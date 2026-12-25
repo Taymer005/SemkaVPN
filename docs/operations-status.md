@@ -18,7 +18,7 @@
 
 ## Source and permission status
 
-- Eight researched source candidates are recorded. Two publisher-public-share feeds are enabled: Abc Configs (Unlicense list with explicit import/connect instructions; 11 VLESS URIs in the last fetched snapshot) and Pawdroid Free-servers (public free-node subscription; 9 VLESS URIs in the last fetched mixed-protocol feed). Both are attributed, marked as third-party/untrusted, and filtered to TLS/REALITY VLESS before GeoIP and real Xray HTTPS verification. BIN Network's 22-entry VLESS pilot catalogue remains disabled because entries are pilot_only/auto_apply=false and require BIN acknowledgement; the data licence does not grant underlying server rights.
+- Ten researched source candidates are recorded. Five publisher-public-share feeds are enabled: Abc Configs, Pawdroid Free-servers, AU1Rxx, NodesRadar, and FoxDetector. They expose public client-import subscriptions, are attributed and marked third-party/untrusted, and are filtered to TLS/REALITY VLESS before GeoIP and SemkaVPN's own Xray HTTPS verification. Upstream-reported counts are not working-node counts. BIN Network's 22-entry VLESS pilot catalogue remains disabled because entries are pilot_only/auto_apply=false and require BIN acknowledgement; the data licence does not grant underlying server rights.
 - Current provider-page audit found no official public VLESS feed with redistribution permission. VLESS.io exposes account-based service access; MeduzaVPN FREE advertises its ULTRA protocol rather than VLESS; Veli VPN is a client, not a server operator. OpenTunnel and ClaudeSSH issue personal VLESS accounts that are not authorized for SemkaVPN redistribution; Simafri explicitly excludes VPN/proxy relays; VPSFree.io advertises personal WireGuard/OpenVPN use but no public VLESS redistribution permission.
 - No approved own/volunteer server has been registered.
 - Feed redistribution, server public-access, and active-check permissions remain separate requirements.
@@ -32,12 +32,12 @@
 ## Live infrastructure status
 
 - Owned VLESS/Xray nodes: **0 known**.
-- Enabled third-party public-share feeds: **2** (Abc Configs and Pawdroid Free-servers); BIN Network and the remaining researched candidates are disabled.
-- Production verified live nodes: **0 confirmed** because no backend/Pages deployment is active. The newly enabled public-share feeds are subject to real Xray checks during the static publishing job; CI results do not constitute a live public subscription.
+- Enabled third-party public-share feeds: **5** (Abc Configs, Pawdroid, AU1Rxx, NodesRadar, FoxDetector); BIN Network and four other researched candidates remain disabled.
+- Production verified live nodes: **0 deployed/confirmed** because no backend/Pages deployment is active. CI runs GeoIP and Xray checks against the five public-share feeds, but a successful CI candidate count does not itself create a production endpoint or public HAPP subscription.
 - Public HAPP subscription: **not available** until at least one approved node passes the real Xray check.
 - Production backend deployment: **not configured/verified**.
 - GitHub Pages deployment: **not confirmed enabled**.
-- Public VLESS feeds accepted for automatic candidate processing: **2**. This does not mean every published URI is reachable; only nodes passing TLS/REALITY policy, GeoIP, freshness and the real Xray HTTPS probe enter the pool.
+- Public VLESS feeds accepted for automatic candidate processing: **5**. This does not mean every published URI is reachable; only nodes passing TLS/REALITY policy, GeoIP, freshness and the real Xray HTTPS probe enter the pool.
 - Paid VPS, domains, provider APIs or automatic billing created by this code: **none**.
 
 The runtime does not fabricate nodes. Publisher-public-share feeds are admitted only when the publisher openly offers the catalog/subscription for client import and the catalog data can be reused; these are not claims of server ownership or operator trust. Custom feeds and own/volunteer nodes still require separate permission evidence. Every candidate must pass successful Xray verification. A running backend with persistent storage is needed for continuous API availability and admin history; the scheduled Pages-only path can publish snapshots without a continuously running backend. GitHub Actions/Pages alone do not provide a VLESS tunnel.
