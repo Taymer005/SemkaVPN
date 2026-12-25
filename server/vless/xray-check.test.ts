@@ -12,6 +12,7 @@ const node = {
   security: "tls" as const,
   healthy: false,
   tlsServerName: "vpn.example.com",
+  wsHost: "origin.example.com",
   path: "/edge",
 };
 
@@ -53,7 +54,7 @@ describe("Xray VLESS config builder", () => {
       network: "ws",
       security: "tls",
       tlsSettings: { serverName: node.tlsServerName, allowInsecure: false, fingerprint: "chrome" },
-      wsSettings: { path: "/edge", headers: { Host: node.tlsServerName } },
+      wsSettings: { path: "/edge", headers: { Host: node.wsHost } },
     });
     expect(outbounds[1]).toEqual({ protocol: "freedom", tag: "direct", settings: {} });
   });
