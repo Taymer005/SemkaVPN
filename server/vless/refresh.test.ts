@@ -60,7 +60,7 @@ describe("hourly VLESS pool refresh", () => {
     for (const id of ["a", "b", "c"]) {
       payloads.set(`https://${id}.example/vless.txt`, [1, 2, 3, 4].map((n) =>
         `vless://${uuid}@${id}-${n}.example:443?type=tcp&security=tls&sni=${id}-${n}.example#${id}-${n}`
-      ).join("\\n"));
+      ).join("\n"));
     }
     const geoChecked: string[] = [];
     const result = await refreshVlessPool(testSources, {
