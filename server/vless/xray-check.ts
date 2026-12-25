@@ -196,11 +196,13 @@ export async function checkVlessWithXray(node: VlessNode, options: XrayCheckOpti
 
     // Validate the generated config before attempting a network probe. This
     // separates invalid Xray JSON/schema from unreachable public endpoints.
-    const preflight = spawn(xrayBinary, ["run", "-test", "-c", configPath], { stdio: ["ignore", "ignore", "pipe"] });
-    let preflightStderr = "";
-    preflight.stderr?.on("data", (chunk: Buffer | string) => {
-      if (preflightStderr.length < 4_096) preflightStderr += String(chunk).slice(0, 4_096 - preflightStderr.length);
-    });
+    const preflight = spawn(xrayBinary, ["run", "-test", "-c", configPath], { stdio: ["ignore", "pipe", "pipe"] });
+    let preflightOutput = "";
+    const capturePreflightOutput = (chunk: Buffer | string) => {
+      if (preflightOutput.length < 4_096) preflightOutput += String(chunk).slice(0, 4_096 - preflightOutput.length);
+    };
+    preflight.stdout?.on("data", capturePreflightOutput);
+    preflight.stderr?.on("data", capturePreflightOutput);
     const preflightResult = await waitForExit(preflight, Math.min(timeoutMs, 5_000));
     if (preflightResult.error?.message.includes("ENOENT")) {
       return { status: "unverified", reason: "Xray binary is unavailable; no VLESS connection was verified", probeUrl };
@@ -212,13 +214,15 @@ export async function checkVlessWithXray(node: VlessNode, options: XrayCheckOpti
       return { status: "failed", reason: "Xray configuration validation timed out", probeUrl };
     }
     if (preflightResult.code !== 0) {
-      return { status: "failed", reason: getXrayStartupFailureReason(preflightStderr), probeUrl };
+      return { status: "failed", reason: getXrayStartupFailureReason(preflightOutput), probeUrl };
     }
 
-    xray = spawn(xrayBinary, ["run", "-c", configPath], { stdio: ["ignore", "ignore", "pipe"] });
-    xray.stderr?.on("data", (chunk: Buffer | string) => {
+    xray = spawn(xrayBinary, ["run", "-c", configPath], { stdio: ["ignore", "pipe", "pipe"] });
+    const captureXrayOutput = (chunk: Buffer | string) => {
       if (xrayStderr.length < 4_096) xrayStderr += String(chunk).slice(0, 4_096 - xrayStderr.length);
-    });
+    };
+    xray.stdout?.on("data", captureXrayOutput);
+    xray.stderr?.on("data", captureXrayOutput);
     await new Promise<void>((resolve, reject) => {
       const timer = setTimeout(() => resolve(), 500);
       xray?.once("error", (error) => {
