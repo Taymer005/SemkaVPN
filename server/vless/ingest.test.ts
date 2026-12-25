@@ -77,7 +77,7 @@ describe("VLESS source ingestion", () => {
     const claimedRussia = parseVlessPayload(uri.replace("&path=", "&country=RU&path="), source);
     expect(claimedRussia.nodes).toHaveLength(1);
     expect(claimedRussia.nodes[0].country).toBeUndefined();
-    const invalid = parseVlessPayload(uri.replace("11111111-1111-4111-8111-111111111111", "not-a-uuid"), source);
+    const invalid = parseVlessPayload(uri.replace("11111111-1111-4111-8111-111111111111", "x".repeat(30)), source);
     expect(invalid.nodes).toHaveLength(0);
   });
 
