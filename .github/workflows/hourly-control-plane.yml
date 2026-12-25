@@ -3,7 +3,7 @@ name: Control-plane CI
 on:
   workflow_dispatch:
   push:
-    branches: [main, "feat/**"]
+    branches: [main]
   pull_request:
     branches: [main]
 
