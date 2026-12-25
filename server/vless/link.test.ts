@@ -12,6 +12,11 @@ describe("VLESS configuration builder", () => {
     expect(uri).toContain("security=tls");
     expect(uri).toContain("path=%2Fedge");
   });
+  it("uses the same default Chrome TLS fingerprint as the Xray verifier", () => {
+    const node: VlessNode = { ...base, fingerprint: undefined };
+    const uri = buildVlessLink(node);
+    expect(new URL(uri).searchParams.get("fp")).toBe("chrome");
+  });
   it("preserves explicit TLS ALPN values in the importable URI", () => {
     const node: VlessNode = { ...base, alpn: ["h2", "http/1.1"] };
     const uri = buildVlessLink(node);
