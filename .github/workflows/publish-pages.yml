@@ -79,8 +79,12 @@ jobs:
           echo "SEMKAVPN_VLESS_REGISTRY_FILE=$SEMKAVPN_VLESS_REGISTRY_FILE" >> "$GITHUB_ENV"
 
       - name: Refresh and write public pool artifacts
-        run: pnpm publish:static-vless
+        run: |
+          test -x "$SEMKAVPN_XRAY_BINARY"
+          "$SEMKAVPN_XRAY_BINARY" version
+          pnpm publish:static-vless
         env:
+          SEMKAVPN_XRAY_BINARY: /usr/local/bin/xray
           SEMKAVPN_VLESS_SOURCES_JSON: ${{ secrets.SEMKAVPN_VLESS_SOURCES_JSON }}
           SEMKAVPN_VLESS_REFRESH_MINUTES: "60"
 
