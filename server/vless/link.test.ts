@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import QRCode from "qrcode";
-import { buildSubscription, buildSubscriptionUrl, buildVlessLink, decodeSubscription, validateVlessNode, type VlessNode } from "./link";
+import { buildSubscription, buildSubscriptionUrl, buildVlessLink, decodeSubscription, HAPP_PROFILE_UPDATE_DIRECTIVE, HAPP_PROFILE_UPDATE_INTERVAL_HOURS, validateVlessNode, type VlessNode } from "./link";
 
 const base: VlessNode = { id: "nl-1", label: "Amsterdam", address: "vpn.example.com", port: 443, uuid: "11111111-1111-4111-8111-111111111111", network: "ws", security: "tls", healthy: true, tlsServerName: "vpn.example.com", path: "/edge", fingerprint: "chrome" };
 
@@ -26,7 +26,8 @@ describe("VLESS configuration builder", () => {
   });
   it("excludes unhealthy nodes from subscriptions", () => {
     const output = Buffer.from(buildSubscription([base, { ...base, id: "bad", healthy: false }]), "base64").toString("utf8");
-    expect(output.split("\n")).toHaveLength(1);
+    expect(output.split("\n")).toHaveLength(2);
+    expect(output.split("\n")[0]).toBe(HAPP_PROFILE_UPDATE_DIRECTIVE);
     expect(output).toContain("vless://");
   });
   it("rejects unsupported transport and security values during offline validation", () => {
@@ -36,8 +37,15 @@ describe("VLESS configuration builder", () => {
       "Node security must be none, tls, or reality",
     ]));
     const output = Buffer.from(buildSubscription([base, invalid]), "base64").toString("utf8");
-    expect(output.split("\n")).toHaveLength(1);
+    expect(output.split("\n")).toHaveLength(2);
   });
+  it("requests hourly subscription refresh in HAPP", () => {
+    const decoded = decodeSubscription(buildSubscription([base]));
+    expect(HAPP_PROFILE_UPDATE_INTERVAL_HOURS).toBe(1);
+    expect(decoded[0]).toBe("#profile-update-interval: 1");
+    expect(decoded.slice(1)).toEqual([buildVlessLink(base)]);
+  });
+
   it("returns an empty subscription for an empty pool", () => {
     expect(buildSubscription([])).toBe("");
     expect(decodeSubscription("")).toEqual([]);
@@ -45,7 +53,7 @@ describe("VLESS configuration builder", () => {
 
   it("decodes only canonical base64 subscriptions", () => {
     const encoded = buildSubscription([base]);
-    expect(decodeSubscription(encoded)).toEqual([buildVlessLink(base)]);
+    expect(decodeSubscription(encoded)).toEqual([HAPP_PROFILE_UPDATE_DIRECTIVE, buildVlessLink(base)]);
     expect(() => decodeSubscription("not-base64")).toThrow("canonical base64");
   });
 
