@@ -16,7 +16,7 @@ A cycle:
 6. Starts Xray only for an already validated public IP and sends a real HTTPS probe through its VLESS tunnel; hostnames are not resolved again by Xray. A URI parse, open port, or claimed source latency is not enough.
 7. Publishes only successful probes, sorted by measured probe latency (lowest first).
 
-The first VLESS entry in the subscription and the /api/vless/auto result are always the fastest currently verified node. For a non-empty pool, the base64 subscription begins with the HAPP directive #profile-update-interval: 1, which asks HAPP to refresh the profile every hour; remaining entries are VLESS URIs sorted by measured latency. The VLESS node count excludes this metadata line. Both auto-selection and subscription are derived from the same pool snapshot, so a completed hourly refresh updates the public pool together. If no node passes checks, the auto endpoint and subscription return HTTP 503 rather than a made-up config.
+The first VLESS entry in the subscription and the /api/vless/auto result are always the fastest currently verified node. For a non-empty pool, the base64 subscription begins with the HAPP directive #profile-update-interval: 1, which asks HAPP to schedule a profile refresh every hour; remaining entries are VLESS URIs sorted by measured latency. HAPP notes that OS scheduling may delay the task and that a missed update is retried on the next app launch. The VLESS node count excludes this metadata line. Both auto-selection and subscription are derived from the same pool snapshot, so a completed hourly refresh updates the public pool together. If no node passes checks, the auto endpoint and subscription return HTTP 503 rather than a made-up config.
 
 ## Approved own and volunteer servers
 
