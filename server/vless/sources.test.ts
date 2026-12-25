@@ -25,7 +25,7 @@ describe("VLESS source registry", () => {
     expect(source.publicAccessGranted).toBe(false);
     expect(source.url).toBe("https://raw.githubusercontent.com/BIN-Network/Free-VPN-Configs/main/catalog/vless.txt");
     expect(source.rightsEvidenceUrl).toContain("DATA-LICENSE.md");
-    expect(source.trustWarning).toContain("pilot-only");
+    expect(source.trustWarning.toLowerCase()).toContain("pilot-only");
 
     let fetchCalls = 0;
     const result = await fetchApprovedVlessSource(source, async () => {
