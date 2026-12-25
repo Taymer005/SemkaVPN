@@ -63,6 +63,17 @@ describe("Xray VLESS config builder", () => {
     });
   });
 
+  it("passes the source ALPN list into Xray TLS settings", () => {
+    const alpnNode: VlessNode = { ...node, alpn: ["h2", "http/1.1"] };
+    const config = createXrayConfig(alpnNode, 1082);
+    const outbounds = config.outbounds as Array<{ streamSettings: Record<string, unknown> }>;
+    const tlsSettings = outbounds[0].streamSettings["tlsSettings"] as Record<string, unknown>;
+    expect(tlsSettings).toMatchObject({
+      serverName: alpnNode.tlsServerName,
+      alpn: ["h2", "http/1.1"],
+    });
+  });
+
   it("places REALITY Vision flow in VLESS outbound settings", () => {
     const realityNode: VlessNode = {
       ...node,

@@ -45,7 +45,12 @@ function reserveLocalPort(): Promise<number> {
 export function createXrayConfig(node: VlessNode, socksPort: number): Record<string, unknown> {
   const streamSettings: Record<string, unknown> = { network: node.network, security: node.security };
   if (node.security === "tls") {
-    streamSettings.tlsSettings = { serverName: node.tlsServerName, fingerprint: node.fingerprint ?? "chrome", allowInsecure: false };
+    streamSettings.tlsSettings = {
+      serverName: node.tlsServerName,
+      fingerprint: node.fingerprint ?? "chrome",
+      allowInsecure: false,
+      ...(node.alpn?.length ? { alpn: node.alpn } : {}),
+    };
   }
   if (node.security === "reality") {
     streamSettings.realitySettings = { serverName: node.tlsServerName, fingerprint: node.fingerprint ?? "chrome", publicKey: node.publicKey, shortId: node.shortId, spiderX: "/" };

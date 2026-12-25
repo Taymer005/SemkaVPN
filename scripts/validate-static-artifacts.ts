@@ -1,7 +1,7 @@
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
-import { decodeSubscription, HAPP_PROFILE_TITLE_DIRECTIVE, HAPP_PROFILE_UPDATE_DIRECTIVE } from "../server/vless/link";
+import { decodeSubscription, HAPP_PROFILE_TITLE_DIRECTIVE, HAPP_PROFILE_UPDATE_DIRECTIVE, HAPP_XRAY_TUN_DIRECTIVE } from "../server/vless/link";
 
 export function validateStaticArtifacts(
   output = resolve("dist/public"),
@@ -50,8 +50,13 @@ export function validateStaticArtifacts(
   } else {
     const links = entries.filter((entry) => entry.startsWith("vless://"));
     const directives = entries.filter((entry) => entry.startsWith("#"));
-    if (entries[0] !== HAPP_PROFILE_TITLE_DIRECTIVE || entries[1] !== HAPP_PROFILE_UPDATE_DIRECTIVE || directives.length !== 2) {
-      throw new Error("HAPP subscription must include its title and request a one-hour profile update interval");
+    if (
+      entries[0] !== HAPP_PROFILE_TITLE_DIRECTIVE ||
+      entries[1] !== HAPP_PROFILE_UPDATE_DIRECTIVE ||
+      entries[2] !== HAPP_XRAY_TUN_DIRECTIVE ||
+      directives.length !== 3
+    ) {
+      throw new Error("HAPP subscription must include its title, request a one-hour profile update interval, and enable Xray TUN");
     }
     if (entries.some((entry) => !entry.startsWith("vless://") && !entry.startsWith("#"))) {
       throw new Error("Subscription contains an unsupported entry");

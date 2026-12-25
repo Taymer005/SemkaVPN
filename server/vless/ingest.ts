@@ -94,6 +94,9 @@ function fromVlessUri(uri: string, source: VlessSource, index: number): ParsedVl
     publicKey: asString(parsed.searchParams.get("pbk")),
     shortId: asString(parsed.searchParams.get("sid")),
     fingerprint: asString(parsed.searchParams.get("fp")),
+    alpn: security === "tls"
+      ? (parsed.searchParams.get("alpn") ?? "").split(",").map((value) => value.trim()).filter(Boolean)
+      : undefined,
     flow: asString(parsed.searchParams.get("flow")) as VlessNode["flow"],
   };
   if (security === "tls" && !node.tlsServerName) throw new Error("TLS SNI is missing");
@@ -124,6 +127,10 @@ function jsonVlessUris(value: unknown): string[] {
       if (typeof tls.public_key === "string") query.set("pbk", tls.public_key);
       if (typeof tls.short_id === "string") query.set("sid", tls.short_id);
       if (typeof tls.fingerprint === "string") query.set("fp", tls.fingerprint);
+      if (Array.isArray(tls.alpn)) {
+        const alpn = tls.alpn.filter((value): value is string => typeof value === "string" && value.trim().length > 0);
+        if (alpn.length > 0) query.set("alpn", alpn.join(","));
+      }
     }
     if (item.flow === "xtls-rprx-vision") query.set("flow", "xtls-rprx-vision");
     const transport = item.transport as Record<string, unknown> | undefined;
@@ -175,7 +182,7 @@ export function parseVlessPayload(payload: string, source: VlessSource): IngestR
 }
 
 export function vlessNodeKey(node: VlessNode): string {
-  return [node.address.toLowerCase(), node.port, node.uuid.toLowerCase(), node.network, node.security, node.tlsServerName ?? "", node.wsHost ?? "", node.path ?? "", node.serviceName ?? "", node.fingerprint ?? "", node.flow ?? "", node.publicKey ?? "", node.shortId ?? ""].join("|");
+  return [node.address.toLowerCase(), node.port, node.uuid.toLowerCase(), node.network, node.security, node.tlsServerName ?? "", node.wsHost ?? "", node.path ?? "", node.serviceName ?? "", node.fingerprint ?? "", node.alpn?.join(",") ?? "", node.flow ?? "", node.publicKey ?? "", node.shortId ?? ""].join("|");
 }
 
 export function deduplicateVlessNodes(nodes: ParsedVlessNode[]): ParsedVlessNode[] {

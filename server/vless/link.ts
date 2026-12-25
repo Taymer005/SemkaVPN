@@ -19,6 +19,8 @@ export type VlessNode = {
   publicKey?: string;
   shortId?: string;
   fingerprint?: string;
+  /** Explicit ALPN list from the source TLS configuration. */
+  alpn?: string[];
   flow?: "xtls-rprx-vision";
 };
 
@@ -38,6 +40,8 @@ const HOST_RE = /^(?=.{1,253}$)[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?$/i;
 export const HAPP_PROFILE_UPDATE_INTERVAL_HOURS = 1;
 export const HAPP_PROFILE_TITLE_DIRECTIVE = "#profile-title: SemkaVPN";
 export const HAPP_PROFILE_UPDATE_DIRECTIVE = `#profile-update-interval: ${HAPP_PROFILE_UPDATE_INTERVAL_HOURS}`;
+/** Use HAPP's Xray tunnel on iOS/Android. */
+export const HAPP_XRAY_TUN_DIRECTIVE = "#xray-tun-enable: true";
 export const SEMKAVPN_AUTO_NODE_LABEL = "SemkaVPN - Auto";
 
 function displayCountryName(country?: string): string {
@@ -109,6 +113,7 @@ export function buildVlessLink(node: VlessNode): string {
     const host = node.wsHost ?? node.tlsServerName;
     if (host) params.set("host", host);
   }
+  if (node.security === "tls" && node.alpn?.length) params.set("alpn", node.alpn.join(","));
   if (node.flow) params.set("flow", node.flow);
   if (node.network === "ws" && node.path) params.set("path", node.path);
   if (node.network === "grpc" && node.serviceName) params.set("serviceName", node.serviceName);
@@ -128,7 +133,12 @@ export function buildSubscription(nodes: VlessNode[]): string {
   const autoNode = getSemkaVpnAutoNode(namedNodes);
   if (!autoNode) return "";
   const links = namedNodes.map(buildVlessLink);
-  return Buffer.from([HAPP_PROFILE_TITLE_DIRECTIVE, HAPP_PROFILE_UPDATE_DIRECTIVE, ...links].join("\n"), "utf8").toString("base64");
+  return Buffer.from([
+    HAPP_PROFILE_TITLE_DIRECTIVE,
+    HAPP_PROFILE_UPDATE_DIRECTIVE,
+    HAPP_XRAY_TUN_DIRECTIVE,
+    ...links,
+  ].join("\n"), "utf8").toString("base64");
 }
 
 export function decodeSubscription(subscription: string): string[] {

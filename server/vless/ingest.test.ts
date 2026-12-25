@@ -16,11 +16,21 @@ describe("VLESS source ingestion", () => {
   });
 
   it("parses JSON outbounds containing a VLESS outbound", () => {
-    const payload = JSON.stringify({ outbounds: [{ type: "vless", tag: "Germany", server: "vpn.example.com", server_port: 443, uuid: "11111111-1111-4111-8111-111111111111", tls: { enabled: true, server_name: "vpn.example.com" }, transport: { type: "ws", path: "/edge" } }] });
+    const payload = JSON.stringify({ outbounds: [{ type: "vless", tag: "Germany", server: "vpn.example.com", server_port: 443, uuid: "11111111-1111-4111-8111-111111111111", tls: { enabled: true, server_name: "vpn.example.com", alpn: ["h2", "http/1.1"] }, transport: { type: "ws", path: "/edge" } }] });
     const result = parseVlessPayload(payload, source);
     expect(result.nodes).toHaveLength(1);
     expect(result.nodes[0].network).toBe("ws");
     expect(result.nodes[0].tlsServerName).toBe("vpn.example.com");
+    expect(result.nodes[0].alpn).toEqual(["h2", "http/1.1"]);
+  });
+
+  it("round-trips the TLS ALPN list from a public VLESS source", () => {
+    const alpnUri = uri.replace("sni=vpn.example.com", "sni=vpn.example.com&alpn=h2%2Chttp%2F1.1");
+    const result = parseVlessPayload(alpnUri, source);
+    expect(result.nodes).toHaveLength(1);
+    expect(result.nodes[0].alpn).toEqual(["h2", "http/1.1"]);
+    const rebuilt = new URL(buildVlessLink(result.nodes[0]));
+    expect(rebuilt.searchParams.get("alpn")).toBe("h2,http/1.1");
   });
 
   it("preserves WebSocket Host and TLS SNI as independent parameters", () => {

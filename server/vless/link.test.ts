@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import QRCode from "qrcode";
-import { buildSubscription, buildSubscriptionUrl, buildVlessLink, decodeSubscription, HAPP_PROFILE_TITLE_DIRECTIVE, HAPP_PROFILE_UPDATE_DIRECTIVE, HAPP_PROFILE_UPDATE_INTERVAL_HOURS, validateVlessNode, type VlessNode } from "./link";
+import { buildSubscription, buildSubscriptionUrl, buildVlessLink, decodeSubscription, HAPP_PROFILE_TITLE_DIRECTIVE, HAPP_PROFILE_UPDATE_DIRECTIVE, HAPP_PROFILE_UPDATE_INTERVAL_HOURS, HAPP_XRAY_TUN_DIRECTIVE, validateVlessNode, type VlessNode } from "./link";
 
 const base: VlessNode = { id: "nl-1", label: "Amsterdam", address: "vpn.example.com", port: 443, uuid: "11111111-1111-4111-8111-111111111111", network: "ws", security: "tls", healthy: true, country: "NL", latencyMs: 25, tlsServerName: "vpn.example.com", path: "/edge", fingerprint: "chrome" };
 
@@ -11,6 +11,11 @@ describe("VLESS configuration builder", () => {
     expect(uri).toContain("type=ws");
     expect(uri).toContain("security=tls");
     expect(uri).toContain("path=%2Fedge");
+  });
+  it("preserves explicit TLS ALPN values in the importable URI", () => {
+    const node: VlessNode = { ...base, alpn: ["h2", "http/1.1"] };
+    const uri = buildVlessLink(node);
+    expect(new URL(uri).searchParams.get("alpn")).toBe("h2,http/1.1");
   });
   it("keeps the WebSocket Host header separate from TLS SNI", () => {
     const node: VlessNode = { ...base, tlsServerName: "tls-front.example", wsHost: "origin.example" };
@@ -52,9 +57,10 @@ describe("VLESS configuration builder", () => {
   });
   it("excludes unhealthy nodes from subscriptions", () => {
     const output = Buffer.from(buildSubscription([base, { ...base, id: "bad", healthy: false }]), "base64").toString("utf8");
-    expect(output.split("\n")).toHaveLength(3);
+    expect(output.split("\n")).toHaveLength(4);
     expect(output.split("\n")[0]).toBe(HAPP_PROFILE_TITLE_DIRECTIVE);
     expect(output.split("\n")[1]).toBe(HAPP_PROFILE_UPDATE_DIRECTIVE);
+    expect(output.split("\n")[2]).toBe(HAPP_XRAY_TUN_DIRECTIVE);
     expect(output).toContain("vless://");
   });
   it("rejects unsupported transport and security values during offline validation", () => {
@@ -64,14 +70,15 @@ describe("VLESS configuration builder", () => {
       "Node security must be none, tls, or reality",
     ]));
     const output = Buffer.from(buildSubscription([base, invalid]), "base64").toString("utf8");
-    expect(output.split("\n")).toHaveLength(3);
+    expect(output.split("\n")).toHaveLength(4);
   });
   it("requests hourly subscription refresh in HAPP", () => {
     const decoded = decodeSubscription(buildSubscription([base]));
     expect(HAPP_PROFILE_UPDATE_INTERVAL_HOURS).toBe(1);
     expect(decoded[0]).toBe(HAPP_PROFILE_TITLE_DIRECTIVE);
     expect(decoded[1]).toBe("#profile-update-interval: 1");
-    expect(decodeURIComponent(new URL(decoded[2]).hash.slice(1))).toBe("SemkaVPN - #Нидерланды #1");
+    expect(decoded[2]).toBe(HAPP_XRAY_TUN_DIRECTIVE);
+    expect(decodeURIComponent(new URL(decoded[3]).hash.slice(1))).toBe("SemkaVPN - #Нидерланды #1");
   });
 
   it("numbers each country independently after sorting nodes by measured latency", () => {
@@ -102,6 +109,7 @@ describe("VLESS configuration builder", () => {
     expect(decodeSubscription(encoded)).toEqual([
       HAPP_PROFILE_TITLE_DIRECTIVE,
       HAPP_PROFILE_UPDATE_DIRECTIVE,
+      HAPP_XRAY_TUN_DIRECTIVE,
       buildVlessLink({ ...base, label: "SemkaVPN - #Нидерланды #1" }),
     ]);
     expect(() => decodeSubscription("not-base64")).toThrow("canonical base64");
