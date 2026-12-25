@@ -16,7 +16,7 @@ A cycle:
 6. Starts Xray only for an already validated public IP and sends a real HTTPS probe through its VLESS tunnel; hostnames are not resolved again by Xray. A URI parse, open port, or claimed source latency is not enough.
 7. Publishes only successful probes, sorted by measured probe latency (lowest first).
 
-The first entry in the subscription and the /api/vless/auto result are always the fastest currently verified node. Both are derived from the same pool snapshot, so a completed hourly refresh updates auto-selection and subscription output together. If no node passes checks, the auto endpoint and subscription return HTTP 503 rather than a made-up config.
+The first VLESS entry in the subscription and the /api/vless/auto result are always the fastest currently verified node. For a non-empty pool, the base64 subscription begins with the HAPP directive #profile-update-interval: 1, which asks HAPP to refresh the profile every hour; remaining entries are VLESS URIs sorted by measured latency. The VLESS node count excludes this metadata line. Both auto-selection and subscription are derived from the same pool snapshot, so a completed hourly refresh updates the public pool together. If no node passes checks, the auto endpoint and subscription return HTTP 503 rather than a made-up config.
 
 ## Approved own and volunteer servers
 
@@ -32,7 +32,7 @@ Admin list/check responses and public status diagnostics do not contain VLESS UU
 
 - GET /api/vless/status — counts, last refresh time and duration, next refresh time, retry state, per-source state/reason, fastest node metadata, and current verified list. UUIDs and link credentials are not included.
 - GET /api/vless/auto — the fastest currently verified node, including an importable VLESS URI.
-- GET /sub/auto — base64-encoded VLESS subscription, fastest node first. Use this URL as the subscription URL in a compatible client such as HAPP.
+- GET /sub/auto — base64-encoded HAPP-compatible subscription. It starts with #profile-update-interval: 1 and then contains VLESS URIs, fastest node first. Use this URL as the subscription URL in HAPP.
 
 All three endpoints use Cache-Control: no-store. Source diagnostics include the access basis, attribution, and any trust warning, in addition to disabled feeds, rejected definitions, fetch failures, empty feeds, and candidate counts. For each fetched source they also report geolocatedCount, verifiedCount, regionRejectedCount, geoErrorCount, and verificationFailedCount. The source-level rejectedCount includes parser rejections plus endpoints rejected by region policy, GeoIP, or Xray verification; reason summarizes the failed stages. A null top-level lastError means the runtime itself completed the refresh; it does not mean every feed succeeded.
 
