@@ -132,18 +132,33 @@ async function waitForTcpPort(port: number, timeoutMs: number): Promise<void> {
   throw lastError instanceof Error ? lastError : new Error("Xray SOCKS inbound did not become ready");
 }
 
-function getXrayStartupFailureReason(stderr: string): string {
+export function getXrayStartupFailureReason(stderr: string): string {
   const diagnostic = stderr.toLowerCase();
-  if (diagnostic.includes("unknown field") || diagnostic.includes("failed to build config") || diagnostic.includes("failed to load config") || diagnostic.includes("invalid config")) {
+  if (
+    diagnostic.includes("unknown field") ||
+    diagnostic.includes("failed to build config") ||
+    diagnostic.includes("failed to load config") ||
+    diagnostic.includes("invalid config") ||
+    diagnostic.includes("failed to decode config") ||
+    diagnostic.includes("failed to parse config")
+  ) {
     return "Xray rejected the generated VLESS configuration";
   }
   if (diagnostic.includes("permission denied") || diagnostic.includes("operation not permitted")) {
     return "Xray executable permission was denied";
   }
-  if (diagnostic.includes("no such file or directory")) {
+  if (diagnostic.includes("no such file or directory") || diagnostic.includes("error while loading shared libraries")) {
     return "Xray could not load a required runtime file";
   }
-  return "Xray exited before the VLESS SOCKS listener became ready";
+  if (diagnostic.includes("bind:") || diagnostic.includes("failed to listen") || diagnostic.includes("address already in use")) {
+    return "Xray could not bind its local SOCKS listener";
+  }
+  if (diagnostic.includes("unsupported") || diagnostic.includes("not supported")) {
+    return "Xray reported an unsupported runtime or configuration feature";
+  }
+  return stderr.trim()
+    ? "Xray exited during startup with an unclassified diagnostic"
+    : "Xray exited before the VLESS SOCKS listener became ready";
 }
 
 export async function checkVlessWithXray(node: VlessNode, options: XrayCheckOptions = {}): Promise<XrayCheckResult> {
@@ -178,6 +193,28 @@ export async function checkVlessWithXray(node: VlessNode, options: XrayCheckOpti
   try {
     const socksPort = await reserveLocalPort();
     await writeFile(configPath, JSON.stringify(xrayConfig(node, socksPort)), { encoding: "utf8", mode: 0o600 });
+
+    // Validate the generated config before attempting a network probe. This
+    // separates invalid Xray JSON/schema from unreachable public endpoints.
+    const preflight = spawn(xrayBinary, ["run", "-test", "-c", configPath], { stdio: ["ignore", "ignore", "pipe"] });
+    let preflightStderr = "";
+    preflight.stderr?.on("data", (chunk: Buffer | string) => {
+      if (preflightStderr.length < 4_096) preflightStderr += String(chunk).slice(0, 4_096 - preflightStderr.length);
+    });
+    const preflightResult = await waitForExit(preflight, Math.min(timeoutMs, 5_000));
+    if (preflightResult.error?.message.includes("ENOENT")) {
+      return { status: "unverified", reason: "Xray binary is unavailable; no VLESS connection was verified", probeUrl };
+    }
+    if (preflightResult.error) {
+      return { status: "failed", reason: "Unable to start the Xray configuration validator", probeUrl };
+    }
+    if (preflightResult.timedOut) {
+      return { status: "failed", reason: "Xray configuration validation timed out", probeUrl };
+    }
+    if (preflightResult.code !== 0) {
+      return { status: "failed", reason: getXrayStartupFailureReason(preflightStderr), probeUrl };
+    }
+
     xray = spawn(xrayBinary, ["run", "-c", configPath], { stdio: ["ignore", "ignore", "pipe"] });
     xray.stderr?.on("data", (chunk: Buffer | string) => {
       if (xrayStderr.length < 4_096) xrayStderr += String(chunk).slice(0, 4_096 - xrayStderr.length);
