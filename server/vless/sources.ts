@@ -40,10 +40,19 @@ export const researchedSources: readonly VlessSource[] = [
   {
     id: "au1rxx-free-vpn-subscriptions",
     url: "https://raw.githubusercontent.com/Au1rxx/free-vpn-subscriptions/main/output/v2ray-base64.txt",
-    permissionGranted: false,
-    publicAccessGranted: false,
+    // The publisher explicitly offers one-click subscription URLs for V2Ray clients.
+    // The feed mixes protocols and unknown operators; SemkaVPN extracts VLESS only.
+    permissionGranted: true,
+    publicAccessGranted: true,
+    publicAccessBasis: "publisher-public-share",
+    trustWarning: "Public free-node subscription; operators are unknown. Xray checks reachability, not trust. Avoid sensitive accounts and traffic.",
+    rightsEvidenceUrl: "https://au1rxx.github.io/free-vpn-subscriptions/",
+    publicAccessEvidenceUrl: "https://au1rxx.github.io/free-vpn-subscriptions/",
+    attribution: "Au1rxx/free-vpn-subscriptions — https://github.com/Au1rxx/free-vpn-subscriptions",
     allowedProtocols: ["vless"],
     deniedRegions: ["RU", "BY"],
+    minRefreshMinutes: 60,
+    requireTlsOrReality: true,
   },
   {
     id: "0xradikal-free-v2ray-configs",
@@ -86,6 +95,40 @@ export const researchedSources: readonly VlessSource[] = [
     rightsEvidenceUrl: "https://github.com/Pawdroid/Free-servers/blob/main/README.md",
     publicAccessEvidenceUrl: "https://github.com/Pawdroid/Free-servers/blob/main/static/README-en.md#subscription-url",
     attribution: "Pawdroid/Free-servers — https://github.com/Pawdroid/Free-servers",
+    allowedProtocols: ["vless"],
+    deniedRegions: ["RU", "BY"],
+    minRefreshMinutes: 360,
+    requireTlsOrReality: true,
+  },
+  {
+    id: "nodesradar-free-vless",
+    url: "https://radarhub.top/by-protocol/vless.txt",
+    // NodesRadar publishes a VLESS-only base64 subscription with client import
+    // instructions and refreshes the public snapshot every six hours.
+    permissionGranted: true,
+    publicAccessGranted: true,
+    publicAccessBasis: "publisher-public-share",
+    trustWarning: "Public free-node subscription tested from external regions; operators are unknown. Reachability is not a security guarantee.",
+    rightsEvidenceUrl: "https://github.com/nodesradar/nodesradar-en",
+    publicAccessEvidenceUrl: "https://nodesradar.com/protocol/vless/",
+    attribution: "Free Nodes Radar — https://nodesradar.com/protocol/vless/",
+    allowedProtocols: ["vless"],
+    deniedRegions: ["RU", "BY"],
+    minRefreshMinutes: 360,
+    requireTlsOrReality: true,
+  },
+  {
+    id: "foxdetector-free-vless",
+    url: "https://sub.foxdetector.com/en/protocol/vless/v2ray.txt",
+    // FoxDetector exposes a public VLESS-only V2Ray subscription and documents
+    // Xray/sing-box HTTPS validation of its own snapshot. SemkaVPN probes again.
+    permissionGranted: true,
+    publicAccessGranted: true,
+    publicAccessBasis: "publisher-public-share",
+    trustWarning: "Aggregated public VLESS nodes with unknown operators. The publisher's tests and SemkaVPN's Xray test do not prove operator trust or future availability.",
+    rightsEvidenceUrl: "https://www.foxdetector.com/methodology/",
+    publicAccessEvidenceUrl: "https://www.foxdetector.com/protocol/vless/",
+    attribution: "FoxDetector — https://www.foxdetector.com/protocol/vless/",
     allowedProtocols: ["vless"],
     deniedRegions: ["RU", "BY"],
     minRefreshMinutes: 360,
