@@ -66,7 +66,7 @@ Use the repository's [authorized VLESS feed issue form](../.github/ISSUE_TEMPLAT
 
 The production Docker image installs curl and the official Xray binary for amd64/arm64. The release version is pinned and its archive SHA-256 is checked during image build. The container runs as the unprivileged node user with a writable /app/.semkavpn state directory and a loopback healthcheck. Rebuild and redeploy the backend image for the verifier to become available.
 
-The scheduled GitHub Actions workflow validates typecheck, tests, build, and the production Docker image. The backend's live hourly pool refresh runs inside the deployed process. The static Pages workflow performs a separate refresh during each scheduled publishing job and does not require a continuously running backend.
+The scheduled GitHub Actions workflow validates typecheck, tests, build, and the production Docker image. The backend's live hourly pool refresh runs inside the deployed process. The static Pages workflow performs a separate feed/registry refresh during each scheduled publishing job and does not require a continuously running backend. GitHub may delay scheduled jobs.
 
 ## Free static publishing with GitHub Pages
 
@@ -78,7 +78,7 @@ The workflow installs the pinned Xray verifier, builds the dashboard for the rep
 - api/vless/auto.json — the fastest verified VLESS link, or JSON null when none exists.
 - sub/auto.txt — the base64 VLESS subscription, empty when no nodes passed verification.
 
-The workflow accepts two optional repository Actions secrets. SEMKAVPN_VLESS_SOURCES_JSON contains the approved feed definitions. SEMKAVPN_VLESS_REGISTRY_JSON contains the JSON contents of a valid version-1 approved registry state file, including its servers, history, and optional events arrays. The workflow writes the registry secret to a temporary file in the Actions runner with mode 0600, invokes the same registered-node checker used by the backend, then deletes the temporary file. The registry state file and private evidence are not uploaded to Pages.
+The workflow accepts two optional repository Actions secrets. SEMKAVPN_VLESS_SOURCES_JSON contains the approved feed definitions. SEMKAVPN_VLESS_REGISTRY_JSON contains the JSON contents of a valid version-1 approved registry state file, including its servers, history, and optional events arrays. The tested preparation script validates the registry structure and writes the file to the Actions runner temporary directory with mode 0600. The same registered-node checker used by the backend then verifies each entry. The temporary file is deleted after the job; the registry state file and private evidence are not uploaded to Pages.
 
 The public Pages artifact contains only nodes that pass permission checks, GeoIP, and real Xray-to-HTTPS verification. The resulting subscription itself contains public VLESS credentials, so every included node must be expressly authorized for public distribution and end-user access. The workflow does not write updated check history back into the Actions secret; each scheduled job rechecks the supplied registry records. Persistent registry history and interactive administration require the backend with a persistent volume.
 
