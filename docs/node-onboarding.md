@@ -41,7 +41,7 @@ The Pages workflow runs on a schedule, but GitHub may delay scheduled jobs. It i
 
 ## HAPP and rotation
 
-The static subscription is published at **/sub/auto.txt** under the GitHub Pages site. The backend endpoint, when deployed, is **/sub/auto**. Each non-empty HAPP-compatible subscription starts with **#profile-update-interval: 1**, asking HAPP to refresh it hourly, followed by verified VLESS entries sorted by measured Xray HTTPS latency. The fastest entry is also returned by **/api/vless/auto** in backend mode and **api/vless/auto.json** in static mode.
+The static subscription is published at **/sub/auto.txt** under the GitHub Pages site. The backend endpoint, when deployed, is **/sub/auto**. Each non-empty HAPP-compatible subscription starts with **#profile-update-interval: 1**, asking HAPP to schedule an hourly refresh, followed by verified VLESS entries sorted by measured Xray HTTPS latency. HAPP notes that background scheduling may be delayed by the system and a missed task is retried on the next app launch. The fastest entry is also returned by **/api/vless/auto** in backend mode and **api/vless/auto.json** in static mode.
 
 HAPP or another compatible client must refresh its subscription to receive the updated pool. A subscription server cannot force an already active third-party client connection to disconnect or change servers. Client refresh/reconnect behavior depends on the client settings.
 
