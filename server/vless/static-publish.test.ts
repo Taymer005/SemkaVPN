@@ -35,6 +35,10 @@ function snapshot(overrides: Partial<VlessPoolSnapshot> = {}): VlessPoolSnapshot
     geolocatedCount: 1,
     verifiedCount: 1,
     rejectedCount: 0,
+    rotationHour: "2026-12-23T00:00:00.000Z",
+    probeCandidateCount: 1,
+    verificationRate: 1,
+    qualityGatePassed: true,
     fastest: node,
     servers: [node],
     subscription,
@@ -66,12 +70,27 @@ describe("static VLESS artifacts", () => {
   });
 
   it("publishes an empty auto selection and subscription when no node is verified", () => {
-    const empty = snapshot({ fastest: null, servers: [], verifiedCount: 0, subscription: "" });
+    const empty = snapshot({ fastest: null, servers: [], verifiedCount: 0, subscription: "", probeCandidateCount: 0, verificationRate: 0, qualityGatePassed: false });
     const result = createStaticVlessArtifacts(empty);
 
     expect(result.auto).toBeNull();
     expect(result.subscription).toBe("");
     expect(result.status.verifiedCount).toBe(0);
+  });
+
+  it("fails closed when fewer than 30 percent of probed candidates pass Xray", () => {
+    const belowThreshold = snapshot({ verificationRate: 0.29, qualityGatePassed: false });
+    const result = createStaticVlessArtifacts(belowThreshold, new Date("2026-12-23T00:05:00.000Z"), 60);
+
+    expect(result.status.stale).toBe(false);
+    expect(result.status.verificationRate).toBe(0.29);
+    expect(result.status.minimumVerificationRate).toBe(0.3);
+    expect(result.status.qualityGatePassed).toBe(false);
+    expect(result.status.lastKnownVerifiedCount).toBe(1);
+    expect(result.status.verifiedCount).toBe(0);
+    expect(result.auto).toBeNull();
+    expect(result.subscription).toBe("");
+    expect(result.status.servers).toEqual([]);
   });
 
   it("fails closed and removes all configs when the pool snapshot is stale", () => {
