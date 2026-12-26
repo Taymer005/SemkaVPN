@@ -167,4 +167,21 @@ describe("Xray VLESS checker", () => {
     expect(result.status).toBe("failed");
     expect(result.reason).toContain("transport");
   });
+
+  it("passes the source REALITY SpiderX path into Xray", () => {
+    const realityNode: VlessNode = {
+      ...node,
+      network: "tcp",
+      security: "reality",
+      tlsServerName: "www.example.com",
+      publicKey: "public-key",
+      shortId: "1234",
+      spiderX: "/custom",
+      fingerprint: "chrome",
+      flow: "xtls-rprx-vision",
+    };
+    const config = createXrayConfig(realityNode, 1083);
+    const outbounds = config.outbounds as Array<{ streamSettings: Record<string, unknown> }>;
+    expect(outbounds[0].streamSettings["realitySettings"]).toMatchObject({ spiderX: "/custom" });
+  });
 });

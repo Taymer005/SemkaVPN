@@ -20,6 +20,8 @@ export type VlessNode = {
   serviceName?: string;
   publicKey?: string;
   shortId?: string;
+  /** Optional REALITY spiderX path. */
+  spiderX?: string;
   fingerprint?: string;
   /** Explicit ALPN list from the source TLS configuration. */
   alpn?: string[];
@@ -127,6 +129,7 @@ export function buildVlessLink(node: VlessNode): string {
   if (node.security === "reality") {
     params.set("pbk", node.publicKey!);
     if (node.shortId) params.set("sid", node.shortId);
+    if (node.spiderX) params.set("spx", node.spiderX);
   }
   if (!params.get("fp")) params.delete("fp");
   const normalizedAddress = normalizeVlessAddress(node.address);

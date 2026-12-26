@@ -133,4 +133,19 @@ describe("VLESS configuration builder", () => {
     expect(buildSubscriptionUrl("https://vpn.example.com/", "user 1", "secret-token")).toBe("https://vpn.example.com/sub/user%201?token=secret-token");
     expect(() => buildSubscriptionUrl("ftp://vpn.example.com", "u", "t")).toThrow();
   });
+
+  it("preserves the optional REALITY SpiderX path in the HAPP URI", () => {
+    const node: VlessNode = {
+      ...base,
+      network: "tcp",
+      security: "reality",
+      tlsServerName: "www.example.com",
+      publicKey: "public-key",
+      shortId: "1234",
+      spiderX: "/edge",
+      fingerprint: "chrome",
+    };
+    const uri = buildVlessLink(node);
+    expect(new URL(uri).searchParams.get("spx")).toBe("/edge");
+  });
 });

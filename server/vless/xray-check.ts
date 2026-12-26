@@ -65,7 +65,7 @@ export function createXrayConfig(node: VlessNode, socksPort: number): Record<str
     };
   }
   if (node.security === "reality") {
-    streamSettings.realitySettings = { serverName: node.tlsServerName, fingerprint: node.fingerprint ?? "chrome", publicKey: node.publicKey, shortId: node.shortId, spiderX: "/" };
+    streamSettings.realitySettings = { serverName: node.tlsServerName, fingerprint: node.fingerprint ?? "chrome", publicKey: node.publicKey, shortId: node.shortId, spiderX: node.spiderX ?? "/" };
   }
   if (node.network === "ws") {
     const host = node.wsHost ?? node.tlsServerName;
