@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { buildSubscription } from "./link";
-import { createStaticVlessArtifacts, createUnavailableStaticVlessArtifacts } from "./static-publish";
+import { createStaticVlessArtifacts, createUnavailableStaticVlessArtifacts, evaluatePreviousPoolRetention, getFreshPreviousPoolCount } from "./static-publish";
 import type { VlessPoolSnapshot } from "./refresh";
 
 const node = {
@@ -46,6 +46,49 @@ function snapshot(overrides: Partial<VlessPoolSnapshot> = {}): VlessPoolSnapshot
     ...overrides,
   };
 }
+
+describe("previous VLESS pool retention", () => {
+  const generatedAt = new Date("2026-12-23T01:00:00.000Z");
+
+  it("uses only a fresh, internally consistent previous public pool as a baseline", () => {
+    const status = {
+      stale: false,
+      checkedAt: "2026-12-23T00:00:00.000Z",
+      verifiedCount: 6,
+      servers: Array.from({ length: 5 }, (_, index) => ({ id: `node-${index + 1}` })),
+    };
+
+    expect(getFreshPreviousPoolCount(status, 8, generatedAt)).toBe(5);
+    expect(getFreshPreviousPoolCount({ ...status, stale: true }, 8, generatedAt)).toBe(0);
+    expect(getFreshPreviousPoolCount({ ...status, checkedAt: "2026-12-22T23:00:00.000Z" }, 8, generatedAt)).toBe(0);
+    expect(getFreshPreviousPoolCount({ ...status, checkedAt: "2026-12-23T01:01:00.000Z" }, 8, generatedAt)).toBe(0);
+    expect(getFreshPreviousPoolCount(status, 0, generatedAt)).toBe(0);
+  });
+
+  it("keeps the previous subscription when the replacement loses more than 25% of nodes", () => {
+    const regressed = evaluatePreviousPoolRetention(58, 43);
+    expect(regressed).toMatchObject({
+      preservePrevious: true,
+      previousVerifiedCount: 58,
+      currentVerifiedCount: 43,
+      minimumAcceptableCount: 44,
+    });
+    expect(regressed.retentionRatio).toBeCloseTo(43 / 58);
+  });
+
+  it("accepts a replacement at the 75% retention threshold and skips missing baselines", () => {
+    expect(evaluatePreviousPoolRetention(58, 44)).toMatchObject({
+      preservePrevious: false,
+      minimumAcceptableCount: 44,
+    });
+    expect(evaluatePreviousPoolRetention(0, 0)).toMatchObject({
+      preservePrevious: false,
+      minimumAcceptableCount: 0,
+      retentionRatio: null,
+    });
+    expect(evaluatePreviousPoolRetention(58, 50, 0.8).preservePrevious).toBe(true);
+  });
+});
 
 describe("static VLESS artifacts", () => {
   it("publishes safe status metadata and the fastest link separately", () => {
