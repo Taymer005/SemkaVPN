@@ -55,18 +55,25 @@ describe("hourly VLESS pool refresh", () => {
 
   it("rechecks previously published endpoints first during the next hourly refresh", async () => {
     const payload = [
-      `vless://${uuid}@new.example:443?type=tcp&security=none#New`,
-      `vless://${uuid}@previous.example:443?type=tcp&security=none#Previous`,
+      `vless://${uuid}@new.example:443?type=tcp&security=tls&sni=new.example#New`,
+      `vless://${uuid}@previous.example:443?type=tcp&security=tls&sni=front.example#Previous`,
     ].join("\n");
     const checked: string[] = [];
     const result = await refreshVlessPool(sources, {
       fetchImpl: async () => new Response(payload, { status: 200 }),
       resolveSourceAddresses: async () => ["1.1.1.1"],
-      geolocate: async () => "DE",
-      // The old HAPP link carries the pinned IP, while the current source feed still has its hostname.
+      geolocate: async () => ({ country: "DE", address: "203.0.113.8" }),
+      // The old HAPP link carries a pinned IP and SNI; the current source feed carries a hostname.
       preferred: new Set([
         endpointKey({ uuid, address: "203.0.113.8", port: 443 }),
-        endpointPreferenceKey({ uuid, port: 443 }),
+        endpointPreferenceKey({
+          uuid,
+          port: 443,
+          network: "tcp",
+          security: "tls",
+          tlsServerName: "front.example",
+          fingerprint: "chrome",
+        }),
       ]),
       maxCandidates: 1,
       checkNode: async (node) => {
