@@ -302,4 +302,15 @@ describe("VLESS source ingestion", () => {
       flow: "xtls-rprx-vision",
     });
   });
+
+  it("extracts VLESS links embedded in HTML code blocks with escaped query separators", () => {
+    const html = `<tr><td><code>vless://11111111-1111-4111-8111-111111111111@html.example:443?security=tls&amp;type=tcp&amp;sni=html.example#HTML</code></td></tr>`;
+    const result = parseVlessPayload(html, source);
+    expect(result.nodes).toHaveLength(1);
+    expect(result.nodes[0]).toMatchObject({
+      address: "html.example",
+      security: "tls",
+      tlsServerName: "html.example",
+    });
+  });
 });
