@@ -36,7 +36,7 @@ const MIN_SPEED_SAMPLE_BYTES = 500_000;
 /** Keep only explicitly configured public HTTPS download targets. */
 export function getValidHttpsDownloadUrls(value: string): string[] {
   const valid: string[] = [];
-  for (const candidate of value.trim().split(/\\s+/).filter(Boolean)) {
+  for (const candidate of value.trim().split(/\s+/).filter(Boolean)) {
     try {
       const target = new URL(candidate);
       const hostname = normalizeVlessAddress(target.hostname);
