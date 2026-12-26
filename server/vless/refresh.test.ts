@@ -87,7 +87,7 @@ describe("hourly VLESS pool refresh", () => {
   it("rotates to a different candidate window each UTC hour and is stable within the hour", async () => {
     const payload = Array.from({ length: 12 }, (_, index) =>
       `vless://${uuid}@rotate-${index + 1}.example:443?type=tcp&security=none#Rotate-${index + 1}`
-    ).join("\\n");
+    ).join("\n");
     const runAt = async (timestamp: string) => {
       const checked: string[] = [];
       const result = await refreshVlessPool(sources, {
@@ -116,7 +116,7 @@ describe("hourly VLESS pool refresh", () => {
   it("fails the 30 percent quality gate when fewer than 30 percent of probed candidates pass Xray", async () => {
     const payload = Array.from({ length: 10 }, (_, index) =>
       `vless://${uuid}@quality-${index + 1}.example:443?type=tcp&security=none#Quality-${index + 1}`
-    ).join("\\n");
+    ).join("\n");
     const result = await refreshVlessPool(sources, {
       fetchImpl: async () => new Response(payload, { status: 200 }),
       resolveSourceAddresses: async () => ["1.1.1.1"],
