@@ -100,7 +100,7 @@ describe("static VLESS artifacts", () => {
       parseRejectedCount: 1,
       parseRejectionReasons: { invalid_user_id: 1, duplicate_configuration: 1 },
       sourceDiagnostics: [sourceDiagnostic],
-    }));
+    }), new Date("2026-12-23T00:05:00.000Z"));
 
     expect(result.status).toMatchObject({
       linksFound: 3,
