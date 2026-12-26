@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { refreshVlessPool } from "./refresh";
-import { endpointKey } from "./preflight";
+import { endpointKey, endpointPreferenceKey } from "./preflight";
 import type { VlessSource } from "./ingest";
 
 const sources: VlessSource[] = [{
@@ -63,7 +63,11 @@ describe("hourly VLESS pool refresh", () => {
       fetchImpl: async () => new Response(payload, { status: 200 }),
       resolveSourceAddresses: async () => ["1.1.1.1"],
       geolocate: async () => "DE",
-      preferred: new Set([endpointKey({ uuid, address: "previous.example", port: 443 })]),
+      // The old HAPP link carries the pinned IP, while the current source feed still has its hostname.
+      preferred: new Set([
+        endpointKey({ uuid, address: "203.0.113.8", port: 443 }),
+        endpointPreferenceKey({ uuid, port: 443 }),
+      ]),
       maxCandidates: 1,
       checkNode: async (node) => {
         checked.push(node.address);
