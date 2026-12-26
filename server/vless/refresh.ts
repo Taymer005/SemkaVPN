@@ -452,6 +452,7 @@ export async function refreshVlessPool(
   const checkNode = options.checkNode ?? ((node: VlessNode) =>
     checkVlessWithXray(node, {
       timeoutMs: options.probeTimeoutMs ?? 12_000,
+      retries: 1,
       speedTestUrl: process.env.SEMKAVPN_SPEED_TEST_URL ?? DEFAULT_SPEED_TEST_URL,
       minSpeedKbps: Number.isFinite(minSpeedKbps) ? minSpeedKbps : 500,
     }));
