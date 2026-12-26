@@ -301,4 +301,30 @@ describe("VLESS source registry", () => {
     expect(reads).toBe(1);
     expect(cancelled).toBe(true);
   });
+
+  it("tracks additional public feeds but never republishes their endpoints without rights evidence", async () => {
+    const ids = [
+      "mrdevmohamed-vless-public",
+      "imnocrew-top100-vless",
+      "mehrtat-vless-collector",
+      "captchaq-vless-lite",
+      "agumuzi-crhopper-vless",
+    ];
+    for (const id of ids) {
+      const source = researchedSources.find((item) => item.id === id);
+      expect(source).toBeDefined();
+      if (!source) throw new Error(`Missing researched feed: ${id}`);
+      expect(source.permissionGranted).toBe(false);
+      expect(source.publicAccessGranted).toBe(false);
+      expect(source.rightsEvidenceUrl).toContain("https://");
+      let calls = 0;
+      const result = await fetchApprovedVlessSource(source, async () => {
+        calls += 1;
+        return response("vless://unused");
+      }, publicResolve);
+      expect(result.fetched).toBe(false);
+      expect(result.nodes).toHaveLength(0);
+      expect(calls).toBe(0);
+    }
+  });
 });
