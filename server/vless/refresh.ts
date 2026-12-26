@@ -47,11 +47,21 @@ export type VlessPoolSnapshot = {
   fastest: VerifiedVlessNode | null;
   servers: VerifiedVlessNode[];
   subscription: string;
+  /** UTC hour bucket used to select a different candidate window each hour. */
+  rotationHour?: string;
+  /** Number of GeoIP-eligible candidates actually probed through Xray. */
+  probeCandidateCount?: number;
+  /** Xray HTTPS successes divided by the number of candidates actually probed. */
+  verificationRate?: number;
+  /** False means the pool must not be published as usable. */
+  qualityGatePassed?: boolean;
   registeredServerCount?: number;
   registeredCandidateCount?: number;
   registeredVerifiedCount?: number;
   registeredDiagnostics?: RegisteredServerDiagnostic[];
 };
+
+export const MINIMUM_VLESS_VERIFICATION_RATE = 0.3;
 
 export type RefreshVlessPoolOptions = {
   fetchImpl?: typeof fetch;
@@ -92,6 +102,9 @@ function mergeRegisteredPool(base: VlessPoolSnapshot, registered: RegisteredRefr
     return true;
   });
   servers.sort((a, b) => a.latencyMs - b.latencyMs || a.label.localeCompare(b.label) || a.id.localeCompare(b.id));
+  const probeCandidateCount = (base.probeCandidateCount ?? base.geolocatedCount) + registered.geolocatedCount;
+  const verificationRate = probeCandidateCount > 0 ? servers.length / probeCandidateCount : 0;
+  const rotationHour = base.rotationHour ?? new Date(base.checkedAt).toISOString().slice(0, 13) + ":00:00.000Z";
   return {
     ...base,
     durationMs: base.durationMs + registered.durationMs,
@@ -99,6 +112,10 @@ function mergeRegisteredPool(base: VlessPoolSnapshot, registered: RegisteredRefr
     deduplicatedCount: base.deduplicatedCount + Math.max(0, base.servers.length + registered.nodes.length - servers.length),
     geolocatedCount: base.geolocatedCount + registered.geolocatedCount,
     verifiedCount: servers.length,
+    probeCandidateCount,
+    verificationRate,
+    qualityGatePassed: probeCandidateCount > 0 && verificationRate >= MINIMUM_VLESS_VERIFICATION_RATE,
+    rotationHour,
     rejectedCount: base.rejectedCount + registered.rejectedCount,
     fastest: servers[0] ?? null,
     servers,
@@ -110,22 +127,43 @@ function mergeRegisteredPool(base: VlessPoolSnapshot, registered: RegisteredRefr
   };
 }
 
+function stableSourceOffset(sourceId: string, hourIndex: number, length: number): number {
+  if (length <= 1) return 0;
+  let hash = 2166136261;
+  for (let index = 0; index < sourceId.length; index += 1) {
+    hash ^= sourceId.charCodeAt(index);
+    hash = Math.imul(hash, 16777619);
+  }
+  // Advancing the UTC hour advances the offset by one, so adjacent hourly
+  // windows cannot start at the same item for a source with multiple nodes.
+  return (Math.abs(hash >>> 0) % length + (hourIndex % length)) % length;
+}
+
 function selectFairVlessCandidates(
   fetched: readonly { nodes: readonly ParsedVlessNode[] }[],
   maxCandidates: number,
+  hourIndex: number,
 ): ParsedVlessNode[] {
   const queues = fetched.map((result) => deduplicateVlessNodes([...result.nodes]));
-  const offsets = queues.map(() => 0);
+  const rotatedQueues = queues.map((queue, index) => {
+    if (queue.length < 2) return queue;
+    const sourceId = queue[0]?.sourceId ?? `source-${index}`;
+    const offset = stableSourceOffset(sourceId, hourIndex, queue.length);
+    return [...queue.slice(offset), ...queue.slice(0, offset)];
+  });
+  const offsets = rotatedQueues.map(() => 0);
   const seen = new Set<string>();
   const selected: ParsedVlessNode[] = [];
   const limit = Math.max(1, Math.floor(maxCandidates));
 
   // Take one candidate from each enabled source per round. A large aggregator
   // therefore cannot consume the entire probe budget before smaller feeds run.
+  // Each source starts at a deterministic, hour-specific offset; repeated runs
+  // during the same hour are stable, while the next hour probes new candidates.
   while (selected.length < limit) {
     let progressed = false;
-    for (let sourceIndex = 0; sourceIndex < queues.length && selected.length < limit; sourceIndex += 1) {
-      const queue = queues[sourceIndex];
+    for (let sourceIndex = 0; sourceIndex < rotatedQueues.length && selected.length < limit; sourceIndex += 1) {
+      const queue = rotatedQueues[sourceIndex];
       while (offsets[sourceIndex] < queue.length) {
         const candidate = queue[offsets[sourceIndex]++];
         const key = vlessNodeKey(candidate);
@@ -332,7 +370,9 @@ export async function refreshVlessPool(
 
   const candidates = fetched.flatMap((result) => result.nodes);
   const fullyDeduplicated = deduplicateVlessNodes(candidates);
-  const unique = selectFairVlessCandidates(fetched, options.maxCandidates ?? 250);
+  const hourIndex = Math.floor(Date.parse(checkedAt) / 3_600_000);
+  const rotationHour = new Date(hourIndex * 3_600_000).toISOString();
+  const unique = selectFairVlessCandidates(fetched, options.maxCandidates ?? 250, hourIndex);
   const geolocate = options.geolocate ?? ((host: string) => geolocateVlessEndpoint(host));
   const deniedCountries = new Set(["RU", "BY", ...(options.deniedCountries ?? [])].map((code) => code.toUpperCase()));
   const sourcesById = new Map(sources.map((source) => [source.id, source]));
@@ -434,6 +474,8 @@ export async function refreshVlessPool(
     }
   }
   const fastest = servers[0] ?? null;
+  const verificationRate = eligible.length > 0 ? servers.length / eligible.length : 0;
+  const qualityGatePassed = eligible.length > 0 && verificationRate >= MINIMUM_VLESS_VERIFICATION_RATE;
   const rejectedCount =
     fetched.reduce((sum, result) => sum + result.rejected.length, 0) +
     Math.max(0, candidates.length - fullyDeduplicated.length) +
@@ -456,6 +498,10 @@ export async function refreshVlessPool(
     fastest,
     servers,
     subscription: buildSubscription(servers as VlessNode[]),
+    rotationHour,
+    probeCandidateCount: eligible.length,
+    verificationRate,
+    qualityGatePassed,
   };
   return registeredPromise ? mergeRegisteredPool(snapshot, await registeredPromise) : snapshot;
 }
