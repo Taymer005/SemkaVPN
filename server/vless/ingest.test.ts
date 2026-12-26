@@ -280,24 +280,22 @@ describe("VLESS source ingestion", () => {
     server: reality.example.com
     port: 443
     uuid: 44444444-4444-4444-8444-444444444444
-    network: grpc
+    network: tcp
     servername: front.example.com
     client-fingerprint: firefox
     flow: xtls-rprx-vision
     reality-opts:
       public-key: public-key
       short-id: abcd
-    grpc-opts:
-      grpc-service-name: GunService
 `;
     const result = parseVlessPayload(yaml, source);
     expect(result.nodes).toHaveLength(1);
     expect(result.nodes[0]).toMatchObject({
       security: "reality",
-      network: "grpc",
+      network: "tcp",
       publicKey: "public-key",
       shortId: "abcd",
-      serviceName: "GunService",
+      spiderX: "/",
       fingerprint: "firefox",
       flow: "xtls-rprx-vision",
     });
