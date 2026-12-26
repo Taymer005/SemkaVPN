@@ -57,6 +57,18 @@ export function isValidVlessPoolSnapshot(value: unknown): value is VlessPoolSnap
     const count = value[key];
     if (count !== undefined && (typeof count !== "number" || !Number.isInteger(count) || count < 0)) return false;
   }
+  if (value.rotationHour !== undefined &&
+      (typeof value.rotationHour !== "string" || !Number.isFinite(Date.parse(value.rotationHour)))) return false;
+  if (value.probeCandidateCount !== undefined &&
+      (typeof value.probeCandidateCount !== "number" || !Number.isInteger(value.probeCandidateCount) || value.probeCandidateCount < 0)) return false;
+  if (value.verificationRate !== undefined &&
+      (typeof value.verificationRate !== "number" || !Number.isFinite(value.verificationRate) || value.verificationRate < 0 || value.verificationRate > 1)) return false;
+  if (value.qualityGatePassed !== undefined && typeof value.qualityGatePassed !== "boolean") return false;
+  if (value.verificationRate !== undefined && value.probeCandidateCount !== undefined) {
+    const measuredRate = value.probeCandidateCount > 0 ? value.verifiedCount / value.probeCandidateCount : 0;
+    if (Math.abs(value.verificationRate - measuredRate) > 0.000001) return false;
+    if (value.qualityGatePassed === true && (value.probeCandidateCount === 0 || value.verificationRate < 0.3)) return false;
+  }
   if (value.registeredDiagnostics !== undefined &&
       (!Array.isArray(value.registeredDiagnostics) || !value.registeredDiagnostics.every(isRegisteredDiagnostic))) return false;
   if (value.registeredServerCount !== undefined && value.registeredDiagnostics !== undefined &&
