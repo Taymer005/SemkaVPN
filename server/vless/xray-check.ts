@@ -393,7 +393,12 @@ export async function checkVlessWithXray(node: VlessNode, options: XrayCheckOpti
       return { status: "failed", reason: "A full HTTPS download is required but no valid public download-test URL is configured", probeUrl };
     }
     for (const testUrl of speedTestUrls) {
-      if (speedKbps !== undefined) continue;
+      // If one test host is slow but still completes, try the next independent
+      // host before rejecting the node. Keep the best completed sample.
+      if (
+        speedKbps !== undefined &&
+        (options.minSpeedKbps === undefined || options.minSpeedKbps <= 0 || speedKbps >= options.minSpeedKbps)
+      ) break;
       const limitMs = Math.min(timeoutMs, 10_000);
       let output = "";
       curl = spawn(curlBinary, [
@@ -407,7 +412,8 @@ export async function checkVlessWithXray(node: VlessNode, options: XrayCheckOpti
       const processResult = await waitForExit(curl, limitMs + 1_000);
       const sample = parseCompletedSpeedTest(output, processResult);
       if (sample) {
-        speedKbps = Math.max(1, Math.round((sample.bytesPerSecond * 8) / 1000));
+        const measuredSpeedKbps = Math.max(1, Math.round((sample.bytesPerSecond * 8) / 1000));
+        speedKbps = Math.max(speedKbps ?? 0, measuredSpeedKbps);
       }
     }
     if (options.minSpeedKbps !== undefined && options.minSpeedKbps > 0 && (speedKbps ?? 0) < options.minSpeedKbps) {
