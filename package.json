@@ -15,7 +15,8 @@
     "dev:static": "vite --host 0.0.0.0 --port ${PORT:-3000} --strictPort",
     "build:static": "vite build",
     "publish:static-vless": "tsx scripts/publish-static-vless.ts",
-    "validate:static": "tsx scripts/validate-static-artifacts.ts"
+    "validate:static": "tsx scripts/validate-static-artifacts.ts",
+    "check:live-pages": "tsx scripts/check-live-pages.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1164.0",
