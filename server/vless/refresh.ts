@@ -425,8 +425,10 @@ export async function refreshVlessPool(
       const country = (typeof location === "string" ? location : location.country).toUpperCase();
       if (!/^[A-Z]{2}$/.test(country)) return { sourceId: node.sourceId, rejection: "geo" as const };
       if (!isRegionAllowed(sourcesById.get(node.sourceId), country, deniedCountries)) return { sourceId: node.sourceId, rejection: "region" as const };
-      // Keep the original hostname in the published client profile. Pin only
-      // the active CI probe to the exact IP that was checked for SSRF safety.
+      // Pin the exact public IP that passed GeoIP and Xray checks into the
+      // published HAPP profile as well. Keep the original hostname in SNI and
+      // WebSocket Host, so TLS virtual hosting still works without a second,
+      // potentially different DNS resolution on the user's device.
       const probeAddress = typeof location === "string" ? node.address : location.address;
       return { sourceId: node.sourceId, entry: { node, probeAddress, country } };
     } catch {
@@ -457,11 +459,11 @@ export async function refreshVlessPool(
     let publishedNode: ParsedVlessNode;
     try {
       // Validate the actual serialized HAPP URI, not only the parser's in-memory
-      // object. This catches lost SNI, Host, ALPN, Reality, flow, or transport data
+      // object. This catches lost SNI, Host, ALPN, REALITY, flow, or transport data
       // before a node can be marked healthy and published.
-      // Serialize the original endpoint hostname for HAPP, then probe that exact
-      // published configuration with the validated DNS address pinned only in-memory.
-      publishedNode = roundTripPublishedNode(node, node.address);
+      // Publish and probe the same validated IP. The original hostname remains in
+      // tlsServerName/wsHost and is serialized as SNI/Host for virtual hosting.
+      publishedNode = roundTripPublishedNode(node, probeAddress);
     } catch {
       return { sourceId: node.sourceId, node: null, failureCode: "subscription_roundtrip_failed" };
     }
