@@ -115,6 +115,7 @@ function fromVlessUri(uri: string, source: VlessSource, index: number): ParsedVl
     serviceName: asString(parsed.searchParams.get("serviceName")),
     publicKey: asString(parsed.searchParams.get("pbk")),
     shortId: asString(parsed.searchParams.get("sid")),
+    spiderX: asString(parsed.searchParams.get("spx")),
     fingerprint: asString(parsed.searchParams.get("fp")) ?? (security === "reality" ? "chrome" : undefined),
     alpn: security === "tls"
       ? (parsed.searchParams.get("alpn") ?? "").split(",").map((value) => value.trim()).filter(Boolean)
@@ -165,6 +166,8 @@ function singBoxVlessUris(record: Record<string, unknown>): string[] {
     if (fingerprint) query.set("fp", fingerprint);
     const publicKey = asString(reality.public_key) ?? asString(tls.public_key);
     const shortId = asString(reality.short_id) ?? asString(tls.short_id);
+    const spiderX = asString(reality.spider_x) ?? asString(tls.spider_x);
+    if (spiderX) query.set("spx", spiderX);
     if (publicKey) query.set("pbk", publicKey);
     if (shortId) query.set("sid", shortId);
     if (Array.isArray(tls.alpn)) {
@@ -211,6 +214,7 @@ function xrayVlessUris(record: Record<string, unknown>): string[] {
     const fingerprint = security === "reality" ? asString(reality.fingerprint) : asString(tls.fingerprint);
     const publicKey = asString(reality.publicKey);
     const shortId = asString(reality.shortId);
+    const spiderX = asString(reality.spiderX);
     return vnext.flatMap((entryVnext) => {
       if (!entryVnext || typeof entryVnext !== "object") return [];
       const server = entryVnext as Record<string, unknown>;
@@ -223,6 +227,7 @@ function xrayVlessUris(record: Record<string, unknown>): string[] {
         if (fingerprint) query.set("fp", fingerprint);
         if (publicKey) query.set("pbk", publicKey);
         if (shortId) query.set("sid", shortId);
+        if (spiderX) query.set("spx", spiderX);
         if (Array.isArray(tls.alpn)) {
           const alpn = tls.alpn.filter((value): value is string => typeof value === "string" && value.trim().length > 0);
           if (alpn.length > 0) query.set("alpn", alpn.join(","));
@@ -328,6 +333,7 @@ function clashYamlUris(input: string): string[] {
     if (fields["client-fingerprint"]) query.set("fp", fields["client-fingerprint"]);
     if (reality["public-key"]) query.set("pbk", reality["public-key"]);
     if (reality["short-id"]) query.set("sid", reality["short-id"]);
+    if (reality["spider-x"]) query.set("spx", reality["spider-x"]);
     if (fields.flow) query.set("flow", fields.flow);
     if (listValues.alpn?.length) query.set("alpn", listValues.alpn.join(","));
     if (fields.network === "ws") {
@@ -383,7 +389,7 @@ export function parseVlessPayload(payload: string, source: VlessSource): IngestR
 }
 
 export function vlessNodeKey(node: VlessNode): string {
-  return [node.address.toLowerCase(), node.port, node.uuid.toLowerCase(), node.network, node.security, node.tlsServerName ?? "", node.wsHost ?? "", node.path ?? "", node.serviceName ?? "", node.fingerprint ?? "", node.alpn?.join(",") ?? "", node.flow ?? "", node.publicKey ?? "", node.shortId ?? ""].join("|");
+  return [node.address.toLowerCase(), node.port, node.uuid.toLowerCase(), node.network, node.security, node.tlsServerName ?? "", node.wsHost ?? "", node.path ?? "", node.serviceName ?? "", node.fingerprint ?? "", node.alpn?.join(",") ?? "", node.flow ?? "", node.publicKey ?? "", node.shortId ?? "", node.spiderX ?? ""].join("|");
 }
 
 export function deduplicateVlessNodes(nodes: ParsedVlessNode[]): ParsedVlessNode[] {
