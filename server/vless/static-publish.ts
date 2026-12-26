@@ -1,6 +1,6 @@
 import { buildVlessLink, getSemkaVpnAutoNode, renameVlessServersByCountry } from "./link";
 import { isValidVlessPoolSnapshot } from "./persistence";
-import type { VlessPoolSnapshot, VlessSourceDiagnostic } from "./refresh";
+import { MINIMUM_VLESS_VERIFICATION_RATE, type VlessPoolSnapshot, type VlessSourceDiagnostic } from "./refresh";
 
 export type StaticVlessStatus = {
   checkedAt: string;
@@ -17,6 +17,11 @@ export type StaticVlessStatus = {
   fetchedSourceCount: number;
   candidateCount: number;
   geolocatedCount: number;
+  probeCandidateCount: number;
+  verificationRate: number;
+  minimumVerificationRate: number;
+  qualityGatePassed: boolean;
+  rotationHour: string | null;
   verifiedCount: number;
   lastKnownVerifiedCount: number;
   rejectedCount: number;
@@ -95,9 +100,12 @@ export function createStaticVlessArtifacts(
     ageMs > MAX_POOL_AGE_MS ||
     !isValidVlessPoolSnapshot(snapshot);
 
-  // A stale snapshot is diagnostic data only. Never expose its old URI or
-  // subscription credentials as a currently usable public configuration.
-  const publishable = !stale;
+  // A stale snapshot or a pool below the minimum verification ratio is
+  // diagnostic data only. Never expose its URIs as a usable public configuration.
+  const verificationRate = snapshot.verificationRate ?? 0;
+  const qualityGatePassed = !stale && snapshot.qualityGatePassed === true &&
+    verificationRate >= MINIMUM_VLESS_VERIFICATION_RATE;
+  const publishable = !stale && qualityGatePassed;
   const autoNode = publishable ? getSemkaVpnAutoNode(snapshot.servers) : null;
   const publicNode = (node: NonNullable<VlessPoolSnapshot["fastest"]>) => ({
     id: node.id,
@@ -121,8 +129,13 @@ export function createStaticVlessArtifacts(
       sourceCount: snapshot.sourceCount,
       enabledSourceCount: snapshot.enabledSourceCount,
       fetchedSourceCount: snapshot.fetchedSourceCount,
-      candidateCount: publishable ? snapshot.candidateCount : 0,
-      geolocatedCount: publishable ? snapshot.geolocatedCount : 0,
+      candidateCount: !stale ? snapshot.candidateCount : 0,
+      geolocatedCount: !stale ? snapshot.geolocatedCount : 0,
+      probeCandidateCount: !stale ? snapshot.probeCandidateCount ?? snapshot.geolocatedCount : 0,
+      verificationRate: !stale ? verificationRate : 0,
+      minimumVerificationRate: MINIMUM_VLESS_VERIFICATION_RATE,
+      qualityGatePassed,
+      rotationHour: !stale ? snapshot.rotationHour ?? null : null,
       verifiedCount: publishable ? snapshot.verifiedCount : 0,
       lastKnownVerifiedCount: snapshot.verifiedCount,
       rejectedCount: snapshot.rejectedCount,
