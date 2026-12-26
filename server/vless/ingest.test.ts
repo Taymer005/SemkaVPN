@@ -171,4 +171,135 @@ describe("VLESS source ingestion", () => {
     expect(result.nodes).toHaveLength(0);
     expect(result.rejected[0].reason).toContain("encryption");
   });
+
+  it("parses sing-box nested REALITY and uTLS settings", () => {
+    const payload = JSON.stringify({
+      outbounds: [{
+        type: "vless",
+        tag: "Reality",
+        server: "reality.example.com",
+        server_port: 443,
+        uuid: "11111111111141118111111111111111",
+        flow: "xtls-rprx-vision",
+        tls: {
+          enabled: true,
+          server_name: "www.example.com",
+          utls: { enabled: true, fingerprint: "firefox" },
+          reality: { enabled: true, public_key: "public-key", short_id: "abcd" },
+        },
+      }],
+    });
+    const result = parseVlessPayload(payload, source);
+    expect(result.nodes).toHaveLength(1);
+    expect(result.nodes[0]).toMatchObject({
+      uuid: "11111111-1111-4111-8111-111111111111",
+      security: "reality",
+      network: "tcp",
+      tlsServerName: "www.example.com",
+      publicKey: "public-key",
+      shortId: "abcd",
+      fingerprint: "firefox",
+      flow: "xtls-rprx-vision",
+    });
+  });
+
+  it("parses native Xray JSON vnext VLESS outbounds", () => {
+    const payload = JSON.stringify({
+      outbounds: [{
+        protocol: "vless",
+        tag: "Xray WS",
+        settings: {
+          vnext: [{
+            address: "xray.example.com",
+            port: 443,
+            users: [{ id: "22222222-2222-4222-8222-222222222222", encryption: "none" }],
+          }],
+        },
+        streamSettings: {
+          network: "ws",
+          security: "tls",
+          tlsSettings: { serverName: "front.example.com", fingerprint: "chrome", alpn: ["http/1.1"] },
+          wsSettings: { path: "/edge", headers: { Host: "origin.example.com" } },
+        },
+      }],
+    });
+    const result = parseVlessPayload(payload, source);
+    expect(result.nodes).toHaveLength(1);
+    expect(result.nodes[0]).toMatchObject({
+      address: "xray.example.com",
+      network: "ws",
+      security: "tls",
+      tlsServerName: "front.example.com",
+      wsHost: "origin.example.com",
+      path: "/edge",
+      fingerprint: "chrome",
+      alpn: ["http/1.1"],
+    });
+  });
+
+  it("parses VLESS entries from raw and Base64 Clash YAML while ignoring other protocols", () => {
+    const yaml = `proxies:
+  - name: "Clash VLESS WS"
+    type: vless
+    server: clash.example.com
+    port: 443
+    uuid: 33333333333343338333333333333333
+    network: ws
+    tls: true
+    servername: clash.example.com
+    client-fingerprint: chrome
+    ws-opts:
+      path: /gateway
+      headers:
+        Host: origin.example.com
+  - name: "VMess should be ignored"
+    type: vmess
+    server: ignored.example.com
+    port: 443
+`;
+    const encoded = Buffer.from(yaml, "utf8").toString("base64");
+    for (const payload of [yaml, encoded]) {
+      const result = parseVlessPayload(payload, source);
+      expect(result.nodes).toHaveLength(1);
+      expect(result.nodes[0]).toMatchObject({
+        address: "clash.example.com",
+        uuid: "33333333-3333-4333-8333-333333333333",
+        network: "ws",
+        security: "tls",
+        tlsServerName: "clash.example.com",
+        wsHost: "origin.example.com",
+        path: "/gateway",
+      });
+    }
+  });
+
+  it("parses Clash REALITY and gRPC nested options", () => {
+    const yaml = `proxies:
+  - name: Reality gRPC
+    type: vless
+    server: reality.example.com
+    port: 443
+    uuid: 44444444-4444-4444-8444-444444444444
+    network: grpc
+    servername: front.example.com
+    client-fingerprint: firefox
+    flow: xtls-rprx-vision
+    reality-opts:
+      public-key: public-key
+      short-id: abcd
+    grpc-opts:
+      grpc-service-name: GunService
+`;
+    const result = parseVlessPayload(yaml, source);
+    expect(result.nodes).toHaveLength(1);
+    expect(result.nodes[0]).toMatchObject({
+      security: "reality",
+      network: "grpc",
+      publicKey: "public-key",
+      shortId: "abcd",
+      serviceName: "GunService",
+      fingerprint: "firefox",
+      flow: "xtls-rprx-vision",
+    });
+  });
 });
