@@ -61,10 +61,21 @@ export function isValidVlessPoolSnapshot(value: unknown): value is VlessPoolSnap
   }
   if (value.parseRejectionReasons !== undefined) {
     if (!isRecord(value.parseRejectionReasons)) return false;
+    let totalReasons = 0;
     for (const count of Object.values(value.parseRejectionReasons)) {
       if (typeof count !== "number" || !Number.isInteger(count) || count < 0) return false;
+      totalReasons += count;
     }
+    if (typeof value.duplicateCount === "number" && typeof value.parseRejectedCount === "number" &&
+        totalReasons !== value.duplicateCount + value.parseRejectedCount) return false;
   }
+  if (
+    typeof value.linksFound === "number" &&
+    typeof value.parsedCount === "number" &&
+    typeof value.duplicateCount === "number" &&
+    typeof value.parseRejectedCount === "number" &&
+    value.linksFound !== value.parsedCount + value.duplicateCount + value.parseRejectedCount
+  ) return false;
   for (const key of ["registeredServerCount", "registeredCandidateCount", "registeredVerifiedCount"] as const) {
     const count = value[key];
     if (count !== undefined && (typeof count !== "number" || !Number.isInteger(count) || count < 0)) return false;
