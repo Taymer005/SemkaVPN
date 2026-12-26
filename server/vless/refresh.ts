@@ -24,6 +24,15 @@ export type VlessSourceDiagnostic = {
   attribution: string | null;
   trustWarning: string | null;
   fetched: boolean;
+  /** VLESS links extracted from this feed before validation. */
+  linksFound?: number;
+  /** Unique configurations accepted by the parser. */
+  parsedCount?: number;
+  /** Duplicate configurations discarded by the parser. */
+  duplicateCount?: number;
+  /** Configurations rejected while parsing, excluding duplicates. */
+  parseRejectedCount?: number;
+  parseRejectionReasons?: Record<string, number>;
   candidateCount: number;
   rejectedCount: number;
   geolocatedCount: number;
@@ -47,6 +56,11 @@ export type VlessPoolSnapshot = {
   geolocatedCount: number;
   verifiedCount: number;
   rejectedCount: number;
+  linksFound?: number;
+  parsedCount?: number;
+  duplicateCount?: number;
+  parseRejectedCount?: number;
+  parseRejectionReasons?: Record<string, number>;
   fastest: VerifiedVlessNode | null;
   servers: VerifiedVlessNode[];
   subscription: string;
@@ -212,6 +226,26 @@ function selectFairVlessCandidates(
   return selected;
 }
 
+function classifyIngestRejection(reason: string): string {
+  const value = reason.toLowerCase();
+  if (value.includes("duplicate vless configuration")) return "duplicate_configuration";
+  if (value.includes("invalid vless user id")) return "invalid_user_id";
+  if (value.includes("invalid vless port")) return "invalid_port";
+  if (value.includes("vless address is missing")) return "missing_address";
+  if (value.includes("unsupported vless transport")) return "unsupported_transport";
+  if (value.includes("unsupported vless security")) return "unsupported_security";
+  if (value.includes("vless encryption")) return "unsupported_encryption";
+  if (value.includes("tls sni is missing")) return "missing_tls_sni";
+  if (value.includes("reality parameters are incomplete")) return "incomplete_reality_parameters";
+  if (value.includes("reality is not supported")) return "unsupported_reality_transport";
+  if (value.includes("xtls vision") || value.includes("unsupported vless flow")) return "unsupported_flow";
+  if (value.includes("websocket path is missing")) return "missing_websocket_path";
+  if (value.includes("grpc service name is missing")) return "missing_grpc_service_name";
+  if (value.includes("tls or reality")) return "security_policy_rejected";
+  if (value.includes("only vless is allowed")) return "non_vless_source";
+  return "invalid_configuration";
+}
+
 function classifyXrayFailure(result: XrayCheckResult): string {
   const reason = result.reason.toLowerCase();
   if (reason.includes("binary is unavailable") || result.status === "unverified") return "xray_binary_unavailable";
@@ -274,6 +308,11 @@ function createSourceDiagnostic(
     attribution: source.attribution ?? null,
     trustWarning: source.trustWarning ?? null,
     fetched,
+    linksFound: 0,
+    parsedCount: 0,
+    duplicateCount: 0,
+    parseRejectedCount: 0,
+    parseRejectionReasons: {},
     candidateCount: 0,
     rejectedCount: 0,
     geolocatedCount: 0,
@@ -385,13 +424,23 @@ export async function refreshVlessPool(
       diagnostic.rejectedCount = result.rejected.length;
       return diagnostic;
     }
-    if (result.nodes.length === 0) {
-      const diagnostic = createSourceDiagnostic(source, "empty", true, reason ?? "The feed contained no valid VLESS configurations.");
-      diagnostic.rejectedCount = result.rejected.length;
-      return diagnostic;
-    }
 
-    const diagnostic = createSourceDiagnostic(source, "parsed", true, null);
+    const diagnostic = createSourceDiagnostic(
+      source,
+      result.nodes.length > 0 ? "parsed" : "empty",
+      true,
+      result.nodes.length > 0 ? null : reason ?? "The feed contained no valid VLESS configurations.",
+    );
+    const duplicateCount = result.duplicateCount ?? 0;
+    diagnostic.linksFound = result.linksFound ?? 0;
+    diagnostic.parsedCount = result.parsedCount ?? result.nodes.length;
+    diagnostic.duplicateCount = duplicateCount;
+    diagnostic.parseRejectedCount = Math.max(0, result.rejected.length - duplicateCount);
+    diagnostic.parseRejectionReasons = {};
+    for (const rejection of result.rejected) {
+      const code = classifyIngestRejection(rejection.reason);
+      diagnostic.parseRejectionReasons[code] = (diagnostic.parseRejectionReasons[code] ?? 0) + 1;
+    }
     diagnostic.candidateCount = result.nodes.length;
     diagnostic.rejectedCount = result.rejected.length;
     return diagnostic;
@@ -561,6 +610,16 @@ export async function refreshVlessPool(
     geolocatedCount: eligible.length,
     verifiedCount: servers.length,
     rejectedCount,
+    linksFound: fetched.reduce((sum, result) => sum + (result.fetched ? result.linksFound ?? 0 : 0), 0),
+    parsedCount: fetched.reduce((sum, result) => sum + (result.fetched ? result.parsedCount ?? result.nodes.length : 0), 0),
+    duplicateCount: fetched.reduce((sum, result) => sum + (result.fetched ? result.duplicateCount ?? 0 : 0), 0),
+    parseRejectedCount: fetched.reduce((sum, result) => sum + (result.fetched ? Math.max(0, result.rejected.length - (result.duplicateCount ?? 0)) : 0), 0),
+    parseRejectionReasons: sourceDiagnostics.reduce((totals, diagnostic) => {
+      for (const [code, count] of Object.entries(diagnostic.parseRejectionReasons ?? {})) {
+        totals[code] = (totals[code] ?? 0) + count;
+      }
+      return totals;
+    }, {} as Record<string, number>),
     fastest,
     servers,
     subscription: buildSubscription(servers as VlessNode[]),
