@@ -221,6 +221,9 @@ function classifyXrayFailure(result: XrayCheckResult): string {
   if (reason.includes("required runtime file")) return "xray_runtime_missing";
   if (reason.includes("exited before the vless socks listener")) return "xray_startup_failed";
   if (reason.includes("timed out") || reason.includes("timeout")) return "probe_timeout";
+  if (reason.includes("download through the node") || reason.includes("full https download")) return "download_probe_failed";
+  if (reason.includes("unexpected http status")) return "https_probe_bad_status";
+  if (reason.includes("tls") || reason.includes("handshake") || reason.includes("certificate")) return "tls_handshake_failed";
   if (reason.includes("https probe failed")) return "https_probe_failed";
   if (reason.includes("socks") || reason.includes("inbound did not become ready")) return "xray_inbound_failed";
   if (reason.includes("xray exited")) return "xray_exited";
