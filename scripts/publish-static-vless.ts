@@ -1,5 +1,5 @@
 import { decodeSubscription } from "../server/vless/link";
-import { endpointKey, tcpReachable } from "../server/vless/preflight";
+import { endpointKey, endpointPreferenceKey, tcpReachable } from "../server/vless/preflight";
 import { appendFile, mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { refreshVlessPool, type VlessPoolSnapshot } from "../server/vless/refresh";
@@ -52,7 +52,9 @@ async function loadPreviousEndpoints(url = process.env.SEMKAVPN_PREVIOUS_SUBSCRI
     for (const line of decodeSubscription(await response.text())) {
       if (!line.startsWith("vless://")) continue;
       const link = new URL(line);
-      keys.add(endpointKey({ uuid: decodeURIComponent(link.username), address: link.hostname, port: Number(link.port) }));
+      const previousEndpoint = { uuid: decodeURIComponent(link.username), address: link.hostname, port: Number(link.port) };
+      keys.add(endpointKey(previousEndpoint));
+      keys.add(endpointPreferenceKey(previousEndpoint));
     }
   } catch {
     // The first deployment has nothing to reuse.
