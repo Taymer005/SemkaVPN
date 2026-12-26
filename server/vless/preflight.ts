@@ -47,3 +47,8 @@ export async function takeReachable<T>(
 export function endpointKey(node: { uuid: string; address: string; port: number }): string {
   return `${node.uuid}@${node.address.replace(/^\[|\]$/g, "").toLowerCase()}:${node.port}`;
 }
+
+/** Stable recheck hint when published IPs differ from source hostnames after DNS pinning. */
+export function endpointPreferenceKey(node: { uuid: string; port: number }): string {
+  return `${node.uuid.toLowerCase()}@*:${node.port}`;
+}
