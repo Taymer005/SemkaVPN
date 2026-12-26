@@ -80,6 +80,13 @@ async function main(): Promise<void> {
     artifacts = createUnavailableStaticVlessArtifacts(reason);
   }
 
+  if (!artifacts.status.qualityGatePassed && process.env.SEMKAVPN_ALLOW_LOW_VERIFICATION_RATE !== "true") {
+    throw new Error(
+      `VLESS publication blocked: ${artifacts.status.probePassedCount}/${artifacts.status.probeCandidateCount} Xray checks passed; ` +
+      `at least 30% is required. The existing GitHub Pages subscription is left untouched.`,
+    );
+  }
+
   await Promise.all([
     mkdir(join(output, "api", "vless"), { recursive: true }),
     mkdir(join(output, "sub"), { recursive: true }),

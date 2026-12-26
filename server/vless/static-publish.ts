@@ -18,6 +18,7 @@ export type StaticVlessStatus = {
   candidateCount: number;
   geolocatedCount: number;
   probeCandidateCount: number;
+  probePassedCount: number;
   verificationRate: number;
   minimumVerificationRate: number;
   qualityGatePassed: boolean;
@@ -135,6 +136,7 @@ export function createStaticVlessArtifacts(
       candidateCount: !stale ? snapshot.candidateCount : 0,
       geolocatedCount: !stale ? snapshot.geolocatedCount : 0,
       probeCandidateCount: !stale ? snapshot.probeCandidateCount ?? snapshot.geolocatedCount : 0,
+      probePassedCount: !stale ? snapshot.probePassedCount ?? snapshot.verifiedCount : 0,
       verificationRate: !stale ? verificationRate : 0,
       minimumVerificationRate: MINIMUM_VLESS_VERIFICATION_RATE,
       qualityGatePassed,

@@ -3,7 +3,7 @@ import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { buildSubscription, validateVlessNode, type VlessNode } from "./link";
 import { compareByPerformance } from "./ranking";
-import type { VlessPoolSnapshot } from "./refresh";
+import { MINIMUM_VLESS_VERIFICATION_RATE, type VlessPoolSnapshot } from "./refresh";
 
 export type VlessPoolStore = {
   load: () => Promise<VlessPoolSnapshot | null>;
@@ -63,6 +63,8 @@ export function isValidVlessPoolSnapshot(value: unknown): value is VlessPoolSnap
       (typeof value.rotationHour !== "string" || !Number.isFinite(Date.parse(value.rotationHour)))) return false;
   if (value.probeCandidateCount !== undefined &&
       (typeof value.probeCandidateCount !== "number" || !Number.isInteger(value.probeCandidateCount) || value.probeCandidateCount < 0)) return false;
+  if (value.probePassedCount !== undefined &&
+      (typeof value.probePassedCount !== "number" || !Number.isInteger(value.probePassedCount) || value.probePassedCount < 0)) return false;
   if (value.verificationRate !== undefined &&
       (typeof value.verificationRate !== "number" || !Number.isFinite(value.verificationRate) || value.verificationRate < 0 || value.verificationRate > 1)) return false;
   if (value.qualityGatePassed !== undefined && typeof value.qualityGatePassed !== "boolean") return false;
@@ -70,10 +72,13 @@ export function isValidVlessPoolSnapshot(value: unknown): value is VlessPoolSnap
     const probeCandidateCount = value.probeCandidateCount;
     const verificationRate = value.verificationRate;
     const verifiedCount = value.verifiedCount;
-    if (typeof probeCandidateCount !== "number" || typeof verificationRate !== "number" || typeof verifiedCount !== "number") return false;
-    const measuredRate = probeCandidateCount > 0 ? verifiedCount / probeCandidateCount : 0;
+    const probePassedCount = value.probePassedCount ?? verifiedCount;
+    if (typeof probeCandidateCount !== "number" || typeof verificationRate !== "number" ||
+        typeof verifiedCount !== "number" || typeof probePassedCount !== "number" || probePassedCount > probeCandidateCount) return false;
+    const measuredRate = probeCandidateCount > 0 ? probePassedCount / probeCandidateCount : 0;
     if (Math.abs(verificationRate - measuredRate) > 0.000001) return false;
-    if (value.qualityGatePassed === true && (probeCandidateCount === 0 || verifiedCount === 0)) return false;
+    if (value.qualityGatePassed === true &&
+        (probeCandidateCount === 0 || probePassedCount === 0 || measuredRate < MINIMUM_VLESS_VERIFICATION_RATE)) return false;
   }
   if (value.registeredDiagnostics !== undefined &&
       (!Array.isArray(value.registeredDiagnostics) || !value.registeredDiagnostics.every(isRegisteredDiagnostic))) return false;

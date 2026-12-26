@@ -37,6 +37,7 @@ function snapshot(overrides: Partial<VlessPoolSnapshot> = {}): VlessPoolSnapshot
     rejectedCount: 0,
     rotationHour: "2026-12-23T00:00:00.000Z",
     probeCandidateCount: 1,
+    probePassedCount: 1,
     verificationRate: 1,
     qualityGatePassed: true,
     fastest: node,
@@ -84,13 +85,29 @@ describe("static VLESS artifacts", () => {
 
     expect(result.status.stale).toBe(false);
     expect(result.status.verificationRate).toBe(0.25);
-    expect(result.status.minimumVerificationRate).toBe(0);
+    expect(result.status.minimumVerificationRate).toBe(0.3);
     expect(result.status.qualityGatePassed).toBe(false);
     expect(result.status.lastKnownVerifiedCount).toBe(1);
     expect(result.status.verifiedCount).toBe(0);
     expect(result.auto).toBeNull();
     expect(result.subscription).toBe("");
     expect(result.status.servers).toEqual([]);
+  });
+
+  it("publishes at the exact 30% verification threshold", () => {
+    const passing = snapshot({
+      probeCandidateCount: 10,
+      probePassedCount: 3,
+      verificationRate: 0.3,
+      qualityGatePassed: true,
+    });
+    const result = createStaticVlessArtifacts(passing, new Date("2026-12-23T00:05:00.000Z"), 60);
+
+    expect(result.status.qualityGatePassed).toBe(true);
+    expect(result.status.probePassedCount).toBe(3);
+    expect(result.status.verificationRate).toBe(0.3);
+    expect(result.status.verifiedCount).toBe(1);
+    expect(result.subscription).toBe(subscription);
   });
 
   it("fails closed and removes all configs when the pool snapshot is stale", () => {

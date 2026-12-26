@@ -121,6 +121,11 @@ type VlessPoolStatus = {
   fetchedSourceCount: number;
   candidateCount: number;
   geolocatedCount: number;
+  probeCandidateCount?: number;
+  probePassedCount?: number;
+  verificationRate?: number;
+  minimumVerificationRate?: number;
+  qualityGatePassed?: boolean;
   verifiedCount: number;
   rejectedCount: number;
   lastError: string | null;
@@ -347,7 +352,7 @@ export default function Home() {
 
           <section className="hero-grid">
             <div className="status-hero"><div className="orbit orbit-one" /><div className="orbit orbit-two" /><div className="hero-top"><div><StatusPill tone={autoServer ? "green" : "amber"}>{autoServer ? "Fastest server selected" : poolLoading ? "Checking VLESS pool" : "No verified servers"}</StatusPill><h2>{autoServer ? "Fastest node ready" : poolLoading ? "Checking server pool" : "No verified server available"}</h2><p>{autoServer ? `${autoServer.server.label} · ${autoServer.server.country} · ${autoServer.server.latencyMs} ms` : poolError ?? "No server has passed the real VLESS tunnel check yet."}</p></div><div className="signal-orb"><Signal size={25} /></div></div><div className="hero-divider" /><div className="hero-meta"><div><span>Fastest server</span><strong>{autoServer?.server.label ?? "—"}</strong></div><div><span>Last pool refresh</span><strong>{lastRefreshText}</strong></div><div><span>Protocol</span><strong>VLESS <small>only</small></strong></div></div><button className="primary-button" disabled={!autoServer} onClick={openFastest}><Zap size={16} fill="currentColor" /> Open fastest in HAPP <ArrowUpRight size={15} /></button></div>
-            <div className="side-stack"><div className="metric-card"><div className="card-label"><span>Verified nodes</span><span className="label-icon"><Globe2 size={15} /></span></div><div className="metric-value">{poolStatus?.verifiedCount ?? 0} <small>/ {poolStatus?.candidateCount ?? 0}</small></div><p className="metric-note"><CircleAlert size={14} /> {poolStatus?.geolocatedCount ?? 0} passed geo filter{poolStatus?.registeredServerCount ? ` · ${poolStatus.registeredVerifiedCount ?? 0} registered verified` : ""}</p></div><div className="metric-card"><div className="card-label"><span>Auto-selection</span><span className="label-icon"><Clock3 size={15} /></span></div><div className="metric-value metric-text">60 <small>min interval</small></div><p className="metric-note"><span className="mini-dot amber" /> Updates after every completed refresh</p></div></div>
+            <div className="side-stack"><div className="metric-card"><div className="card-label"><span>Passed Xray checks</span><span className="label-icon"><Globe2 size={15} /></span></div><div className="metric-value">{poolStatus?.probePassedCount ?? poolStatus?.verifiedCount ?? 0} <small>/ {poolStatus?.probeCandidateCount ?? poolStatus?.geolocatedCount ?? poolStatus?.candidateCount ?? 0}</small></div><p className="metric-note"><CircleAlert size={14} /> {poolStatus?.geolocatedCount ?? 0} passed geo filter{poolStatus?.verificationRate !== undefined ? ` · ${Math.round(poolStatus.verificationRate * 100)}% pass rate (min ${Math.round((poolStatus.minimumVerificationRate ?? 0.3) * 100)}%)` : ""}{poolStatus?.registeredServerCount ? ` · ${poolStatus.registeredVerifiedCount ?? 0} registered verified` : ""}</p></div><div className="metric-card"><div className="card-label"><span>Auto-selection</span><span className="label-icon"><Clock3 size={15} /></span></div><div className="metric-value metric-text">60 <small>min interval</small></div><p className="metric-note"><span className="mini-dot amber" /> Updates after every completed refresh</p></div></div>
           </section>
 
           <section className="activity-card" style={{ marginTop: 20 }}>

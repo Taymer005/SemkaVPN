@@ -54,7 +54,9 @@ export type VlessPoolSnapshot = {
   rotationHour?: string;
   /** Number of GeoIP-eligible candidates actually probed through Xray. */
   probeCandidateCount?: number;
-  /** Xray HTTPS successes divided by the number of candidates actually probed. */
+  /** Candidates passing all Xray HTTPS and throughput checks, before the publication cap. */
+  probePassedCount?: number;
+  /** Xray HTTPS and throughput successes divided by candidates actually probed. */
   verificationRate?: number;
   /** False means the pool must not be published as usable. */
   qualityGatePassed?: boolean;
@@ -64,11 +66,8 @@ export type VlessPoolSnapshot = {
   registeredDiagnostics?: RegisteredServerDiagnostic[];
 };
 
-/**
- * No minimum share: most entries of public lists are dead, and discarding the
- * working ones because of that left users with an empty subscription.
- */
-export const MINIMUM_VLESS_VERIFICATION_RATE = 0;
+/** A refresh is publishable only when at least 30% of Xray-probed candidates pass. */
+export const MINIMUM_VLESS_VERIFICATION_RATE = 0.3;
 
 export type RefreshVlessPoolOptions = {
   fetchImpl?: typeof fetch;
@@ -116,7 +115,8 @@ function mergeRegisteredPool(base: VlessPoolSnapshot, registered: RegisteredRefr
   });
   servers.sort(compareByPerformance);
   const probeCandidateCount = (base.probeCandidateCount ?? base.geolocatedCount) + registered.geolocatedCount;
-  const verificationRate = probeCandidateCount > 0 ? servers.length / probeCandidateCount : 0;
+  const probePassedCount = (base.probePassedCount ?? base.verifiedCount) + registered.verifiedCount;
+  const verificationRate = probeCandidateCount > 0 ? probePassedCount / probeCandidateCount : 0;
   const rotationHour = base.rotationHour ?? new Date(base.checkedAt).toISOString().slice(0, 13) + ":00:00.000Z";
   return {
     ...base,
@@ -126,8 +126,9 @@ function mergeRegisteredPool(base: VlessPoolSnapshot, registered: RegisteredRefr
     geolocatedCount: base.geolocatedCount + registered.geolocatedCount,
     verifiedCount: servers.length,
     probeCandidateCount,
+    probePassedCount,
     verificationRate,
-    qualityGatePassed: servers.length > 0,
+    qualityGatePassed: probeCandidateCount > 0 && verificationRate >= MINIMUM_VLESS_VERIFICATION_RATE,
     rotationHour,
     rejectedCount: base.rejectedCount + registered.rejectedCount,
     fastest: servers[0] ?? null,
@@ -486,6 +487,7 @@ export async function refreshVlessPool(
     };
   });
 
+  const probePassedCount = checked.reduce((count, result) => count + (result.node ? 1 : 0), 0);
   const servers = checked.flatMap((result) => {
     if (!result.node) {
       incrementSourceDiagnostic(result.sourceId, "verificationFailedCount");
@@ -522,8 +524,10 @@ export async function refreshVlessPool(
     }
   }
   const fastest = servers[0] ?? null;
-  const verificationRate = eligible.length > 0 ? servers.length / eligible.length : 0;
-  const qualityGatePassed = servers.length > 0;
+  // Measure the pass rate before maxPublished truncates the list. Otherwise a
+  // healthy pool capped at 60 could be incorrectly reported as a low pass rate.
+  const verificationRate = eligible.length > 0 ? probePassedCount / eligible.length : 0;
+  const qualityGatePassed = eligible.length > 0 && verificationRate >= MINIMUM_VLESS_VERIFICATION_RATE;
   const rejectedCount =
     fetched.reduce((sum, result) => sum + result.rejected.length, 0) +
     Math.max(0, candidates.length - fullyDeduplicated.length) +
@@ -548,6 +552,7 @@ export async function refreshVlessPool(
     subscription: buildSubscription(servers as VlessNode[]),
     rotationHour,
     probeCandidateCount: eligible.length,
+    probePassedCount,
     verificationRate,
     qualityGatePassed,
   };

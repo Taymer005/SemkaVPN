@@ -114,7 +114,7 @@ describe("hourly VLESS pool refresh", () => {
     expect(nextHour.result.rotationHour).toBe("2026-12-23T13:00:00.000Z");
   });
 
-  it("publishes the working servers even when most candidates fail", async () => {
+  it("requires a 30% pass rate and measures it before the publication cap", async () => {
     const payload = Array.from({ length: 10 }, (_, index) =>
       `vless://${uuid}@quality-${index + 1}.example:443?type=tcp&security=none#Quality-${index + 1}`
     ).join("\n");
@@ -123,19 +123,44 @@ describe("hourly VLESS pool refresh", () => {
       resolveSourceAddresses: async () => ["1.1.1.1"],
       geolocate: async () => "DE",
       checkNode: async (node) => ({
-        status: node.address === "quality-1.example" || node.address === "quality-2.example" ? "verified" : "failed",
+        status: ["quality-1.example", "quality-2.example", "quality-3.example"].includes(node.address) ? "verified" : "failed",
         reason: "test",
         probeUrl: "https://probe.example/",
-        ...(node.address === "quality-1.example" || node.address === "quality-2.example" ? { latencyMs: 20 } : {}),
+        ...(["quality-1.example", "quality-2.example", "quality-3.example"].includes(node.address) ? { latencyMs: 20 } : {}),
       }),
       maxCandidates: 10,
+      maxPublished: 1,
       now: () => new Date("2026-12-23T12:15:00.000Z"),
     });
 
     expect(result.probeCandidateCount).toBe(10);
-    expect(result.verifiedCount).toBe(2);
-    expect(result.verificationRate).toBe(0.2);
+    expect(result.probePassedCount).toBe(3);
+    expect(result.verifiedCount).toBe(1);
+    expect(result.verificationRate).toBe(0.3);
     expect(result.qualityGatePassed).toBe(true);
+  });
+
+  it("rejects a refresh below the 30% Xray pass-rate threshold", async () => {
+    const payload = Array.from({ length: 10 }, (_, index) =>
+      `vless://${uuid}@below-${index + 1}.example:443?type=tcp&security=none#Below-${index + 1}`
+    ).join("\n");
+    const result = await refreshVlessPool(sources, {
+      fetchImpl: async () => new Response(payload, { status: 200 }),
+      resolveSourceAddresses: async () => ["1.1.1.1"],
+      geolocate: async () => "DE",
+      checkNode: async (node) => ({
+        status: node.address === "below-1.example" || node.address === "below-2.example" ? "verified" : "failed",
+        reason: "test",
+        probeUrl: "https://probe.example/",
+        ...(node.address === "below-1.example" || node.address === "below-2.example" ? { latencyMs: 20 } : {}),
+      }),
+      maxCandidates: 10,
+    });
+
+    expect(result.probePassedCount).toBe(2);
+    expect(result.verificationRate).toBe(0.2);
+    expect(result.qualityGatePassed).toBe(false);
+    expect(result.verifiedCount).toBe(2);
   });
 
   it("reports malformed source URLs instead of aborting the entire refresh", async () => {

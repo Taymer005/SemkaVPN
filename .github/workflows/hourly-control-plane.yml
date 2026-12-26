@@ -135,6 +135,7 @@ jobs:
       - name: Validate GitHub Pages static output
         env:
           SEMKAVPN_MAX_CANDIDATES: "60"
+          SEMKAVPN_ALLOW_LOW_VERIFICATION_RATE: "true"
           VITE_SEMKAVPN_STATIC: "true"
           VITE_SEMKAVPN_BASE: /SemkaVPN/
           SEMKAVPN_XRAY_BINARY: ${{ runner.temp }}/semkavpn-xray/xray

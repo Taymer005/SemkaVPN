@@ -143,6 +143,9 @@ export async function checkRegisteredVlessServer(
         retries: 1,
         // Operators consent to this download; "off" disables it.
         speedTestUrl: process.env.SEMKAVPN_SPEED_TEST_URL ?? DEFAULT_SPEED_TEST_URL,
+        minSpeedKbps: Number.isFinite(Number(process.env.SEMKAVPN_MIN_SPEED_KBPS ?? 500))
+          ? Number(process.env.SEMKAVPN_MIN_SPEED_KBPS ?? 500)
+          : 500,
       })))(pinnedNode);
   } catch {
     return makeOutcome(server, checkedAt, "failed", "xray_failed", country);
