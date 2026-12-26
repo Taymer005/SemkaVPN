@@ -1,4 +1,4 @@
-import { endpointKey, takeReachable } from "./preflight";
+import { endpointKey, endpointPreferenceKey, takeReachable } from "./preflight";
 import { compareByPerformance } from "./ranking";
 import { buildSubscription, buildVlessLink, type VlessNode } from "./link";
 import { deduplicateVlessNodes, parseVlessPayload, vlessNodeKey, type ParsedVlessNode, type VlessSource } from "./ingest";
@@ -221,6 +221,13 @@ function classifyXrayFailure(result: XrayCheckResult): string {
   if (reason.includes("required runtime file")) return "xray_runtime_missing";
   if (reason.includes("exited before the vless socks listener")) return "xray_startup_failed";
   if (reason.includes("timed out") || reason.includes("timeout")) return "probe_timeout";
+  if (reason.includes("download through the node") || reason.includes("full https download")) return "download_probe_failed";
+  if (reason.includes("unexpected http status")) return "https_probe_bad_status";
+  if (reason.includes("vless tls/reality handshake")) return "vless_tls_reality_handshake_failed";
+  if (reason.includes("https destination tls")) return "https_destination_tls_failed";
+  if (reason.includes("vless upstream connection")) return "vless_upstream_connection_failed";
+  if (reason.includes("dns resolution")) return "probe_dns_resolution_failed";
+  if (reason.includes("tls") || reason.includes("handshake") || reason.includes("certificate")) return "tls_handshake_failed";
   if (reason.includes("https probe failed")) return "https_probe_failed";
   if (reason.includes("socks") || reason.includes("inbound did not become ready")) return "xray_inbound_failed";
   if (reason.includes("xray exited")) return "xray_exited";
@@ -409,7 +416,9 @@ export async function refreshVlessPool(
   const maxCandidates = options.maxCandidates ?? 250;
   const ordered = selectFairVlessCandidates(fetched, fullyDeduplicated.length || 1, hourIndex);
   if (options.preferred?.size) {
-    const rank = (node: ParsedVlessNode) => (options.preferred!.has(endpointKey(node)) ? 0 : 1);
+    const rank = (node: ParsedVlessNode) => (
+      options.preferred!.has(endpointKey(node)) || options.preferred!.has(endpointPreferenceKey(node)) ? 0 : 1
+    );
     ordered.sort((a, b) => rank(a) - rank(b));
   }
   const unique = options.preflight
@@ -425,8 +434,10 @@ export async function refreshVlessPool(
       const country = (typeof location === "string" ? location : location.country).toUpperCase();
       if (!/^[A-Z]{2}$/.test(country)) return { sourceId: node.sourceId, rejection: "geo" as const };
       if (!isRegionAllowed(sourcesById.get(node.sourceId), country, deniedCountries)) return { sourceId: node.sourceId, rejection: "region" as const };
-      // Keep the original hostname in the published client profile. Pin only
-      // the active CI probe to the exact IP that was checked for SSRF safety.
+      // Pin the exact public IP that passed GeoIP and Xray checks into the
+      // published HAPP profile as well. Keep the original hostname in SNI and
+      // WebSocket Host, so TLS virtual hosting still works without a second,
+      // potentially different DNS resolution on the user's device.
       const probeAddress = typeof location === "string" ? node.address : location.address;
       return { sourceId: node.sourceId, entry: { node, probeAddress, country } };
     } catch {
@@ -450,6 +461,7 @@ export async function refreshVlessPool(
   const checkNode = options.checkNode ?? ((node: VlessNode) =>
     checkVlessWithXray(node, {
       timeoutMs: options.probeTimeoutMs ?? 12_000,
+      retries: 1,
       speedTestUrl: process.env.SEMKAVPN_SPEED_TEST_URL ?? DEFAULT_SPEED_TEST_URL,
       minSpeedKbps: Number.isFinite(minSpeedKbps) ? minSpeedKbps : 500,
     }));
@@ -457,11 +469,11 @@ export async function refreshVlessPool(
     let publishedNode: ParsedVlessNode;
     try {
       // Validate the actual serialized HAPP URI, not only the parser's in-memory
-      // object. This catches lost SNI, Host, ALPN, Reality, flow, or transport data
+      // object. This catches lost SNI, Host, ALPN, REALITY, flow, or transport data
       // before a node can be marked healthy and published.
-      // Serialize the original endpoint hostname for HAPP, then probe that exact
-      // published configuration with the validated DNS address pinned only in-memory.
-      publishedNode = roundTripPublishedNode(node, node.address);
+      // Publish and probe the same validated IP. The original hostname remains in
+      // tlsServerName/wsHost and is serialized as SNI/Host for virtual hosting.
+      publishedNode = roundTripPublishedNode(node, probeAddress);
     } catch {
       return { sourceId: node.sourceId, node: null, failureCode: "subscription_roundtrip_failed" };
     }

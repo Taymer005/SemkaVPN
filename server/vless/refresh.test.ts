@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { refreshVlessPool } from "./refresh";
+import { endpointKey, endpointPreferenceKey } from "./preflight";
 import type { VlessSource } from "./ingest";
 
 const sources: VlessSource[] = [{
@@ -50,6 +51,41 @@ describe("hourly VLESS pool refresh", () => {
     expect(decodeURIComponent(new URL(links[0]).hash.slice(1))).toBe("SemkaVPN - #Германия #1");
     expect(links[0]).toContain("fast.example");
     expect(links.every((link) => link.startsWith("vless://"))).toBe(true);
+  });
+
+  it("rechecks previously published endpoints first during the next hourly refresh", async () => {
+    const payload = [
+      `vless://${uuid}@new.example:443?type=tcp&security=tls&sni=new.example#New`,
+      `vless://${uuid}@previous.example:443?type=tcp&security=tls&sni=front.example#Previous`,
+    ].join("\n");
+    const checked: Array<{ address: string; tlsServerName?: string }> = [];
+    const result = await refreshVlessPool(sources, {
+      fetchImpl: async () => new Response(payload, { status: 200 }),
+      resolveSourceAddresses: async () => ["1.1.1.1"],
+      geolocate: async () => ({ country: "DE", address: "203.0.113.8" }),
+      // The old HAPP link carries a pinned IP and SNI; the current source feed carries a hostname.
+      preferred: new Set([
+        endpointKey({ uuid, address: "203.0.113.8", port: 443 }),
+        endpointPreferenceKey({
+          uuid,
+          port: 443,
+          network: "tcp",
+          security: "tls",
+          tlsServerName: "front.example",
+          fingerprint: "chrome",
+        }),
+      ]),
+      maxCandidates: 1,
+      checkNode: async (node) => {
+        checked.push({ address: node.address, tlsServerName: node.tlsServerName });
+        return { status: "verified", reason: "test", probeUrl: "https://probe.example/", latencyMs: 20 };
+      },
+      now: () => new Date("2026-12-23T13:15:00.000Z"),
+    });
+
+    expect(checked).toEqual([{ address: "203.0.113.8", tlsServerName: "front.example" }]);
+    expect(result.servers[0].address).toBe("203.0.113.8");
+    expect(result.servers[0].tlsServerName).toBe("front.example");
   });
 
   it("distributes the bounded GeoIP/Xray probe budget fairly across enabled feeds", async () => {
@@ -199,7 +235,7 @@ describe("hourly VLESS pool refresh", () => {
     expect(result.verifiedCount).toBe(0);
   });
 
-  it("keeps the original host in HAPP and pins the resolved IP only for Xray verification", async () => {
+  it("publishes the pinned endpoint IP while preserving original TLS SNI and WebSocket Host", async () => {
     const payload = "vless://" + uuid + "@node.example:443?type=ws&security=tls&sni=front.example&host=origin.example&path=%2Fedge#Pinned";
     let probedAddress = "";
     const result = await refreshVlessPool(sources, {
@@ -214,14 +250,14 @@ describe("hourly VLESS pool refresh", () => {
       },
     });
     // 203.0.113.0/24 is reserved and never accepted by the real GeoIP layer;
-    // this fixture only proves that the refresh pipeline publishes its supplied pin.
+    // this fixture verifies that HAPP publishes the same address Xray tested.
     expect(probedAddress).toBe("203.0.113.8");
-    expect(result.servers[0].address).toBe("node.example");
+    expect(result.servers[0].address).toBe("203.0.113.8");
     const subscriptionText = Buffer.from(result.subscription, "base64").toString("utf8");
-    expect(subscriptionText).toContain("@node.example:443");
+    expect(subscriptionText).toContain("@203.0.113.8:443");
     expect(subscriptionText).toContain("sni=front.example");
     expect(subscriptionText).toContain("host=origin.example");
-    expect(subscriptionText).not.toContain("@203.0.113.8:443");
+    expect(subscriptionText).not.toContain("@node.example:443");
   });
 
   it("probes the exact HAPP URI after serializing and reparsing TLS, SNI, Host, ALPN, and fingerprint", async () => {
@@ -259,9 +295,9 @@ describe("hourly VLESS pool refresh", () => {
     });
     const links = Buffer.from(result.subscription, "base64").toString("utf8").split("\n").filter((line) => line.startsWith("vless://"));
     expect(links).toHaveLength(1);
-    expect(result.servers[0].address).toBe("roundtrip.example");
-    expect(links[0]).toContain("@roundtrip.example:443");
-    expect(links[0]).not.toContain("@203.0.113.8:443");
+    expect(result.servers[0].address).toBe("203.0.113.8");
+    expect(links[0]).toContain("@203.0.113.8:443");
+    expect(links[0]).not.toContain("@roundtrip.example:443");
     expect(links[0]).toContain("sni=front.example");
     expect(links[0]).toContain("host=origin.example");
     expect(links[0]).toContain("alpn=h2%2Chttp%2F1.1");
@@ -321,6 +357,23 @@ describe("hourly VLESS pool refresh", () => {
       rejectedCount: 3,
     });
     expect(result.sourceDiagnostics[0].reason).toContain("No verified nodes");
+  });
+
+  it("reports failed complete-download checks with a dedicated reason code", async () => {
+    const payload = `vless://${uuid}@download-failed.example:443?type=tcp&security=none#DownloadFailure`;
+    const result = await refreshVlessPool(sources, {
+      fetchImpl: async () => new Response(payload, { status: 200 }),
+      resolveSourceAddresses: async () => ["1.1.1.1"],
+      geolocate: async () => "DE",
+      checkNode: async () => ({
+        status: "failed",
+        reason: "Download through the node failed or was too slow",
+        probeUrl: "https://probe.example/",
+      }),
+    });
+
+    expect(result.verifiedCount).toBe(0);
+    expect(result.sourceDiagnostics[0].verificationFailureReasons).toEqual({ download_probe_failed: 1 });
   });
 
   it("does not fetch sources unless publication permission is explicitly enabled", async () => {
