@@ -5,8 +5,8 @@ on:
   push:
     branches: [main]
   schedule:
-    # Retry the rotating public pool three times per hour; avoid minute zero load.
-    - cron: "7,27,47 * * * *"
+    # Publish one new deterministic candidate window shortly after each UTC hour.
+    - cron: "7 * * * *"
 
 permissions:
   contents: read
