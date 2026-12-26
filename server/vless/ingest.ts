@@ -353,7 +353,8 @@ function clashYamlUris(input: string): string[] {
   return uris;
 }
 export function extractVlessUris(payload: string): string[] {
-  const decoded = decodeBase64IfNeeded(payload);
+  // GitHub README feeds expose URI query separators as HTML entities inside <code> blocks.
+  const decoded = decodeBase64IfNeeded(payload).replace(/&amp;/gi, "&").replace(/&#0*38;/gi, "&").replace(/&#x0*26;/gi, "&");
   const uris = Array.from(decoded.matchAll(/vless:\/\/[^\s"'<>]+/gi), (match) => match[0].replace(/[),;]+$/, ""));
   let jsonUris: string[] = [];
   try {
