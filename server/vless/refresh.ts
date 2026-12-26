@@ -1,5 +1,5 @@
-import { buildSubscription, type VlessNode } from "./link";
-import { deduplicateVlessNodes, vlessNodeKey, type ParsedVlessNode, type VlessSource } from "./ingest";
+import { buildSubscription, buildVlessLink, type VlessNode } from "./link";
+import { deduplicateVlessNodes, parseVlessPayload, vlessNodeKey, type ParsedVlessNode, type VlessSource } from "./ingest";
 import { geolocateVlessEndpoint, type GeolocatedVlessEndpoint } from "./geo";
 import { refreshRegisteredVlessServers, type RegisteredRefreshResult, type RegisteredServerDiagnostic } from "./registry-check";
 import type { RegisteredVlessServer, VlessRegistryStore } from "./registry-store";
@@ -207,6 +207,35 @@ function createSourceDiagnostic(
   };
 }
 
+function roundTripPublishedNode(node: ParsedVlessNode, address: string): ParsedVlessNode {
+  const candidate = { ...node, address };
+  const source: VlessSource = {
+    id: node.sourceId,
+    url: "https://semkavpn.invalid/internal-vless-roundtrip",
+    permissionGranted: true,
+    publicAccessGranted: true,
+    allowedProtocols: ["vless"],
+  };
+  const publishedUri = buildVlessLink(candidate);
+  const parsed = parseVlessPayload(publishedUri, source);
+  if (parsed.rejected.length > 0 || parsed.nodes.length !== 1) {
+    throw new Error("Generated HAPP VLESS URI did not parse back into exactly one node");
+  }
+  const roundTripped = parsed.nodes[0];
+  if (buildVlessLink(roundTripped) !== publishedUri) {
+    throw new Error("Generated HAPP VLESS URI changed during parser round-trip");
+  }
+  return {
+    ...roundTripped,
+    id: node.id,
+    label: node.label,
+    sourceId: node.sourceId,
+    country: node.country,
+    healthy: false,
+    verified: false,
+  };
+}
+
 export async function refreshVlessPool(
   sources: readonly VlessSource[] = getConfiguredVlessSources(),
   options: RefreshVlessPoolOptions = {},
@@ -338,29 +367,36 @@ export async function refreshVlessPool(
   const checkNode = options.checkNode ?? ((node: VlessNode) =>
     checkVlessWithXray(node, { timeoutMs: options.probeTimeoutMs ?? 12_000 }));
   const checked = await mapConcurrent(eligible, options.verifyConcurrency ?? 4, async ({ node, probeAddress, country }) => {
+    let publishedNode: ParsedVlessNode;
     try {
-      const probeNode = probeAddress === node.address ? node : { ...node, address: probeAddress };
-      const result = await checkNode(probeNode);
-      if (result.status !== "verified" || typeof result.latencyMs !== "number" || !Number.isFinite(result.latencyMs) || result.latencyMs < 0) {
-        return { sourceId: node.sourceId, node: null, failureCode: classifyXrayFailure(result) };
-      }
-      return {
-        sourceId: node.sourceId,
-        node: {
-          ...node,
-          // Publish the exact IP that passed the Xray probe. Keep the original
-          // SNI/WS Host separately so TLS and virtual-host routing remain intact.
-          address: probeAddress,
-          country,
-          healthy: true as const,
-          verified: true as const,
-          latencyMs: result.latencyMs,
-          checkedAt,
-        } satisfies VerifiedVlessNode,
-      };
+      // Validate the actual serialized HAPP URI, not only the parser's in-memory
+      // object. This catches lost SNI, Host, ALPN, Reality, flow, or transport data
+      // before a node can be marked healthy and published.
+      publishedNode = roundTripPublishedNode(node, probeAddress);
+    } catch {
+      return { sourceId: node.sourceId, node: null, failureCode: "subscription_roundtrip_failed" };
+    }
+
+    let result: XrayCheckResult;
+    try {
+      result = await checkNode(publishedNode);
     } catch {
       return { sourceId: node.sourceId, node: null, failureCode: "xray_exception" };
     }
+    if (result.status !== "verified" || typeof result.latencyMs !== "number" || !Number.isFinite(result.latencyMs) || result.latencyMs < 0) {
+      return { sourceId: node.sourceId, node: null, failureCode: classifyXrayFailure(result) };
+    }
+    return {
+      sourceId: node.sourceId,
+      node: {
+        ...publishedNode,
+        country,
+        healthy: true as const,
+        verified: true as const,
+        latencyMs: result.latencyMs,
+        checkedAt,
+      } satisfies VerifiedVlessNode,
+    };
   });
 
   const servers = checked.flatMap((result) => {
