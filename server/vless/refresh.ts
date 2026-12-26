@@ -127,6 +127,17 @@ function mergeRegisteredPool(base: VlessPoolSnapshot, registered: RegisteredRefr
   };
 }
 
+function greatestCommonDivisor(left: number, right: number): number {
+  let a = Math.abs(left);
+  let b = Math.abs(right);
+  while (b !== 0) {
+    const remainder = a % b;
+    a = b;
+    b = remainder;
+  }
+  return a;
+}
+
 function stableSourceOffset(sourceId: string, hourIndex: number, length: number): number {
   if (length <= 1) return 0;
   let hash = 2166136261;
@@ -134,9 +145,17 @@ function stableSourceOffset(sourceId: string, hourIndex: number, length: number)
     hash ^= sourceId.charCodeAt(index);
     hash = Math.imul(hash, 16777619);
   }
-  // Advancing the UTC hour advances the offset by one, so adjacent hourly
-  // windows cannot start at the same item for a source with multiple nodes.
-  return (Math.abs(hash >>> 0) % length + (hourIndex % length)) % length;
+  // Pick a source-specific coprime stride near 62% of the feed length. This
+  // moves a substantial part of the sampled window each hour without repeats
+  // inside the cycle; same-hour workflow retries remain deterministic.
+  let stride = Math.max(1, Math.floor(length * 0.61803398875));
+  while (stride < length && greatestCommonDivisor(stride, length) !== 1) stride += 1;
+  if (stride >= length) {
+    stride = 1;
+    while (stride < length && greatestCommonDivisor(stride, length) !== 1) stride += 1;
+  }
+  const base = (hash >>> 0) % length;
+  return (base + ((hourIndex % length) * stride) % length) % length;
 }
 
 function selectFairVlessCandidates(
