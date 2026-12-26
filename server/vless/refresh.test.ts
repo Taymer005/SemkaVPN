@@ -199,7 +199,7 @@ describe("hourly VLESS pool refresh", () => {
     expect(result.verifiedCount).toBe(0);
   });
 
-  it("publishes the exact probed IP while retaining the original TLS SNI and WebSocket Host", async () => {
+  it("keeps the original host in HAPP and pins the resolved IP only for Xray verification", async () => {
     const payload = "vless://" + uuid + "@node.example:443?type=ws&security=tls&sni=front.example&host=origin.example&path=%2Fedge#Pinned";
     let probedAddress = "";
     const result = await refreshVlessPool(sources, {
@@ -216,12 +216,12 @@ describe("hourly VLESS pool refresh", () => {
     // 203.0.113.0/24 is reserved and never accepted by the real GeoIP layer;
     // this fixture only proves that the refresh pipeline publishes its supplied pin.
     expect(probedAddress).toBe("203.0.113.8");
-    expect(result.servers[0].address).toBe("203.0.113.8");
+    expect(result.servers[0].address).toBe("node.example");
     const subscriptionText = Buffer.from(result.subscription, "base64").toString("utf8");
-    expect(subscriptionText).toContain("@203.0.113.8:443");
+    expect(subscriptionText).toContain("@node.example:443");
     expect(subscriptionText).toContain("sni=front.example");
     expect(subscriptionText).toContain("host=origin.example");
-    expect(subscriptionText).not.toContain("@node.example:443");
+    expect(subscriptionText).not.toContain("@203.0.113.8:443");
   });
 
   it("probes the exact HAPP URI after serializing and reparsing TLS, SNI, Host, ALPN, and fingerprint", async () => {
@@ -259,6 +259,9 @@ describe("hourly VLESS pool refresh", () => {
     });
     const links = Buffer.from(result.subscription, "base64").toString("utf8").split("\n").filter((line) => line.startsWith("vless://"));
     expect(links).toHaveLength(1);
+    expect(result.servers[0].address).toBe("roundtrip.example");
+    expect(links[0]).toContain("@roundtrip.example:443");
+    expect(links[0]).not.toContain("@203.0.113.8:443");
     expect(links[0]).toContain("sni=front.example");
     expect(links[0]).toContain("host=origin.example");
     expect(links[0]).toContain("alpn=h2%2Chttp%2F1.1");
