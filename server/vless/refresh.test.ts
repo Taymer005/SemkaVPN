@@ -108,6 +108,7 @@ describe("hourly VLESS pool refresh", () => {
     const sameHour = await runAt("2026-12-23T12:45:00.000Z");
     const nextHour = await runAt("2026-12-23T13:15:00.000Z");
     expect(first.checked).toEqual(sameHour.checked);
+    expect(first.checked.filter((host) => nextHour.checked.includes(host))).toHaveLength(0);
     expect(first.checked).not.toEqual(nextHour.checked);
     expect(first.result.rotationHour).toBe("2026-12-23T12:00:00.000Z");
     expect(nextHour.result.rotationHour).toBe("2026-12-23T13:00:00.000Z");
