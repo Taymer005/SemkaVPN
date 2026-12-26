@@ -1,4 +1,4 @@
-import { endpointKey, takeReachable } from "./preflight";
+import { endpointKey, endpointPreferenceKey, takeReachable } from "./preflight";
 import { compareByPerformance } from "./ranking";
 import { buildSubscription, buildVlessLink, type VlessNode } from "./link";
 import { deduplicateVlessNodes, parseVlessPayload, vlessNodeKey, type ParsedVlessNode, type VlessSource } from "./ingest";
@@ -409,7 +409,9 @@ export async function refreshVlessPool(
   const maxCandidates = options.maxCandidates ?? 250;
   const ordered = selectFairVlessCandidates(fetched, fullyDeduplicated.length || 1, hourIndex);
   if (options.preferred?.size) {
-    const rank = (node: ParsedVlessNode) => (options.preferred!.has(endpointKey(node)) ? 0 : 1);
+    const rank = (node: ParsedVlessNode) => (
+      options.preferred!.has(endpointKey(node)) || options.preferred!.has(endpointPreferenceKey(node)) ? 0 : 1
+    );
     ordered.sort((a, b) => rank(a) - rank(b));
   }
   const unique = options.preflight
