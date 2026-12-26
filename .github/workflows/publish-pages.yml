@@ -102,11 +102,15 @@ jobs:
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
         with:
+          # A unique name prevents retries from leaving duplicate github-pages artifacts.
+          name: github-pages-${{ github.run_id }}-${{ github.run_attempt }}
           path: dist/public
 
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
+        with:
+          artifact_name: github-pages-${{ github.run_id }}-${{ github.run_attempt }}
 
       - name: Remove temporary registry file
         if: always()
