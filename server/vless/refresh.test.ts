@@ -175,7 +175,7 @@ describe("hourly VLESS pool refresh", () => {
       alpn: ["h2", "http/1.1"],
       fingerprint: "chrome",
     });
-    const links = Buffer.from(result.subscription, "base64").toString("utf8").split("\\n").filter((line) => line.startsWith("vless://"));
+    const links = Buffer.from(result.subscription, "base64").toString("utf8").split("\n").filter((line) => line.startsWith("vless://"));
     expect(links).toHaveLength(1);
     expect(links[0]).toContain("sni=front.example");
     expect(links[0]).toContain("host=origin.example");
