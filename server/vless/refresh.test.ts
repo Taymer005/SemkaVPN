@@ -57,7 +57,7 @@ describe("hourly VLESS pool refresh", () => {
     const payload = [
       `vless://${uuid}@stats.example:443?type=tcp&security=none#First`,
       `vless://${uuid}@stats.example:443?type=tcp&security=none#First`,
-      "vless://not-a-valid-id@invalid.example:443?type=tcp&security=none#Invalid",
+      "vless://xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx@invalid.example:443?type=tcp&security=none#Invalid",
     ].join("\n");
     const result = await refreshVlessPool(sources, {
       fetchImpl: async () => new Response(payload, { status: 200 }),
