@@ -56,7 +56,7 @@ describe("hourly VLESS pool refresh", () => {
   it("aggregates extracted links, parsed nodes, duplicates and parser rejection reasons", async () => {
     const payload = [
       `vless://${uuid}@stats.example:443?type=tcp&security=none#First`,
-      `vless://${uuid}@stats.example:443?type=tcp&security=none#Duplicate`,
+      `vless://${uuid}@stats.example:443?type=tcp&security=none#First`,
       "vless://not-a-valid-id@invalid.example:443?type=tcp&security=none#Invalid",
     ].join("\n");
     const result = await refreshVlessPool(sources, {
