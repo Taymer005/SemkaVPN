@@ -58,7 +58,7 @@ describe("hourly VLESS pool refresh", () => {
       `vless://${uuid}@new.example:443?type=tcp&security=tls&sni=new.example#New`,
       `vless://${uuid}@previous.example:443?type=tcp&security=tls&sni=front.example#Previous`,
     ].join("\n");
-    const checked: string[] = [];
+    const checked: Array<{ address: string; tlsServerName?: string }> = [];
     const result = await refreshVlessPool(sources, {
       fetchImpl: async () => new Response(payload, { status: 200 }),
       resolveSourceAddresses: async () => ["1.1.1.1"],
@@ -77,14 +77,15 @@ describe("hourly VLESS pool refresh", () => {
       ]),
       maxCandidates: 1,
       checkNode: async (node) => {
-        checked.push(node.address);
+        checked.push({ address: node.address, tlsServerName: node.tlsServerName });
         return { status: "verified", reason: "test", probeUrl: "https://probe.example/", latencyMs: 20 };
       },
       now: () => new Date("2026-12-23T13:15:00.000Z"),
     });
 
-    expect(checked).toEqual(["previous.example"]);
-    expect(result.servers[0].address).toBe("previous.example");
+    expect(checked).toEqual([{ address: "203.0.113.8", tlsServerName: "front.example" }]);
+    expect(result.servers[0].address).toBe("203.0.113.8");
+    expect(result.servers[0].tlsServerName).toBe("front.example");
   });
 
   it("distributes the bounded GeoIP/Xray probe budget fairly across enabled feeds", async () => {
