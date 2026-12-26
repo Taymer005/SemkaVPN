@@ -249,6 +249,40 @@ export function getXrayStartupFailureReason(stderr: string): string {
     : "Xray exited before the VLESS SOCKS listener became ready";
 }
 
+/** Convert low-level curl/Xray diagnostics into stable, secret-free operator reasons. */
+export function getXrayProbeFailureReason(
+  exitCode: number | null,
+  timedOut: boolean,
+  curlStderr: string,
+  xrayLog: string,
+): string {
+  if (timedOut || exitCode === 28) return "HTTPS probe timed out through Xray";
+  const curl = curlStderr.toLowerCase();
+  const xray = xrayLog.toLowerCase();
+  if (
+    /reality.{0,100}(handshake|failed|failure)|(?:handshake|failed|failure).{0,100}reality/.test(xray) ||
+    /tls.{0,100}(handshake|certificate|failed)|(?:handshake|certificate).{0,100}tls/.test(xray)
+  ) {
+    return "VLESS TLS/REALITY handshake failed in Xray";
+  }
+  if (
+    [35, 51, 58, 60, 77].includes(exitCode ?? -1) ||
+    /ssl|tls|certificate|handshake|x509/.test(curl)
+  ) {
+    return "HTTPS destination TLS/certificate handshake failed through Xray";
+  }
+  if (
+    exitCode === 97 ||
+    /socks5|failed to dial|connection refused|network is unreachable|no route to host/.test(curl + " " + xray)
+  ) {
+    return "VLESS upstream connection failed through Xray";
+  }
+  if (/could not resolve host|failed to resolve|name or service not known/.test(curl)) {
+    return "HTTPS probe DNS resolution failed through Xray";
+  }
+  return "HTTPS probe failed through Xray; the node is not marked working";
+}
+
 export async function checkVlessWithXray(node: VlessNode, options: XrayCheckOptions = {}): Promise<XrayCheckResult> {
   const probeUrls = options.probeUrls?.length
     ? [...options.probeUrls]
@@ -340,6 +374,7 @@ export async function checkVlessWithXray(node: VlessNode, options: XrayCheckOpti
       let lastFailure = "HTTPS probe failed through Xray; the node is not marked working";
       for (let attempt = 0; attempt <= retries; attempt += 1) {
         let responseStatus = "";
+        let curlStderr = "";
         curl = spawn(curlBinary, [
           "--fail",
           "--silent",
@@ -353,9 +388,12 @@ export async function checkVlessWithXray(node: VlessNode, options: XrayCheckOpti
           "--write-out",
           "%{http_code}",
           targetUrl,
-        ], { stdio: ["ignore", "pipe", "ignore"] });
+        ], { stdio: ["ignore", "pipe", "pipe"] });
         curl.stdout?.on("data", (chunk: Buffer | string) => {
           if (responseStatus.length < 16) responseStatus += String(chunk).slice(0, 16 - responseStatus.length);
+        });
+        curl.stderr?.on("data", (chunk: Buffer | string) => {
+          if (curlStderr.length < 2_048) curlStderr += String(chunk).slice(0, 2_048 - curlStderr.length);
         });
         const startedAt = Date.now();
         const result = await waitForExit(curl, timeoutMs);
@@ -365,12 +403,8 @@ export async function checkVlessWithXray(node: VlessNode, options: XrayCheckOpti
         if (result.error) {
           return { status: "failed", reason: "Unable to start the HTTPS probe process", probeUrl };
         }
-        if (result.timedOut) {
-          lastFailure = "HTTPS probe timed out through Xray";
-          continue;
-        }
-        if (result.code !== 0) {
-          lastFailure = "HTTPS probe failed through Xray; the node is not marked working";
+        if (result.timedOut || result.code !== 0) {
+          lastFailure = getXrayProbeFailureReason(result.code, Boolean(result.timedOut), curlStderr, xrayStderr);
           continue;
         }
         if (responseStatus.trim() !== "204") {
