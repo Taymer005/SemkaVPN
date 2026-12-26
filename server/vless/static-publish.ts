@@ -16,6 +16,11 @@ export type StaticVlessStatus = {
   enabledSourceCount: number;
   fetchedSourceCount: number;
   candidateCount: number;
+  linksFound: number;
+  parsedCount: number;
+  duplicateCount: number;
+  parseRejectedCount: number;
+  parseRejectionReasons: Record<string, number>;
   geolocatedCount: number;
   probeCandidateCount: number;
   probePassedCount: number;
@@ -129,11 +134,23 @@ export function createStaticVlessArtifacts(
       refreshInProgress: false,
       consecutiveFailures: lastError ? 1 : 0,
       lastRefreshDurationMs: snapshot.durationMs,
-      sourceDiagnostics: snapshot.sourceDiagnostics,
+      sourceDiagnostics: snapshot.sourceDiagnostics.map((diagnostic) => ({
+        ...diagnostic,
+        linksFound: diagnostic.linksFound ?? 0,
+        parsedCount: diagnostic.parsedCount ?? diagnostic.candidateCount,
+        duplicateCount: diagnostic.duplicateCount ?? 0,
+        parseRejectedCount: diagnostic.parseRejectedCount ?? 0,
+        parseRejectionReasons: diagnostic.parseRejectionReasons ?? {},
+      })),
       sourceCount: snapshot.sourceCount,
       enabledSourceCount: snapshot.enabledSourceCount,
       fetchedSourceCount: snapshot.fetchedSourceCount,
       candidateCount: !stale ? snapshot.candidateCount : 0,
+      linksFound: !stale ? snapshot.linksFound ?? snapshot.candidateCount : 0,
+      parsedCount: !stale ? snapshot.parsedCount ?? snapshot.candidateCount : 0,
+      duplicateCount: !stale ? snapshot.duplicateCount ?? 0 : 0,
+      parseRejectedCount: !stale ? snapshot.parseRejectedCount ?? 0 : 0,
+      parseRejectionReasons: !stale ? snapshot.parseRejectionReasons ?? {} : {},
       geolocatedCount: !stale ? snapshot.geolocatedCount : 0,
       probeCandidateCount: !stale ? snapshot.probeCandidateCount ?? snapshot.geolocatedCount : 0,
       probePassedCount: !stale ? snapshot.probePassedCount ?? snapshot.verifiedCount : 0,
