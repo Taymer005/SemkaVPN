@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { refreshVlessPool } from "./refresh";
+import { endpointKey } from "./preflight";
 import type { VlessSource } from "./ingest";
 
 const sources: VlessSource[] = [{
@@ -50,6 +51,29 @@ describe("hourly VLESS pool refresh", () => {
     expect(decodeURIComponent(new URL(links[0]).hash.slice(1))).toBe("SemkaVPN - #Германия #1");
     expect(links[0]).toContain("fast.example");
     expect(links.every((link) => link.startsWith("vless://"))).toBe(true);
+  });
+
+  it("rechecks previously published endpoints first during the next hourly refresh", async () => {
+    const payload = [
+      `vless://${uuid}@new.example:443?type=tcp&security=none#New`,
+      `vless://${uuid}@previous.example:443?type=tcp&security=none#Previous`,
+    ].join("\\n");
+    const checked: string[] = [];
+    const result = await refreshVlessPool(sources, {
+      fetchImpl: async () => new Response(payload, { status: 200 }),
+      resolveSourceAddresses: async () => ["1.1.1.1"],
+      geolocate: async () => "DE",
+      preferred: new Set([endpointKey({ uuid, address: "previous.example", port: 443 })]),
+      maxCandidates: 1,
+      checkNode: async (node) => {
+        checked.push(node.address);
+        return { status: "verified", reason: "test", probeUrl: "https://probe.example/", latencyMs: 20 };
+      },
+      now: () => new Date("2026-12-23T13:15:00.000Z"),
+    });
+
+    expect(checked).toEqual(["previous.example"]);
+    expect(result.servers[0].address).toBe("previous.example");
   });
 
   it("distributes the bounded GeoIP/Xray probe budget fairly across enabled feeds", async () => {
