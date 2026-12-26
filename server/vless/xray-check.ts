@@ -11,6 +11,8 @@ export type XrayCheckResult = {
   reason: string;
   probeUrl: string;
   latencyMs?: number;
+  /** Download throughput measured through the tunnel; absent when it could not be measured. */
+  speedKbps?: number;
 };
 
 export type XrayCheckOptions = {
@@ -19,7 +21,17 @@ export type XrayCheckOptions = {
   probeUrl?: string;
   probeUrls?: readonly string[];
   timeoutMs?: number;
+  /** Extra attempts for the first probe before a node is declared failed. */
+  retries?: number;
+  /** Public HTTPS download used to measure throughput. Set only for servers whose operator consented. */
+  speedTestUrl?: string;
+  /** When set, a node that cannot download the test file at least this fast is not working. */
+  minSpeedKbps?: number;
 };
+
+/** Tried in order, so that one test host refusing a shared proxy IP does not reject the node. */
+export const DEFAULT_SPEED_TEST_URL = "https://speed.cloudflare.com/__down?bytes=500000 https://proof.ovh.net/files/1Mb.dat";
+const MIN_SPEED_SAMPLE_BYTES = 100_000;
 
 const DEFAULT_PROBE_URLS = [
   "https://www.gstatic.com/generate_204",
@@ -204,6 +216,9 @@ export async function checkVlessWithXray(node: VlessNode, options: XrayCheckOpti
   if (nodeErrors.length > 0) {
     return { status: "failed", reason: `Invalid VLESS node: ${nodeErrors.join("; ")}`, probeUrl };
   }
+  if (node.security === "none") {
+    return { status: "failed", reason: "Insecure transport: VLESS without TLS or REALITY is not accepted (Xray refuses it on public addresses)", probeUrl };
+  }
   const address = normalizeVlessAddress(node.address);
   if (isIP(address) === 0 || !isPublicIpAddress(address)) {
     return { status: "failed", reason: "Xray verification requires a validated public IP; hostname resolution is not allowed", probeUrl };
@@ -272,7 +287,9 @@ export async function checkVlessWithXray(node: VlessNode, options: XrayCheckOpti
     if (xray.exitCode !== null) return { status: "failed", reason: getXrayStartupFailureReason(xrayStderr), probeUrl };
     await waitForTcpPort(socksPort, timeoutMs);
     const probeLatencies: number[] = [];
-    for (const targetUrl of probeUrls) {
+    let retriesLeft = Math.max(0, options.retries ?? 0);
+    for (let index = 0; index < probeUrls.length; index += 1) {
+      const targetUrl = probeUrls[index];
       let responseStatus = "";
       curl = spawn(curlBinary, [
         "--fail",
@@ -299,6 +316,12 @@ export async function checkVlessWithXray(node: VlessNode, options: XrayCheckOpti
       if (result.error) {
         return { status: "failed", reason: "Unable to start the HTTPS probe process", probeUrl };
       }
+      // Only the first target is retried: one lost request should not drop a server for an hour.
+      if (index === 0 && retriesLeft > 0 && (result.timedOut || result.code !== 0)) {
+        retriesLeft -= 1;
+        index -= 1;
+        continue;
+      }
       if (result.timedOut) {
         return { status: "failed", reason: "HTTPS probe timed out through Xray", probeUrl };
       }
@@ -311,11 +334,35 @@ export async function checkVlessWithXray(node: VlessNode, options: XrayCheckOpti
       probeLatencies.push(Date.now() - startedAt);
     }
     const latencyMs = Math.round(probeLatencies.reduce((sum, latency) => sum + latency, 0) / probeLatencies.length);
+
+    let speedKbps: number | undefined;
+    const speedTestUrl = options.speedTestUrl?.trim() ?? "";
+    for (const testUrl of speedTestUrl.split(/\s+/)) {
+      if (speedKbps !== undefined || !testUrl.startsWith("https://")) continue;
+      const limitMs = Math.min(timeoutMs, 10_000);
+      let output = "";
+      // curl still reports the partial rate when the time limit cuts the download off.
+      curl = spawn(curlBinary, [
+        "--fail", "--silent", "--max-time", String(Math.ceil(limitMs / 1000)),
+        "--socks5-hostname", `127.0.0.1:${socksPort}`,
+        "--output", "/dev/null", "--write-out", "%{speed_download} %{size_download}", testUrl,
+      ], { stdio: ["ignore", "pipe", "ignore"] });
+      curl.stdout?.on("data", (chunk: Buffer | string) => { if (output.length < 64) output += String(chunk); });
+      await waitForExit(curl, limitMs + 1_000);
+      const [bytesPerSecond, size] = output.trim().split(/\s+/).map(Number);
+      if (Number.isFinite(bytesPerSecond) && bytesPerSecond > 0 && size >= MIN_SPEED_SAMPLE_BYTES) {
+        speedKbps = Math.max(1, Math.round((bytesPerSecond * 8) / 1000));
+      }
+    }
+    if (options.minSpeedKbps && speedTestUrl.includes("https://") && (speedKbps ?? 0) < options.minSpeedKbps) {
+      return { status: "failed", reason: "Download through the node failed or was too slow", probeUrl };
+    }
     return {
       status: "verified",
       reason: `All ${probeUrls.length} independent HTTPS 204 probes completed through the Xray VLESS outbound`,
       probeUrl,
       latencyMs,
+      ...(speedKbps !== undefined ? { speedKbps } : {}),
     };
   } catch (error) {
     const message = error instanceof Error ? error.message : "Unknown Xray execution error";

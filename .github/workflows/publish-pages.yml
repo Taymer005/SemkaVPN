@@ -90,6 +90,7 @@ jobs:
           SEMKAVPN_XRAY_BINARY: /usr/local/bin/xray
           SEMKAVPN_VLESS_SOURCES_JSON: ${{ secrets.SEMKAVPN_VLESS_SOURCES_JSON }}
           SEMKAVPN_VLESS_REFRESH_MINUTES: "60"
+          SEMKAVPN_PREVIOUS_SUBSCRIPTION_URL: ${{ steps.pages.outputs.base_url }}/sub/auto.txt
 
       - name: Validate static deployment artifact
         run: pnpm validate:static

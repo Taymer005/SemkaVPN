@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { buildSubscription } from "./link";
-import { createVlessPoolStore } from "./persistence";
+import { createVlessPoolStore, isValidVlessPoolSnapshot } from "./persistence";
 import type { VlessPoolSnapshot } from "./refresh";
 
 const node = {
@@ -38,6 +38,10 @@ const snapshot: VlessPoolSnapshot = {
   fastest: node,
   servers: [node],
   subscription: buildSubscription([node]),
+  probeCandidateCount: 1,
+  probePassedCount: 1,
+  verificationRate: 1,
+  qualityGatePassed: true,
 };
 
 describe("VLESS pool persistence", () => {
@@ -64,6 +68,19 @@ describe("VLESS pool persistence", () => {
     const store = createVlessPoolStore(join(directory, "pool.json"));
     await expect(store.save({ ...snapshot, verifiedCount: 0 })).rejects.toThrow("invalid");
     await expect(store.save({ ...snapshot, subscription: buildSubscription([]) })).rejects.toThrow("invalid");
+  });
+
+  it("validates the probe pass rate independently from the published-node cap", () => {
+    const capped = {
+      ...snapshot,
+      probeCandidateCount: 10,
+      probePassedCount: 4,
+      verificationRate: 0.4,
+      verifiedCount: 1,
+    };
+    expect(isValidVlessPoolSnapshot(capped)).toBe(true);
+    expect(isValidVlessPoolSnapshot({ ...capped, probePassedCount: 11 })).toBe(false);
+    expect(isValidVlessPoolSnapshot({ ...capped, probePassedCount: 2, verificationRate: 0.2 })).toBe(false);
   });
 
   it("fails closed when the state file is corrupted without logging its contents", async () => {

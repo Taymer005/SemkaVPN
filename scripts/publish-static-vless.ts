@@ -1,7 +1,9 @@
-import { mkdir, writeFile } from "node:fs/promises";
+import { decodeSubscription } from "../server/vless/link";
+import { endpointKey, tcpReachable } from "../server/vless/preflight";
+import { appendFile, mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { refreshVlessPool } from "../server/vless/refresh";
-import { getVlessRegistryStore } from "../server/vless/registry-store";
+import { refreshVlessPool, type VlessPoolSnapshot } from "../server/vless/refresh";
+import { getVlessRegistryStore, type RegisteredVlessServer } from "../server/vless/registry-store";
 import {
   createStaticVlessArtifacts,
   createUnavailableStaticVlessArtifacts,
@@ -13,6 +15,51 @@ const intervalMinutes = Number.isInteger(intervalValue) && intervalValue >= 1 &&
   ? intervalValue
   : 60;
 
+/** Per-server outcome for the owner. Labels and reason codes only: never links or UUIDs. */
+async function reportRegisteredServers(snapshot: VlessPoolSnapshot, servers: readonly RegisteredVlessServer[]): Promise<void> {
+  const rows = servers.map((server) => {
+    const diagnostic = snapshot.registeredDiagnostics?.find((entry) => entry.serverId === server.id);
+    const node = snapshot.servers.find((entry) => entry.sourceId === `registry:${server.id}`);
+    return {
+      server: server.label.replace(/[^\p{L}\p{N} ._@·-]/gu, ""),
+      state: diagnostic?.state ?? "not checked",
+      reason: diagnostic?.reasonCode ?? "-",
+      country: diagnostic?.country ?? "-",
+      latencyMs: diagnostic?.latencyMs ?? "-",
+      speedMbps: node?.speedKbps ? Math.round(node.speedKbps / 100) / 10 : "-",
+    };
+  });
+  console.log(`Operator servers submitted: ${servers.length}, working: ${snapshot.registeredVerifiedCount ?? 0}`);
+  for (const row of rows) console.log(JSON.stringify(row));
+  if (process.env.GITHUB_STEP_SUMMARY) {
+    const table = [
+      `### Operator servers: ${snapshot.registeredVerifiedCount ?? 0} working of ${servers.length}`,
+      "| Server | State | Reason | Country | Latency, ms | Speed, Mbit/s |",
+      "| --- | --- | --- | --- | --- | --- |",
+      ...rows.map((row) => `| ${row.server} | ${row.state} | ${row.reason} | ${row.country} | ${row.latencyMs} | ${row.speedMbps} |`),
+    ].join("\n");
+    await appendFile(process.env.GITHUB_STEP_SUMMARY, `${table}\n`, "utf8");
+  }
+}
+
+/** Endpoints from the currently published subscription, so working servers are rechecked first. */
+async function loadPreviousEndpoints(url = process.env.SEMKAVPN_PREVIOUS_SUBSCRIPTION_URL): Promise<Set<string>> {
+  const keys = new Set<string>();
+  if (!url?.startsWith("https://")) return keys;
+  try {
+    const response = await fetch(url, { signal: AbortSignal.timeout(10_000) });
+    if (!response.ok) return keys;
+    for (const line of decodeSubscription(await response.text())) {
+      if (!line.startsWith("vless://")) continue;
+      const link = new URL(line);
+      keys.add(endpointKey({ uuid: decodeURIComponent(link.username), address: link.hostname, port: Number(link.port) }));
+    }
+  } catch {
+    // The first deployment has nothing to reuse.
+  }
+  return keys;
+}
+
 async function main(): Promise<void> {
   const generatedAt = new Date();
   let artifacts;
@@ -20,11 +67,24 @@ async function main(): Promise<void> {
   try {
     const registryStore = getVlessRegistryStore();
     const registeredServers = registryStore ? (await registryStore.load()).servers : [];
-    const snapshot = await refreshVlessPool(undefined, { registeredServers, registryStore: registryStore ?? undefined });
+    const snapshot = await refreshVlessPool(undefined, {
+      preflight: (node) => tcpReachable(node),
+      preferred: await loadPreviousEndpoints(),
+      maxCandidates: Number(process.env.SEMKAVPN_MAX_CANDIDATES) || 300,
+      maxPublished: Number(process.env.SEMKAVPN_MAX_PUBLISHED) || 60,
+      verifyConcurrency: Number(process.env.SEMKAVPN_VERIFY_CONCURRENCY) || 10, registeredServers, registryStore: registryStore ?? undefined });
+    await reportRegisteredServers(snapshot, registeredServers);
     artifacts = createStaticVlessArtifacts(snapshot, new Date(), intervalMinutes);
   } catch (error) {
     const reason = error instanceof Error ? error.message : "VLESS refresh failed";
     artifacts = createUnavailableStaticVlessArtifacts(reason);
+  }
+
+  if (!artifacts.status.qualityGatePassed && process.env.SEMKAVPN_ALLOW_LOW_VERIFICATION_RATE !== "true") {
+    throw new Error(
+      `VLESS publication blocked: ${artifacts.status.probePassedCount}/${artifacts.status.probeCandidateCount} Xray checks passed; ` +
+      `at least 30% is required. The existing GitHub Pages subscription is left untouched.`,
+    );
   }
 
   await Promise.all([

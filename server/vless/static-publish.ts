@@ -18,6 +18,7 @@ export type StaticVlessStatus = {
   candidateCount: number;
   geolocatedCount: number;
   probeCandidateCount: number;
+  probePassedCount: number;
   verificationRate: number;
   minimumVerificationRate: number;
   qualityGatePassed: boolean;
@@ -37,6 +38,7 @@ export type StaticVlessStatus = {
     address: string;
     country: string;
     latencyMs: number;
+    speedKbps?: number;
   } | null;
   servers: Array<{
     id: string;
@@ -44,6 +46,7 @@ export type StaticVlessStatus = {
     address: string;
     country: string;
     latencyMs: number;
+    speedKbps?: number;
     sourceId: string;
     checkedAt: string;
   }>;
@@ -113,6 +116,7 @@ export function createStaticVlessArtifacts(
     address: node.address,
     country: node.country,
     latencyMs: node.latencyMs,
+    ...(node.speedKbps !== undefined ? { speedKbps: node.speedKbps } : {}),
   });
 
   return {
@@ -132,6 +136,7 @@ export function createStaticVlessArtifacts(
       candidateCount: !stale ? snapshot.candidateCount : 0,
       geolocatedCount: !stale ? snapshot.geolocatedCount : 0,
       probeCandidateCount: !stale ? snapshot.probeCandidateCount ?? snapshot.geolocatedCount : 0,
+      probePassedCount: !stale ? snapshot.probePassedCount ?? snapshot.verifiedCount : 0,
       verificationRate: !stale ? verificationRate : 0,
       minimumVerificationRate: MINIMUM_VLESS_VERIFICATION_RATE,
       qualityGatePassed,

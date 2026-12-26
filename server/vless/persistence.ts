@@ -2,7 +2,8 @@ import { randomUUID } from "node:crypto";
 import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { buildSubscription, validateVlessNode, type VlessNode } from "./link";
-import type { VlessPoolSnapshot } from "./refresh";
+import { compareByPerformance } from "./ranking";
+import { MINIMUM_VLESS_VERIFICATION_RATE, type VlessPoolSnapshot } from "./refresh";
 
 export type VlessPoolStore = {
   load: () => Promise<VlessPoolSnapshot | null>;
@@ -29,6 +30,7 @@ function isVerifiedNode(value: unknown): value is StoredVlessNode {
   if (value.verified !== true || value.healthy !== true) return false;
   if (typeof value.country !== "string" || !/^[A-Z]{2}$/.test(value.country) || value.country === "RU" || value.country === "BY") return false;
   if (typeof value.latencyMs !== "number" || !Number.isFinite(value.latencyMs) || value.latencyMs < 0) return false;
+  if (value.speedKbps !== undefined && (typeof value.speedKbps !== "number" || !Number.isFinite(value.speedKbps) || value.speedKbps <= 0)) return false;
   if (typeof value.checkedAt !== "string" || !Number.isFinite(Date.parse(value.checkedAt))) return false;
   return validateVlessNode(value as unknown as VlessNode).length === 0;
 }
@@ -61,6 +63,8 @@ export function isValidVlessPoolSnapshot(value: unknown): value is VlessPoolSnap
       (typeof value.rotationHour !== "string" || !Number.isFinite(Date.parse(value.rotationHour)))) return false;
   if (value.probeCandidateCount !== undefined &&
       (typeof value.probeCandidateCount !== "number" || !Number.isInteger(value.probeCandidateCount) || value.probeCandidateCount < 0)) return false;
+  if (value.probePassedCount !== undefined &&
+      (typeof value.probePassedCount !== "number" || !Number.isInteger(value.probePassedCount) || value.probePassedCount < 0)) return false;
   if (value.verificationRate !== undefined &&
       (typeof value.verificationRate !== "number" || !Number.isFinite(value.verificationRate) || value.verificationRate < 0 || value.verificationRate > 1)) return false;
   if (value.qualityGatePassed !== undefined && typeof value.qualityGatePassed !== "boolean") return false;
@@ -68,10 +72,13 @@ export function isValidVlessPoolSnapshot(value: unknown): value is VlessPoolSnap
     const probeCandidateCount = value.probeCandidateCount;
     const verificationRate = value.verificationRate;
     const verifiedCount = value.verifiedCount;
-    if (typeof probeCandidateCount !== "number" || typeof verificationRate !== "number" || typeof verifiedCount !== "number") return false;
-    const measuredRate = probeCandidateCount > 0 ? verifiedCount / probeCandidateCount : 0;
+    const probePassedCount = value.probePassedCount ?? verifiedCount;
+    if (typeof probeCandidateCount !== "number" || typeof verificationRate !== "number" ||
+        typeof verifiedCount !== "number" || typeof probePassedCount !== "number" || probePassedCount > probeCandidateCount) return false;
+    const measuredRate = probeCandidateCount > 0 ? probePassedCount / probeCandidateCount : 0;
     if (Math.abs(verificationRate - measuredRate) > 0.000001) return false;
-    if (value.qualityGatePassed === true && (probeCandidateCount === 0 || verificationRate < 0.3)) return false;
+    if (value.qualityGatePassed === true &&
+        (probeCandidateCount === 0 || probePassedCount === 0 || measuredRate < MINIMUM_VLESS_VERIFICATION_RATE)) return false;
   }
   if (value.registeredDiagnostics !== undefined &&
       (!Array.isArray(value.registeredDiagnostics) || !value.registeredDiagnostics.every(isRegisteredDiagnostic))) return false;
@@ -93,9 +100,7 @@ export function isValidVlessPoolSnapshot(value: unknown): value is VlessPoolSnap
   for (let index = 1; index < verifiedServers.length; index += 1) {
     const previous = verifiedServers[index - 1];
     const current = verifiedServers[index];
-    const order = previous.latencyMs - current.latencyMs ||
-      previous.label.localeCompare(current.label) || previous.id.localeCompare(current.id);
-    if (order > 0) return false;
+    if (compareByPerformance(previous, current) > 0) return false;
   }
   return value.subscription === buildSubscription(verifiedServers);
 }

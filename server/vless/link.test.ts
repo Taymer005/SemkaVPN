@@ -58,7 +58,7 @@ describe("VLESS configuration builder", () => {
     expect(validateVlessNode({ ...base, flow: "xtls-rprx-vision" })).toContain("XTLS Vision flow requires VLESS TCP with REALITY");
   });
   it("requires security-specific settings", () => {
-    expect(validateVlessNode({ ...base, security: "reality", publicKey: undefined })).toContain("Reality public key, short id, and fingerprint are required");
+    expect(validateVlessNode({ ...base, security: "reality", publicKey: undefined })).toContain("Reality public key and fingerprint are required");
   });
   it("excludes unhealthy nodes from subscriptions", () => {
     const output = Buffer.from(buildSubscription([base, { ...base, id: "bad", healthy: false }]), "base64").toString("utf8");

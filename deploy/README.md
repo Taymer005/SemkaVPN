@@ -6,11 +6,22 @@ This directory contains deployment templates only. It does not create a VPS, dom
 
 Build and run the application with the root `Dockerfile`. Supply managed environment values from `.env.example`. The image runs as the unprivileged `node` user, exposes a loopback healthcheck, and can run without nodes while correctly reporting that VLESS configuration is unavailable. Set `SEMKAVPN_CORS_ORIGIN` only when a separate HTTPS frontend origin needs access to the public VLESS API.
 
-## VLESS node
+## VLESS node (own or volunteer server)
 
-A production node must run a VLESS-compatible server such as Xray on an operator-owned Linux VPS. Use `scripts/install-xray-node.sh` on a fresh Ubuntu host after reviewing it. It fails closed unless `XRAY_UUID`, `XRAY_DOMAIN`, and `XRAY_PORT` are provided. The generated example uses VLESS over WebSocket with TLS and is a starting template; production certificates and firewall policy must be configured by the operator.
+On the server (Ubuntu/Debian, public IP, outside RU/BY):
 
-The control plane should register the node only after an external health check confirms the endpoint and an import test succeeds in the target clients.
+```bash
+curl -fsSLO https://raw.githubusercontent.com/Taymer005/SemkaVPN/main/deploy/scripts/install-xray-node.sh
+sudo OPERATOR_NAME="your-nick" bash install-xray-node.sh
+```
+
+It installs a pinned Xray with VLESS + REALITY (no domain or certificate), asks for consent, and prints a `SEMKAVPN_ENTRY={...}` line.
+
+1. The operator opens the [volunteer server form](https://github.com/Taymer005/SemkaVPN/issues/new?template=volunteer-vless-server.yml) and ticks the consent boxes.
+2. The operator sends the `SEMKAVPN_ENTRY` object to the maintainer privately, with the issue number filled in.
+3. The maintainer stores it in the Actions secret `SEMKAVPN_VLESS_REGISTRY_JSON` as `{"nodes":[ {...}, {...} ]}`.
+
+Each hourly run checks every server with Xray, measures speed, publishes the working ones and drops the rest until they pass again. To remove a server, delete its entry from the secret.
 
 ## Docker Compose
 

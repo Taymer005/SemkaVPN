@@ -68,7 +68,9 @@ function fromVlessUri(uri: string, source: VlessSource, index: number): ParsedVl
   const uuid = requiredUuid(decodeURIComponent(parsed.username));
   const address = normalizeVlessAddress(parsed.hostname);
   if (!address) throw new Error("VLESS address is missing");
-  const network = (parsed.searchParams.get("type") ?? "tcp") as VlessNode["network"];
+  // Newer Xray releases and panels call the plain TCP transport "raw".
+  const transport = parsed.searchParams.get("type") ?? "tcp";
+  const network = (transport === "raw" ? "tcp" : transport) as VlessNode["network"];
   if (!["tcp", "ws", "grpc"].includes(network)) throw new Error(`Unsupported VLESS transport: ${network}`);
   const security = (parsed.searchParams.get("security") ?? "none") as VlessNode["security"];
   if (!["none", "tls", "reality"].includes(security)) throw new Error(`Unsupported VLESS security: ${security}`);
@@ -87,20 +89,22 @@ function fromVlessUri(uri: string, source: VlessSource, index: number): ParsedVl
     healthy: false,
     sourceId,
     verified: false,
-    tlsServerName: asString(parsed.searchParams.get("sni")) ?? asString(parsed.searchParams.get("host")),
+    // Like VPN clients, fall back to the hostname as SNI when a TLS link omits it.
+    tlsServerName: asString(parsed.searchParams.get("sni") ?? parsed.searchParams.get("host")) ??
+      (security === "tls" && isIP(address) === 0 ? address : undefined),
     wsHost: asString(parsed.searchParams.get("host")),
     path: asString(parsed.searchParams.get("path")),
     serviceName: asString(parsed.searchParams.get("serviceName")),
     publicKey: asString(parsed.searchParams.get("pbk")),
     shortId: asString(parsed.searchParams.get("sid")),
-    fingerprint: asString(parsed.searchParams.get("fp")),
+    fingerprint: asString(parsed.searchParams.get("fp")) ?? (security === "reality" ? "chrome" : undefined),
     alpn: security === "tls"
       ? (parsed.searchParams.get("alpn") ?? "").split(",").map((value) => value.trim()).filter(Boolean)
       : undefined,
     flow: asString(parsed.searchParams.get("flow")) as VlessNode["flow"],
   };
   if (security === "tls" && !node.tlsServerName) throw new Error("TLS SNI is missing");
-  if (security === "reality" && (!node.publicKey || !node.shortId || !node.tlsServerName || !node.fingerprint)) throw new Error("Reality parameters are incomplete");
+  if (security === "reality" && (!node.publicKey || !node.tlsServerName)) throw new Error("Reality parameters are incomplete");
   if (security === "reality" && network === "ws") throw new Error("REALITY is not supported with WebSocket transport");
   if (node.flow && (node.flow !== "xtls-rprx-vision" || security !== "reality" || network !== "tcp")) throw new Error("Unsupported VLESS flow; XTLS Vision requires TCP with REALITY");
   if (network === "ws" && !node.path) throw new Error("WebSocket path is missing");

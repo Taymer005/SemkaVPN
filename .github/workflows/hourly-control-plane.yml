@@ -105,15 +105,37 @@ jobs:
           mkdir -p "$RUNNER_TEMP/semkavpn-xray"
           curl -fsSLo "$RUNNER_TEMP/xray.zip" "https://github.com/XTLS/Xray-core/releases/download/v26.12.22/$XRAY_ASSET"
           echo "$XRAY_SHA  $RUNNER_TEMP/xray.zip" | sha256sum -c -
-          unzip -q "$RUNNER_TEMP/xray.zip" xray -d "$RUNNER_TEMP/semkavpn-xray"
+          unzip -q "$RUNNER_TEMP/xray.zip" xray geoip.dat -d "$RUNNER_TEMP/semkavpn-xray"
           chmod 0755 "$RUNNER_TEMP/semkavpn-xray/xray"
           test -x "$RUNNER_TEMP/semkavpn-xray/xray"
           echo "$RUNNER_TEMP/semkavpn-xray" >> "$GITHUB_PATH"
           echo "SEMKAVPN_XRAY_BINARY=$RUNNER_TEMP/semkavpn-xray/xray" >> "$GITHUB_ENV"
           "$RUNNER_TEMP/semkavpn-xray/xray" version
 
+      # Real VLESS + REALITY traffic against a throwaway server on this runner. Nothing is published.
+      - name: End-to-end pipeline check with a local Xray server
+        env:
+          SEMKAVPN_E2E_XRAY: ${{ runner.temp }}/semkavpn-xray/xray
+        run: |
+          sudo ip addr add 45.45.45.45/32 dev lo
+          pnpm exec vitest run server/vless/e2e-xray.test.ts
+          sudo ip addr del 45.45.45.45/32 dev lo
+
+      # Lets the owner see whether operator servers from the secret pass before anything is deployed.
+      - name: Prepare optional approved-node registry
+        env:
+          SEMKAVPN_VLESS_REGISTRY_JSON: ${{ secrets.SEMKAVPN_VLESS_REGISTRY_JSON }}
+          SEMKAVPN_VLESS_REGISTRY_FILE: ${{ runner.temp }}/semkavpn-vless-registry.json
+        run: |
+          if [ -n "$SEMKAVPN_VLESS_REGISTRY_JSON" ]; then
+            pnpm exec tsx scripts/prepare-pages-registry.ts
+            echo "SEMKAVPN_VLESS_REGISTRY_FILE=$SEMKAVPN_VLESS_REGISTRY_FILE" >> "$GITHUB_ENV"
+          fi
+
       - name: Validate GitHub Pages static output
         env:
+          SEMKAVPN_MAX_CANDIDATES: "60"
+          SEMKAVPN_ALLOW_LOW_VERIFICATION_RATE: "true"
           VITE_SEMKAVPN_STATIC: "true"
           VITE_SEMKAVPN_BASE: /SemkaVPN/
           SEMKAVPN_XRAY_BINARY: ${{ runner.temp }}/semkavpn-xray/xray

@@ -1,3 +1,4 @@
+import { estimatedLoadMs } from "./ranking";
 import { isIP } from "node:net";
 
 export type VlessNode = {
@@ -11,6 +12,7 @@ export type VlessNode = {
   healthy: boolean;
   country?: string;
   latencyMs?: number;
+  speedKbps?: number;
   tlsServerName?: string;
   /** WebSocket HTTP Host header; intentionally independent from TLS SNI. */
   wsHost?: string;
@@ -59,11 +61,7 @@ export function renameVlessServersByCountry<T extends VlessNode>(nodes: readonly
   const ordered = nodes
     .filter((node) => node.healthy && validateVlessNode(node).length === 0)
     .map((node, index) => ({ node, index }))
-    .sort((a, b) => {
-      const aLatency = typeof a.node.latencyMs === "number" && Number.isFinite(a.node.latencyMs) ? a.node.latencyMs : Number.POSITIVE_INFINITY;
-      const bLatency = typeof b.node.latencyMs === "number" && Number.isFinite(b.node.latencyMs) ? b.node.latencyMs : Number.POSITIVE_INFINITY;
-      return aLatency - bLatency || a.index - b.index;
-    });
+    .sort((a, b) => estimatedLoadMs(a.node) - estimatedLoadMs(b.node) || a.index - b.index)
   const counts = new Map<string, number>();
   return ordered.map(({ node }) => {
     const countryCode = /^[A-Z]{2}$/.test((node.country ?? "").toUpperCase()) ? (node.country ?? "").toUpperCase() : "XX";
@@ -98,7 +96,8 @@ export function validateVlessNode(node: VlessNode): string[] {
   if (node.wsHost && /[\r\n]/.test(node.wsHost)) errors.push("WebSocket Host must not contain line breaks");
   if (node.security === "reality" && node.network === "ws") errors.push("REALITY is not supported with WebSocket transport");
   if (node.flow && (node.flow !== "xtls-rprx-vision" || node.security !== "reality" || node.network !== "tcp")) errors.push("XTLS Vision flow requires VLESS TCP with REALITY");
-  if (node.security === "reality" && (!node.publicKey || !node.shortId || !node.fingerprint)) errors.push("Reality public key, short id, and fingerprint are required");
+  // An empty short id is valid REALITY configuration, so only the key and fingerprint are mandatory.
+  if (node.security === "reality" && (!node.publicKey || !node.fingerprint)) errors.push("Reality public key and fingerprint are required");
   if (node.network === "ws" && !node.path) errors.push("WebSocket path is required");
   if (node.network === "grpc" && !node.serviceName) errors.push("gRPC service name is required");
   return errors;
@@ -127,7 +126,7 @@ export function buildVlessLink(node: VlessNode): string {
   if (node.network === "grpc" && node.serviceName) params.set("serviceName", node.serviceName);
   if (node.security === "reality") {
     params.set("pbk", node.publicKey!);
-    params.set("sid", node.shortId!);
+    if (node.shortId) params.set("sid", node.shortId);
   }
   if (!params.get("fp")) params.delete("fp");
   const normalizedAddress = normalizeVlessAddress(node.address);
