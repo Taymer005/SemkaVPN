@@ -351,6 +351,23 @@ describe("hourly VLESS pool refresh", () => {
     expect(result.sourceDiagnostics[0].reason).toContain("No verified nodes");
   });
 
+  it("reports failed complete-download checks with a dedicated reason code", async () => {
+    const payload = `vless://${uuid}@download-failed.example:443?type=tcp&security=none#DownloadFailure`;
+    const result = await refreshVlessPool(sources, {
+      fetchImpl: async () => new Response(payload, { status: 200 }),
+      resolveSourceAddresses: async () => ["1.1.1.1"],
+      geolocate: async () => "DE",
+      checkNode: async () => ({
+        status: "failed",
+        reason: "Download through the node failed or was too slow",
+        probeUrl: "https://probe.example/",
+      }),
+    });
+
+    expect(result.verifiedCount).toBe(0);
+    expect(result.sourceDiagnostics[0].verificationFailureReasons).toEqual({ download_probe_failed: 1 });
+  });
+
   it("does not fetch sources unless publication permission is explicitly enabled", async () => {
     let calls = 0;
     const result = await refreshVlessPool([{ ...sources[0], permissionGranted: false }], {
