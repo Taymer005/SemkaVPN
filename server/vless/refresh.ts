@@ -459,14 +459,16 @@ export async function refreshVlessPool(
       // Validate the actual serialized HAPP URI, not only the parser's in-memory
       // object. This catches lost SNI, Host, ALPN, Reality, flow, or transport data
       // before a node can be marked healthy and published.
-      publishedNode = roundTripPublishedNode(node, probeAddress);
+      // Serialize the original endpoint hostname for HAPP, then probe that exact
+      // published configuration with the validated DNS address pinned only in-memory.
+      publishedNode = roundTripPublishedNode(node, node.address);
     } catch {
       return { sourceId: node.sourceId, node: null, failureCode: "subscription_roundtrip_failed" };
     }
 
     let result: XrayCheckResult;
     try {
-      result = await checkNode(publishedNode);
+      result = await checkNode({ ...publishedNode, address: probeAddress });
     } catch {
       return { sourceId: node.sourceId, node: null, failureCode: "xray_exception" };
     }
