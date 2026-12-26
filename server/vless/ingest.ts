@@ -323,7 +323,7 @@ function clashYamlUris(input: string): string[] {
     const tlsEnabled = fields.tls === "true" || Boolean(reality["public-key"]);
     const security = reality["public-key"] ? "reality" : tlsEnabled ? "tls" : "none";
     const query = new URLSearchParams({ type: fields.network || "tcp", security, encryption: "none" });
-    const serverName = fields.servername ?? fields.servername ?? fields.sni;
+    const serverName = fields.servername ?? fields["server-name"] ?? fields.sni;
     if (serverName) query.set("sni", serverName);
     if (fields["client-fingerprint"]) query.set("fp", fields["client-fingerprint"]);
     if (reality["public-key"]) query.set("pbk", reality["public-key"]);
