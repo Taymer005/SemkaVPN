@@ -374,7 +374,13 @@ function collectVlessUris(payload: string): string[] {
   } catch {
     // Most feeds are URI text or Clash YAML, not JSON.
   }
-  return [...uris, ...jsonUris, ...clashYamlUris(decoded)];
+  // A VLESS URI stored in a JSON "uri"/"url" property is also found by
+  // the raw-text matcher above. Count that literal once, while preserving
+  // repeated raw entries and repeated entries produced by structured parsers.
+  const rawUriSet = new Set(uris);
+  const structuredUris = [...jsonUris, ...clashYamlUris(decoded)]
+    .filter((uri) => !rawUriSet.has(uri));
+  return [...uris, ...structuredUris];
 }
 
 export function extractVlessUris(payload: string): string[] {
