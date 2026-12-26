@@ -67,26 +67,26 @@ body:
     id: redistribution-evidence
     attributes:
       label: Public evidence for configuration redistribution
-      description: HTTPS URL to operator terms or a written public statement authorizing SemkaVPN to redistribute the configuration.
+      description: HTTPS URL to operator terms or a written public statement authorizing SemkaVPN to redistribute the configuration. Leave empty if you have no such page: the boxes you tick in this issue are the evidence.
       placeholder: https://example.net/terms
     validations:
-      required: true
+      required: false
   - type: input
     id: public-access-evidence
     attributes:
       label: Public evidence for end-user access
-      description: HTTPS URL explicitly allowing SemkaVPN subscribers to use the server.
+      description: HTTPS URL explicitly allowing SemkaVPN subscribers to use the server. Leave empty if you have no such page: the boxes you tick in this issue are the evidence.
       placeholder: https://example.net/public-access
     validations:
-      required: true
+      required: false
   - type: input
     id: active-check-evidence
     attributes:
       label: Public evidence for active health checks
-      description: HTTPS URL explicitly allowing automated/manual Xray HTTPS checks.
+      description: HTTPS URL explicitly allowing automated/manual Xray HTTPS checks. Leave empty if you have no such page: the boxes you tick in this issue are the evidence.
       placeholder: https://example.net/health-check-policy
     validations:
-      required: true
+      required: false
   - type: input
     id: attribution
     attributes:

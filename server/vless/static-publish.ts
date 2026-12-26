@@ -37,6 +37,7 @@ export type StaticVlessStatus = {
     address: string;
     country: string;
     latencyMs: number;
+    speedKbps?: number;
   } | null;
   servers: Array<{
     id: string;
@@ -44,6 +45,7 @@ export type StaticVlessStatus = {
     address: string;
     country: string;
     latencyMs: number;
+    speedKbps?: number;
     sourceId: string;
     checkedAt: string;
   }>;
@@ -113,6 +115,7 @@ export function createStaticVlessArtifacts(
     address: node.address,
     country: node.country,
     latencyMs: node.latencyMs,
+    ...(node.speedKbps !== undefined ? { speedKbps: node.speedKbps } : {}),
   });
 
   return {

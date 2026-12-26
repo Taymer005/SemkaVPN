@@ -78,13 +78,13 @@ describe("static VLESS artifacts", () => {
     expect(result.status.verifiedCount).toBe(0);
   });
 
-  it("fails closed when fewer than 30 percent of probed candidates pass Xray", () => {
+  it("fails closed when the snapshot did not pass the quality gate", () => {
     const belowThreshold = snapshot({ probeCandidateCount: 4, verificationRate: 0.25, qualityGatePassed: false });
     const result = createStaticVlessArtifacts(belowThreshold, new Date("2026-12-23T00:05:00.000Z"), 60);
 
     expect(result.status.stale).toBe(false);
     expect(result.status.verificationRate).toBe(0.25);
-    expect(result.status.minimumVerificationRate).toBe(0.3);
+    expect(result.status.minimumVerificationRate).toBe(0);
     expect(result.status.qualityGatePassed).toBe(false);
     expect(result.status.lastKnownVerifiedCount).toBe(1);
     expect(result.status.verifiedCount).toBe(0);

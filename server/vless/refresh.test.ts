@@ -114,7 +114,7 @@ describe("hourly VLESS pool refresh", () => {
     expect(nextHour.result.rotationHour).toBe("2026-12-23T13:00:00.000Z");
   });
 
-  it("fails the 30 percent quality gate when fewer than 30 percent of probed candidates pass Xray", async () => {
+  it("publishes the working servers even when most candidates fail", async () => {
     const payload = Array.from({ length: 10 }, (_, index) =>
       `vless://${uuid}@quality-${index + 1}.example:443?type=tcp&security=none#Quality-${index + 1}`
     ).join("\n");
@@ -135,7 +135,7 @@ describe("hourly VLESS pool refresh", () => {
     expect(result.probeCandidateCount).toBe(10);
     expect(result.verifiedCount).toBe(2);
     expect(result.verificationRate).toBe(0.2);
-    expect(result.qualityGatePassed).toBe(false);
+    expect(result.qualityGatePassed).toBe(true);
   });
 
   it("reports malformed source URLs instead of aborting the entire refresh", async () => {

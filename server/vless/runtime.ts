@@ -1,3 +1,4 @@
+import { compareByPerformance } from "./ranking";
 import { vlessNodeKey } from "./ingest";
 import { isPublicIpAddress } from "./geo";
 import { buildSubscription, buildVlessLink, getSemkaVpnAutoNode, renameVlessServersByCountry, validateVlessNode } from "./link";
@@ -59,7 +60,7 @@ function filterPoolByRegistryIds(
 ): VlessPoolSnapshot {
   const servers = snapshot.servers.filter((node) =>
     !node.sourceId.startsWith("registry:") || allowedIds.has(node.sourceId.slice("registry:".length)));
-  servers.sort((a, b) => a.latencyMs - b.latencyMs || a.label.localeCompare(b.label) || a.id.localeCompare(b.id));
+  servers.sort(compareByPerformance);
   const diagnostics = snapshot.registeredDiagnostics?.filter((diagnostic) => knownIds.has(diagnostic.serverId));
   const registeredServers = servers.filter((node) => node.sourceId.startsWith("registry:"));
   return {
@@ -133,7 +134,7 @@ export async function publishVerifiedRegisteredServer(
       candidate.sourceId !== node.sourceId && vlessNodeKey(candidate) !== key),
     node,
   ];
-  servers.sort((a, b) => a.latencyMs - b.latencyMs || a.label.localeCompare(b.label) || a.id.localeCompare(b.id));
+  servers.sort(compareByPerformance);
   const registeredDiagnostics: RegisteredServerDiagnostic[] = registeredServers.map((server) => ({
     serverId: server.id,
     state: server.status,
@@ -365,6 +366,7 @@ export function getVlessRuntimeStatus() {
       address: autoNode.address,
       country: autoNode.country ?? "XX",
       latencyMs: autoNode.latencyMs ?? 0,
+      speedKbps: autoNode.speedKbps,
     } : null,
     servers: fresh ? renameVlessServersByCountry(currentPool.servers).map((node) => ({
       id: node.id,
@@ -372,6 +374,7 @@ export function getVlessRuntimeStatus() {
       address: node.address,
       country: node.country,
       latencyMs: node.latencyMs,
+      speedKbps: node.speedKbps,
       sourceId: node.sourceId,
       checkedAt: node.checkedAt,
     })) : [],
@@ -391,6 +394,7 @@ export function getVlessAutoServer() {
       address: node.address,
       country: node.country,
       latencyMs: node.latencyMs,
+      speedKbps: node.speedKbps,
       uri: buildVlessLink(node),
     },
   };

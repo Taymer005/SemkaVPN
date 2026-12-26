@@ -1,6 +1,7 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
+import { buildRegistryFromOperatorNodes, isOperatorNodeList } from "../server/vless/registry-nodes";
 import { isValidVlessRegistryState } from "../server/vless/registry-store";
 
 const MAX_REGISTRY_JSON_BYTES = 5_000_000;
@@ -15,6 +16,13 @@ export async function writePagesRegistryFile(raw: string, filePath: string): Pro
     parsed = JSON.parse(raw);
   } catch {
     throw new Error("SEMKAVPN_VLESS_REGISTRY_JSON must contain valid JSON");
+  }
+
+  // Short format: a list of operator links, converted here into full registry records.
+  if (isOperatorNodeList(parsed)) {
+    const { state, rejected } = buildRegistryFromOperatorNodes(parsed.nodes);
+    for (const reason of rejected) console.warn(`::warning::Skipped operator ${reason}`);
+    parsed = state;
   }
 
   if (!isValidVlessRegistryState(parsed)) {

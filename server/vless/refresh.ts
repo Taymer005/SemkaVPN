@@ -1,9 +1,11 @@
+import { endpointKey, takeReachable } from "./preflight";
+import { compareByPerformance } from "./ranking";
 import { buildSubscription, buildVlessLink, type VlessNode } from "./link";
 import { deduplicateVlessNodes, parseVlessPayload, vlessNodeKey, type ParsedVlessNode, type VlessSource } from "./ingest";
 import { geolocateVlessEndpoint, type GeolocatedVlessEndpoint } from "./geo";
 import { refreshRegisteredVlessServers, type RegisteredRefreshResult, type RegisteredServerDiagnostic } from "./registry-check";
 import type { RegisteredVlessServer, VlessRegistryStore } from "./registry-store";
-import { checkVlessWithXray, type XrayCheckResult } from "./xray-check";
+import { checkVlessWithXray, DEFAULT_SPEED_TEST_URL, type XrayCheckResult } from "./xray-check";
 import { fetchApprovedVlessSource, getConfiguredVlessSources } from "./sources";
 
 export type VerifiedVlessNode = Omit<ParsedVlessNode, "verified" | "healthy" | "country"> & {
@@ -11,6 +13,7 @@ export type VerifiedVlessNode = Omit<ParsedVlessNode, "verified" | "healthy" | "
   healthy: true;
   country: string;
   latencyMs: number;
+  speedKbps?: number;
   checkedAt: string;
 };
 
@@ -61,7 +64,11 @@ export type VlessPoolSnapshot = {
   registeredDiagnostics?: RegisteredServerDiagnostic[];
 };
 
-export const MINIMUM_VLESS_VERIFICATION_RATE = 0.3;
+/**
+ * No minimum share: most entries of public lists are dead, and discarding the
+ * working ones because of that left users with an empty subscription.
+ */
+export const MINIMUM_VLESS_VERIFICATION_RATE = 0;
 
 export type RefreshVlessPoolOptions = {
   fetchImpl?: typeof fetch;
@@ -72,6 +79,12 @@ export type RefreshVlessPoolOptions = {
   geoConcurrency?: number;
   verifyConcurrency?: number;
   maxCandidates?: number;
+  /** Cheap liveness filter applied before the limited GeoIP and Xray budget. */
+  preflight?: (node: ParsedVlessNode) => Promise<boolean>;
+  /** Endpoints published last time (see endpointKey); they are rechecked first. */
+  preferred?: ReadonlySet<string>;
+  /** Keep only this many of the best working servers. */
+  maxPublished?: number;
   deniedCountries?: readonly string[];
   probeTimeoutMs?: number;
   now?: () => Date;
@@ -101,7 +114,7 @@ function mergeRegisteredPool(base: VlessPoolSnapshot, registered: RegisteredRefr
     seen.add(key);
     return true;
   });
-  servers.sort((a, b) => a.latencyMs - b.latencyMs || a.label.localeCompare(b.label) || a.id.localeCompare(b.id));
+  servers.sort(compareByPerformance);
   const probeCandidateCount = (base.probeCandidateCount ?? base.geolocatedCount) + registered.geolocatedCount;
   const verificationRate = probeCandidateCount > 0 ? servers.length / probeCandidateCount : 0;
   const rotationHour = base.rotationHour ?? new Date(base.checkedAt).toISOString().slice(0, 13) + ":00:00.000Z";
@@ -114,7 +127,7 @@ function mergeRegisteredPool(base: VlessPoolSnapshot, registered: RegisteredRefr
     verifiedCount: servers.length,
     probeCandidateCount,
     verificationRate,
-    qualityGatePassed: probeCandidateCount > 0 && verificationRate >= MINIMUM_VLESS_VERIFICATION_RATE,
+    qualityGatePassed: servers.length > 0,
     rotationHour,
     rejectedCount: base.rejectedCount + registered.rejectedCount,
     fastest: servers[0] ?? null,
@@ -201,6 +214,7 @@ function selectFairVlessCandidates(
 function classifyXrayFailure(result: XrayCheckResult): string {
   const reason = result.reason.toLowerCase();
   if (reason.includes("binary is unavailable") || result.status === "unverified") return "xray_binary_unavailable";
+  if (reason.includes("insecure transport")) return "insecure_transport";
   if (reason.includes("rejected the generated vless configuration")) return "xray_config_rejected";
   if (reason.includes("executable permission")) return "xray_permission_denied";
   if (reason.includes("required runtime file")) return "xray_runtime_missing";
@@ -391,7 +405,15 @@ export async function refreshVlessPool(
   const fullyDeduplicated = deduplicateVlessNodes(candidates);
   const hourIndex = Math.floor(Date.parse(checkedAt) / 3_600_000);
   const rotationHour = new Date(hourIndex * 3_600_000).toISOString();
-  const unique = selectFairVlessCandidates(fetched, options.maxCandidates ?? 250, hourIndex);
+  const maxCandidates = options.maxCandidates ?? 250;
+  const ordered = selectFairVlessCandidates(fetched, fullyDeduplicated.length || 1, hourIndex);
+  if (options.preferred?.size) {
+    const rank = (node: ParsedVlessNode) => (options.preferred!.has(endpointKey(node)) ? 0 : 1);
+    ordered.sort((a, b) => rank(a) - rank(b));
+  }
+  const unique = options.preflight
+    ? await takeReachable(ordered, maxCandidates, options.preflight)
+    : ordered.slice(0, maxCandidates);
   const geolocate = options.geolocate ?? ((host: string) => geolocateVlessEndpoint(host));
   const deniedCountries = new Set(["RU", "BY", ...(options.deniedCountries ?? [])].map((code) => code.toUpperCase()));
   const sourcesById = new Map(sources.map((source) => [source.id, source]));
@@ -423,8 +445,13 @@ export async function refreshVlessPool(
     );
   }
 
+  const minSpeedKbps = Number(process.env.SEMKAVPN_MIN_SPEED_KBPS ?? 500);
   const checkNode = options.checkNode ?? ((node: VlessNode) =>
-    checkVlessWithXray(node, { timeoutMs: options.probeTimeoutMs ?? 12_000 }));
+    checkVlessWithXray(node, {
+      timeoutMs: options.probeTimeoutMs ?? 12_000,
+      speedTestUrl: process.env.SEMKAVPN_SPEED_TEST_URL ?? DEFAULT_SPEED_TEST_URL,
+      minSpeedKbps: Number.isFinite(minSpeedKbps) ? minSpeedKbps : 500,
+    }));
   const checked = await mapConcurrent(eligible, options.verifyConcurrency ?? 4, async ({ node, probeAddress, country }) => {
     let publishedNode: ParsedVlessNode;
     try {
@@ -453,6 +480,7 @@ export async function refreshVlessPool(
         healthy: true as const,
         verified: true as const,
         latencyMs: result.latencyMs,
+        ...(result.speedKbps !== undefined ? { speedKbps: result.speedKbps } : {}),
         checkedAt,
       } satisfies VerifiedVlessNode,
     };
@@ -471,7 +499,8 @@ export async function refreshVlessPool(
     incrementSourceDiagnostic(result.sourceId, "verifiedCount");
     return [result.node];
   });
-  servers.sort((a, b) => a.latencyMs - b.latencyMs || a.label.localeCompare(b.label) || a.id.localeCompare(b.id));
+  servers.sort(compareByPerformance);
+  if (options.maxPublished) servers.splice(options.maxPublished);
 
   for (const diagnostic of sourceDiagnostics) {
     if (diagnostic.state !== "parsed" || diagnostic.candidateCount === 0) continue;
@@ -494,7 +523,7 @@ export async function refreshVlessPool(
   }
   const fastest = servers[0] ?? null;
   const verificationRate = eligible.length > 0 ? servers.length / eligible.length : 0;
-  const qualityGatePassed = eligible.length > 0 && verificationRate >= MINIMUM_VLESS_VERIFICATION_RATE;
+  const qualityGatePassed = servers.length > 0;
   const rejectedCount =
     fetched.reduce((sum, result) => sum + result.rejected.length, 0) +
     Math.max(0, candidates.length - fullyDeduplicated.length) +

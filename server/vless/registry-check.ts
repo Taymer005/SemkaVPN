@@ -10,7 +10,7 @@ import {
   type VlessRegistryStore,
 } from "./registry-store";
 import type { VerifiedVlessNode } from "./refresh";
-import { checkVlessWithXray, type XrayCheckResult } from "./xray-check";
+import { checkVlessWithXray, DEFAULT_SPEED_TEST_URL, type XrayCheckResult} from "./xray-check";
 
 const COUNTRY_RE = /^[A-Z]{2}$/;
 const MAX_HISTORY_ENTRIES = 10_000;
@@ -95,6 +95,8 @@ function makeOutcome(
 function xrayReasonCode(result: XrayCheckResult): string {
   if (result.status === "unverified") return "xray_unavailable";
   const reason = result.reason.toLowerCase();
+  if (reason.includes("insecure transport")) return "insecure_transport";
+  if (reason.includes("rejected the generated")) return "xray_config_rejected";
   if (reason.includes("timed out") || reason.includes("timeout")) return "timeout";
   if (reason.includes("https probe failed")) return "https_failed";
   return "xray_failed";
@@ -135,7 +137,13 @@ export async function checkRegisteredVlessServer(
   let result: XrayCheckResult;
   try {
     result = await (options.checkNode ?? ((node: VlessNode) =>
-      checkVlessWithXray(node, { timeoutMs: options.probeTimeoutMs ?? 12_000 })))(pinnedNode);
+      // One retry: an operator's server should not drop out for an hour because of a single lost request.
+      checkVlessWithXray(node, {
+        timeoutMs: options.probeTimeoutMs ?? 12_000,
+        retries: 1,
+        // Operators consent to this download; "off" disables it.
+        speedTestUrl: process.env.SEMKAVPN_SPEED_TEST_URL ?? DEFAULT_SPEED_TEST_URL,
+      })))(pinnedNode);
   } catch {
     return makeOutcome(server, checkedAt, "failed", "xray_failed", country);
   }
@@ -148,6 +156,7 @@ export async function checkRegisteredVlessServer(
       healthy: true,
       verified: true,
       latencyMs: result.latencyMs,
+      ...(result.speedKbps !== undefined ? { speedKbps: result.speedKbps } : {}),
       checkedAt,
     };
     return makeOutcome(server, checkedAt, "verified", "ok", country, result.latencyMs, node);
