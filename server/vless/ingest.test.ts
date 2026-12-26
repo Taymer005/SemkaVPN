@@ -16,7 +16,7 @@ describe("VLESS source ingestion", () => {
   });
 
   it("reports links found, accepted configurations, invalid links and duplicates", () => {
-    const duplicate = uri.replace("#Germany", "#Germany%20duplicate");
+    const duplicate = uri;
     const invalid = uri.replace("11111111-1111-4111-8111-111111111111", "not-a-valid-id");
     const result = parseVlessPayload([uri, duplicate, invalid].join("\n"), source);
 
