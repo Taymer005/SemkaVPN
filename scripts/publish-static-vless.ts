@@ -54,7 +54,21 @@ async function loadPreviousEndpoints(url = process.env.SEMKAVPN_PREVIOUS_SUBSCRI
       const link = new URL(line);
       const previousEndpoint = { uuid: decodeURIComponent(link.username), address: link.hostname, port: Number(link.port) };
       keys.add(endpointKey(previousEndpoint));
-      keys.add(endpointPreferenceKey(previousEndpoint));
+      keys.add(endpointPreferenceKey({
+        ...previousEndpoint,
+        network: link.searchParams.get("type") ?? "tcp",
+        security: link.searchParams.get("security") ?? "none",
+        tlsServerName: link.searchParams.get("sni") ?? link.searchParams.get("host") ?? undefined,
+        wsHost: link.searchParams.get("host") ?? undefined,
+        path: link.searchParams.get("path") ?? undefined,
+        serviceName: link.searchParams.get("serviceName") ?? undefined,
+        publicKey: link.searchParams.get("pbk") ?? undefined,
+        shortId: link.searchParams.get("sid") ?? undefined,
+        spiderX: link.searchParams.get("spx") ?? undefined,
+        fingerprint: link.searchParams.get("fp") ?? undefined,
+        alpn: link.searchParams.get("alpn") ?? undefined,
+        flow: link.searchParams.get("flow") ?? undefined,
+      }));
     }
   } catch {
     // The first deployment has nothing to reuse.
