@@ -287,6 +287,7 @@ describe("VLESS source ingestion", () => {
     reality-opts:
       public-key: public-key
       short-id: abcd
+      spider-x: /edge
 `;
     const result = parseVlessPayload(yaml, source);
     expect(result.nodes).toHaveLength(1);
@@ -295,7 +296,7 @@ describe("VLESS source ingestion", () => {
       network: "tcp",
       publicKey: "public-key",
       shortId: "abcd",
-      spiderX: "/",
+      spiderX: "/edge",
       fingerprint: "firefox",
       flow: "xtls-rprx-vision",
     });
