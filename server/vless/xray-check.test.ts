@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkVlessWithXray, createXrayConfig, getXrayStartupFailureReason, parseCompletedSpeedTest } from "./xray-check";
+import { checkVlessWithXray, createXrayConfig, getValidHttpsDownloadUrls, getXrayStartupFailureReason, parseCompletedSpeedTest } from "./xray-check";
 import type { VlessNode } from "./link";
 
 const node = {
@@ -104,6 +104,14 @@ describe("Xray VLESS config builder", () => {
         fingerprint: "chrome",
       },
     });
+  });
+});
+
+describe("Xray HTTPS download-target validation", () => {
+  it("accepts public HTTPS targets and rejects HTTP, malformed and local targets", () => {
+    expect(getValidHttpsDownloadUrls(
+      "https://speed.cloudflare.com/__down?bytes=500000 http://example.com/file https://localhost/file https://127.0.0.1/file not-a-url",
+    )).toEqual(["https://speed.cloudflare.com/__down?bytes=500000"]);
   });
 });
 
