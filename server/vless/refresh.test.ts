@@ -78,9 +78,65 @@ describe("hourly VLESS pool refresh", () => {
     expect(result.candidateCount).toBe(12);
     expect(result.geolocatedCount).toBe(5);
     expect(result.verifiedCount).toBe(5);
-    expect(geoChecked).toEqual(["a-1.example", "b-1.example", "c-1.example", "a-2.example", "b-2.example"]);
+    expect(geoChecked).toHaveLength(5);
+    expect(geoChecked.filter((host) => host.startsWith("a-")).length).toBe(2);
+    expect(geoChecked.filter((host) => host.startsWith("b-")).length).toBe(2);
+    expect(geoChecked.filter((host) => host.startsWith("c-")).length).toBe(1);
     expect(result.sourceDiagnostics.map((item) => item.geolocatedCount)).toEqual([2, 2, 1]);
   });
+  it("rotates to a different candidate window each UTC hour and is stable within the hour", async () => {
+    const payload = Array.from({ length: 12 }, (_, index) =>
+      `vless://${uuid}@rotate-${index + 1}.example:443?type=tcp&security=none#Rotate-${index + 1}`
+    ).join("\\n");
+    const runAt = async (timestamp: string) => {
+      const checked: string[] = [];
+      const result = await refreshVlessPool(sources, {
+        fetchImpl: async () => new Response(payload, { status: 200 }),
+        resolveSourceAddresses: async () => ["1.1.1.1"],
+        geolocate: async () => "DE",
+        checkNode: async (node) => {
+          checked.push(node.address);
+          return { status: "verified", reason: "test", probeUrl: "https://probe.example/", latencyMs: 20 };
+        },
+        maxCandidates: 4,
+        now: () => new Date(timestamp),
+      });
+      return { checked, result };
+    };
+
+    const first = await runAt("2026-12-23T12:15:00.000Z");
+    const sameHour = await runAt("2026-12-23T12:45:00.000Z");
+    const nextHour = await runAt("2026-12-23T13:15:00.000Z");
+    expect(first.checked).toEqual(sameHour.checked);
+    expect(first.checked).not.toEqual(nextHour.checked);
+    expect(first.result.rotationHour).toBe("2026-12-23T12:00:00.000Z");
+    expect(nextHour.result.rotationHour).toBe("2026-12-23T13:00:00.000Z");
+  });
+
+  it("fails the 30 percent quality gate when fewer than 30 percent of probed candidates pass Xray", async () => {
+    const payload = Array.from({ length: 10 }, (_, index) =>
+      `vless://${uuid}@quality-${index + 1}.example:443?type=tcp&security=none#Quality-${index + 1}`
+    ).join("\\n");
+    const result = await refreshVlessPool(sources, {
+      fetchImpl: async () => new Response(payload, { status: 200 }),
+      resolveSourceAddresses: async () => ["1.1.1.1"],
+      geolocate: async () => "DE",
+      checkNode: async (node) => ({
+        status: node.address === "quality-1.example" || node.address === "quality-2.example" ? "verified" : "failed",
+        reason: "test",
+        probeUrl: "https://probe.example/",
+        ...(node.address === "quality-1.example" || node.address === "quality-2.example" ? { latencyMs: 20 } : {}),
+      }),
+      maxCandidates: 10,
+      now: () => new Date("2026-12-23T12:15:00.000Z"),
+    });
+
+    expect(result.probeCandidateCount).toBe(10);
+    expect(result.verifiedCount).toBe(2);
+    expect(result.verificationRate).toBe(0.2);
+    expect(result.qualityGatePassed).toBe(false);
+  });
+
   it("reports malformed source URLs instead of aborting the entire refresh", async () => {
     let calls = 0;
     const malformedSource = { ...sources[0], id: "malformed-url", url: "https://[" };
