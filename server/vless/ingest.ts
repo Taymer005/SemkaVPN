@@ -31,24 +31,42 @@ export type IngestResult = {
   rejected: Array<{ sourceId: string; reason: string }>;
 };
 
+function looksLikeSupportedPayload(value: string): boolean {
+  const trimmed = value.trim();
+  return trimmed.includes("vless://") ||
+    trimmed.startsWith("{") ||
+    trimmed.startsWith("[") ||
+    /^proxies\s*:/m.test(trimmed);
+}
+
 function decodeBase64IfNeeded(input: string): string {
   const trimmed = input.trim();
-  if (!trimmed) return "";
-  if (trimmed.includes("vless://") || trimmed.startsWith("{") || trimmed.startsWith("[")) return trimmed;
+  if (!trimmed || looksLikeSupportedPayload(trimmed)) return trimmed;
   const compact = trimmed.replace(/\s+/g, "");
   if (!/^[A-Za-z0-9+/=_-]+$/.test(compact) || compact.length < 8) return trimmed;
   try {
     const normalized = compact.replace(/-/g, "+").replace(/_/g, "/").padEnd(Math.ceil(compact.length / 4) * 4, "=");
     const decoded = Buffer.from(normalized, "base64").toString("utf8");
-    return decoded.includes("vless://") || decoded.trim().startsWith("{") || decoded.trim().startsWith("[") ? decoded : trimmed;
+    // Reject binary-looking data instead of feeding corrupted UTF-8 to the parsers.
+    const printable = Array.from(decoded).filter((character) => {
+      const code = character.codePointAt(0) ?? 0;
+      return code === 9 || code === 10 || code === 13 || code >= 0x20;
+    }).length;
+    if (decoded.length > 0 && printable / decoded.length > 0.98 && looksLikeSupportedPayload(decoded)) return decoded;
+    return trimmed;
   } catch {
     return trimmed;
   }
 }
 
 function requiredUuid(value: string | null): string {
-  if (!value || !isValidVlessId(value)) throw new Error("Invalid VLESS user ID");
-  return value;
+  if (!value) throw new Error("Invalid VLESS user ID");
+  // Some panels export the same 128-bit UUID without dashes.
+  const normalized = /^[0-9a-f]{32}$/i.test(value)
+    ? value.replace(/^([0-9a-f]{8})([0-9a-f]{4})([0-9a-f]{4})([0-9a-f]{4})([0-9a-f]{12})$/i, "$1-$2-$3-$4-$5")
+    : value;
+  if (!isValidVlessId(normalized)) throw new Error("Invalid VLESS user ID");
+  return normalized;
 }
 
 function integerPort(value: string | null): number {
@@ -112,60 +130,238 @@ function fromVlessUri(uri: string, source: VlessSource, index: number): ParsedVl
   return node;
 }
 
+function makeVlessUri(
+  serverValue: unknown,
+  portValue: unknown,
+  uuidValue: unknown,
+  query: URLSearchParams,
+  labelValue: unknown,
+): string[] {
+  if (typeof serverValue !== "string" || !serverValue.trim() || typeof uuidValue !== "string") return [];
+  const port = Number(portValue);
+  if (!Number.isInteger(port) || port < 1 || port > 65535) return [];
+  const server = serverValue.trim();
+  const normalizedServer = server.startsWith("[") && server.endsWith("]")
+    ? server
+    : isIP(server) === 6 ? `[${server}]` : server;
+  const label = typeof labelValue === "string" && labelValue.trim() ? labelValue : "VLESS";
+  return [`vless://${encodeURIComponent(uuidValue)}@${normalizedServer}:${port}?${query.toString()}#${encodeURIComponent(label)}`];
+}
+
+function singBoxVlessUris(record: Record<string, unknown>): string[] {
+  const outbounds = Array.isArray(record.outbounds) ? record.outbounds : [];
+  return outbounds.flatMap((entry) => {
+    if (!entry || typeof entry !== "object") return [];
+    const item = entry as Record<string, unknown>;
+    if (item.type !== "vless") return [];
+    const tls = item.tls && typeof item.tls === "object" ? item.tls as Record<string, unknown> : {};
+    const reality = tls.reality && typeof tls.reality === "object" ? tls.reality as Record<string, unknown> : {};
+    const realityEnabled = reality.enabled === true || tls.reality === true;
+    const security = tls.enabled === true ? (realityEnabled ? "reality" : "tls") : "none";
+    const query = new URLSearchParams({ type: "tcp", security, encryption: "none" });
+    if (typeof tls.server_name === "string") query.set("sni", tls.server_name);
+    const utls = tls.utls && typeof tls.utls === "object" ? tls.utls as Record<string, unknown> : {};
+    const fingerprint = asString(utls.fingerprint) ?? asString(tls.fingerprint);
+    if (fingerprint) query.set("fp", fingerprint);
+    const publicKey = asString(reality.public_key) ?? asString(tls.public_key);
+    const shortId = asString(reality.short_id) ?? asString(tls.short_id);
+    if (publicKey) query.set("pbk", publicKey);
+    if (shortId) query.set("sid", shortId);
+    if (Array.isArray(tls.alpn)) {
+      const alpn = tls.alpn.filter((value): value is string => typeof value === "string" && value.trim().length > 0);
+      if (alpn.length > 0) query.set("alpn", alpn.join(","));
+    }
+    if (item.flow === "xtls-rprx-vision") query.set("flow", "xtls-rprx-vision");
+    const transport = item.transport && typeof item.transport === "object" ? item.transport as Record<string, unknown> : {};
+    if (transport.type === "ws") {
+      query.set("type", "ws");
+      if (typeof transport.path === "string") query.set("path", transport.path);
+      const headers = transport.headers && typeof transport.headers === "object" ? transport.headers as Record<string, unknown> : {};
+      const host = asString(headers.Host) ?? asString(headers.host);
+      if (host) query.set("host", host);
+    } else if (transport.type === "grpc") {
+      query.set("type", "grpc");
+      const serviceName = asString(transport.service_name) ?? asString(transport.serviceName);
+      if (serviceName) query.set("serviceName", serviceName);
+    }
+    return makeVlessUri(item.server, item.server_port, item.uuid, query, item.tag);
+  });
+}
+
+function xrayVlessUris(record: Record<string, unknown>): string[] {
+  const outbounds = Array.isArray(record.outbounds) ? record.outbounds : [];
+  return outbounds.flatMap((entry) => {
+    if (!entry || typeof entry !== "object") return [];
+    const outbound = entry as Record<string, unknown>;
+    if (outbound.protocol !== "vless") return [];
+    const settings = outbound.settings && typeof outbound.settings === "object" ? outbound.settings as Record<string, unknown> : {};
+    const vnext = Array.isArray(settings.vnext) ? settings.vnext : [];
+    const stream = outbound.streamSettings && typeof outbound.streamSettings === "object" ? outbound.streamSettings as Record<string, unknown> : {};
+    const networkValue = typeof stream.network === "string" ? stream.network : "tcp";
+    const network = networkValue === "raw" ? "tcp" : networkValue;
+    const securityValue = typeof stream.security === "string" ? stream.security : "none";
+    if (!["tcp", "ws", "grpc"].includes(network) || !["none", "tls", "reality"].includes(securityValue)) return [];
+    const security = securityValue;
+    const tls = stream.tlsSettings && typeof stream.tlsSettings === "object" ? stream.tlsSettings as Record<string, unknown> : {};
+    const reality = stream.realitySettings && typeof stream.realitySettings === "object" ? stream.realitySettings as Record<string, unknown> : {};
+    const ws = stream.wsSettings && typeof stream.wsSettings === "object" ? stream.wsSettings as Record<string, unknown> : {};
+    const wsHeaders = ws.headers && typeof ws.headers === "object" ? ws.headers as Record<string, unknown> : {};
+    const grpc = stream.grpcSettings && typeof stream.grpcSettings === "object" ? stream.grpcSettings as Record<string, unknown> : {};
+    const serverName = security === "reality" ? asString(reality.serverName) : asString(tls.serverName);
+    const fingerprint = security === "reality" ? asString(reality.fingerprint) : asString(tls.fingerprint);
+    const publicKey = asString(reality.publicKey);
+    const shortId = asString(reality.shortId);
+    return vnext.flatMap((entryVnext) => {
+      if (!entryVnext || typeof entryVnext !== "object") return [];
+      const server = entryVnext as Record<string, unknown>;
+      const users = Array.isArray(server.users) ? server.users : [];
+      return users.flatMap((entryUser) => {
+        if (!entryUser || typeof entryUser !== "object") return [];
+        const user = entryUser as Record<string, unknown>;
+        const query = new URLSearchParams({ type: network, security, encryption: "none" });
+        if (serverName) query.set("sni", serverName);
+        if (fingerprint) query.set("fp", fingerprint);
+        if (publicKey) query.set("pbk", publicKey);
+        if (shortId) query.set("sid", shortId);
+        if (Array.isArray(tls.alpn)) {
+          const alpn = tls.alpn.filter((value): value is string => typeof value === "string" && value.trim().length > 0);
+          if (alpn.length > 0) query.set("alpn", alpn.join(","));
+        }
+        if (user.flow === "xtls-rprx-vision") query.set("flow", "xtls-rprx-vision");
+        if (network === "ws") {
+          if (typeof ws.path === "string") query.set("path", ws.path);
+          const host = asString(wsHeaders.Host) ?? asString(wsHeaders.host);
+          if (host) query.set("host", host);
+        }
+        if (network === "grpc" && typeof grpc.serviceName === "string") query.set("serviceName", grpc.serviceName);
+        return makeVlessUri(server.address, server.port, user.id, query, user.email ?? outbound.tag);
+      });
+    });
+  });
+}
+
 function jsonVlessUris(value: unknown): string[] {
   if (!value || typeof value !== "object") return [];
   if (Array.isArray(value)) return value.flatMap(jsonVlessUris);
   const record = value as Record<string, unknown>;
   const direct = asString(record.uri) ?? asString(record.url);
   const directUris = direct?.startsWith("vless://") ? [direct] : [];
-  const outbounds = Array.isArray(record.outbounds) ? record.outbounds : [];
-  const fromOutbounds = outbounds.flatMap((entry) => {
-    if (!entry || typeof entry !== "object") return [];
-    const item = entry as Record<string, unknown>;
-    if (item.type !== "vless" || typeof item.server !== "string" || typeof item.server_port !== "number" || typeof item.uuid !== "string") return [];
-    const query = new URLSearchParams({ type: "tcp", security: "none" });
-    const tls = item.tls as Record<string, unknown> | undefined;
-    if (tls?.enabled === true) {
-      query.set("security", tls.reality === true ? "reality" : "tls");
-      if (typeof tls.server_name === "string") query.set("sni", tls.server_name);
-      if (typeof tls.public_key === "string") query.set("pbk", tls.public_key);
-      if (typeof tls.short_id === "string") query.set("sid", tls.short_id);
-      if (typeof tls.fingerprint === "string") query.set("fp", tls.fingerprint);
-      if (Array.isArray(tls.alpn)) {
-        const alpn = tls.alpn.filter((value): value is string => typeof value === "string" && value.trim().length > 0);
-        if (alpn.length > 0) query.set("alpn", alpn.join(","));
-      }
-    }
-    if (item.flow === "xtls-rprx-vision") query.set("flow", "xtls-rprx-vision");
-    const transport = item.transport as Record<string, unknown> | undefined;
-    if (transport?.type === "ws") {
-      query.set("type", "ws");
-      if (typeof transport.path === "string") query.set("path", transport.path);
-      const headers = transport.headers as Record<string, unknown> | undefined;
-      const host = typeof headers?.Host === "string" ? headers.Host : headers?.host;
-      if (typeof host === "string" && host.trim()) query.set("host", host);
-    } else if (transport?.type === "grpc") {
-      query.set("type", "grpc");
-      const serviceName = typeof transport.serviceName === "string" ? transport.serviceName : transport.service_name;
-      if (typeof serviceName === "string") query.set("serviceName", serviceName);
-    }
-    const server = item.server.startsWith("[") && item.server.endsWith("]")
-      ? item.server
-      : isIP(item.server) === 6 ? `[${item.server}]` : item.server;
-    return [`vless://${encodeURIComponent(item.uuid)}@${server}:${item.server_port}?${query.toString()}#${encodeURIComponent(String(item.tag ?? "VLESS"))}`];
-  });
-  return [...directUris, ...fromOutbounds, ...Object.values(record).flatMap(jsonVlessUris)];
+  const ownUris = [...singBoxVlessUris(record), ...xrayVlessUris(record)];
+  const nested = Object.values(record).flatMap(jsonVlessUris);
+  return Array.from(new Set([...directUris, ...ownUris, ...nested]));
 }
 
+function yamlScalar(value: string): string {
+  const trimmed = value.trim().replace(/\s+#.*$/, "");
+  if (trimmed.length >= 2 && trimmed.startsWith('"') && trimmed.endsWith('"')) {
+    try { return JSON.parse(trimmed) as string; } catch { return trimmed.slice(1, -1); }
+  }
+  if (trimmed.length >= 2 && trimmed.startsWith("'") && trimmed.endsWith("'")) {
+    return trimmed.slice(1, -1).replace(/''/g, "'");
+  }
+  return trimmed;
+}
+
+function clashYamlUris(input: string): string[] {
+  const lines = input.split(/\r?\n/);
+  const start = lines.findIndex((line) => /^proxies\s*:\s*$/.test(line.trim()));
+  if (start < 0) return [];
+  const uris: string[] = [];
+  let block: string[] = [];
+  const flush = () => {
+    if (block.length === 0) return;
+    const fields: Record<string, string> = {};
+    const nested: Record<string, Record<string, string>> = {};
+    const listValues: Record<string, string[]> = {};
+    let section = "";
+    let subsection = "";
+    for (const line of block) {
+      const top = line.match(/^\s{2,4}([A-Za-z0-9_-]+):\s*(.*)$/);
+      const child = line.match(/^\s{6}([A-Za-z0-9_-]+):\s*(.*)$/);
+      const grandchild = line.match(/^\s{8}([A-Za-z0-9_-]+):\s*(.*)$/);
+      const list = line.match(/^\s{6}-\s*(.+)$/);
+      if (top) {
+        const key = top[1];
+        const raw = top[2].trim();
+        if (!raw) {
+          section = key;
+          subsection = "";
+          if (key === "alpn") listValues.alpn = [];
+          else nested[key] = {};
+        } else {
+          fields[key] = yamlScalar(raw);
+          section = "";
+          subsection = "";
+        }
+        continue;
+      }
+      if (child && section) {
+        const raw = child[2].trim();
+        if (!raw) {
+          subsection = child[1];
+          nested[section] ??= {};
+        } else {
+          nested[section] ??= {};
+          nested[section][child[1]] = yamlScalar(raw);
+        }
+        continue;
+      }
+      if (grandchild && section) {
+        nested[section] ??= {};
+        nested[section][`${subsection}.${grandchild[1]}`] = yamlScalar(grandchild[2]);
+        continue;
+      }
+      if (list && section === "alpn") {
+        listValues.alpn ??= [];
+        listValues.alpn.push(yamlScalar(list[1]));
+      }
+    }
+    if (fields.type !== "vless") { block = []; return; }
+    const reality = nested["reality-opts"] ?? {};
+    const ws = nested["ws-opts"] ?? {};
+    const grpc = nested["grpc-opts"] ?? {};
+    const tlsEnabled = fields.tls === "true" || Boolean(reality["public-key"]);
+    const security = reality["public-key"] ? "reality" : tlsEnabled ? "tls" : "none";
+    const query = new URLSearchParams({ type: fields.network || "tcp", security, encryption: "none" });
+    const serverName = fields.servername ?? fields.servername ?? fields.sni;
+    if (serverName) query.set("sni", serverName);
+    if (fields["client-fingerprint"]) query.set("fp", fields["client-fingerprint"]);
+    if (reality["public-key"]) query.set("pbk", reality["public-key"]);
+    if (reality["short-id"]) query.set("sid", reality["short-id"]);
+    if (fields.flow) query.set("flow", fields.flow);
+    if (listValues.alpn?.length) query.set("alpn", listValues.alpn.join(","));
+    if (fields.network === "ws") {
+      if (ws.path) query.set("path", ws.path);
+      if (ws["headers.Host"]) query.set("host", ws["headers.Host"]);
+    }
+    if (fields.network === "grpc" && grpc["grpc-service-name"]) query.set("serviceName", grpc["grpc-service-name"]);
+    uris.push(...makeVlessUri(fields.server, fields.port, fields.uuid, query, fields.name));
+    block = [];
+  };
+  for (let index = start + 1; index < lines.length; index += 1) {
+    const line = lines[index];
+    if (/^\S/.test(line) && line.trim() && !/^#/.test(line)) break;
+    const item = line.match(/^\s{2,4}-\s*(.*)$/);
+    if (item) {
+      flush();
+      block.push(`    ${item[1]}`);
+    } else if (block.length > 0) {
+      block.push(line);
+    }
+  }
+  flush();
+  return uris;
+}
 export function extractVlessUris(payload: string): string[] {
   const decoded = decodeBase64IfNeeded(payload);
   const uris = Array.from(decoded.matchAll(/vless:\/\/[^\s"'<>]+/gi), (match) => match[0].replace(/[),;]+$/, ""));
+  let jsonUris: string[] = [];
   try {
-    const jsonUris = jsonVlessUris(JSON.parse(decoded));
-    return Array.from(new Set([...uris, ...jsonUris]));
+    jsonUris = jsonVlessUris(JSON.parse(decoded));
   } catch {
-    return uris;
+    // Most feeds are URI text or Clash YAML, not JSON.
   }
+  return Array.from(new Set([...uris, ...jsonUris, ...clashYamlUris(decoded)]));
 }
 
 export function parseVlessPayload(payload: string, source: VlessSource): IngestResult {
