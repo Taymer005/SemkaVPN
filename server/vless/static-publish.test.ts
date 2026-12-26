@@ -86,7 +86,7 @@ describe("previous VLESS pool retention", () => {
       minimumAcceptableCount: 0,
       retentionRatio: null,
     });
-    expect(evaluatePreviousPoolRetention(58, 50, 0.8).preservePrevious).toBe(true);
+    expect(evaluatePreviousPoolRetention(58, 46, 0.8).preservePrevious).toBe(true);
   });
 });
 
