@@ -53,6 +53,44 @@ describe("hourly VLESS pool refresh", () => {
     expect(links.every((link) => link.startsWith("vless://"))).toBe(true);
   });
 
+  it("aggregates extracted links, parsed nodes, duplicates and parser rejection reasons", async () => {
+    const payload = [
+      `vless://${uuid}@stats.example:443?type=tcp&security=none#First`,
+      `vless://${uuid}@stats.example:443?type=tcp&security=none#First`,
+      "vless://xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx@invalid.example:443?type=tcp&security=none#Invalid",
+    ].join("\n");
+    const result = await refreshVlessPool(sources, {
+      fetchImpl: async () => new Response(payload, { status: 200 }),
+      resolveSourceAddresses: async () => ["1.1.1.1"],
+      geolocate: async () => "DE",
+      checkNode: async () => ({
+        status: "verified",
+        reason: "test",
+        probeUrl: "https://probe.example/",
+        latencyMs: 20,
+      }),
+    });
+
+    expect(result.linksFound).toBe(3);
+    expect(result.parsedCount).toBe(1);
+    expect(result.duplicateCount).toBe(1);
+    expect(result.parseRejectedCount).toBe(1);
+    expect(result.parseRejectionReasons).toEqual({
+      invalid_user_id: 1,
+      duplicate_configuration: 1,
+    });
+    expect(result.sourceDiagnostics[0]).toMatchObject({
+      linksFound: 3,
+      parsedCount: 1,
+      duplicateCount: 1,
+      parseRejectedCount: 1,
+      parseRejectionReasons: {
+        invalid_user_id: 1,
+        duplicate_configuration: 1,
+      },
+    });
+  });
+
   it("rechecks previously published endpoints first during the next hourly refresh", async () => {
     const payload = [
       `vless://${uuid}@new.example:443?type=tcp&security=tls&sni=new.example#New`,

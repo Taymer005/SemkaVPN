@@ -70,6 +70,54 @@ describe("static VLESS artifacts", () => {
     expect(decodeURIComponent(new URL(vlessLine!).hash.slice(1))).toBe("SemkaVPN - #Германия #1");
   });
 
+  it("publishes parser counters and per-source rejection reason totals", () => {
+    const sourceDiagnostic = {
+      id: "approved-feed",
+      state: "parsed" as const,
+      publicAccessBasis: "publisher-public-share" as const,
+      attribution: "Approved public share",
+      trustWarning: null,
+      fetched: true,
+      linksFound: 3,
+      parsedCount: 1,
+      duplicateCount: 1,
+      parseRejectedCount: 1,
+      parseRejectionReasons: { invalid_user_id: 1, duplicate_configuration: 1 },
+      candidateCount: 1,
+      rejectedCount: 2,
+      geolocatedCount: 1,
+      verifiedCount: 1,
+      regionRejectedCount: 0,
+      geoErrorCount: 0,
+      verificationFailedCount: 0,
+      verificationFailureReasons: {},
+      reason: null,
+    };
+    const result = createStaticVlessArtifacts(snapshot({
+      linksFound: 3,
+      parsedCount: 1,
+      duplicateCount: 1,
+      parseRejectedCount: 1,
+      parseRejectionReasons: { invalid_user_id: 1, duplicate_configuration: 1 },
+      sourceDiagnostics: [sourceDiagnostic],
+    }), new Date("2026-12-23T00:05:00.000Z"));
+
+    expect(result.status).toMatchObject({
+      linksFound: 3,
+      parsedCount: 1,
+      duplicateCount: 1,
+      parseRejectedCount: 1,
+      parseRejectionReasons: { invalid_user_id: 1, duplicate_configuration: 1 },
+    });
+    expect(result.status.sourceDiagnostics[0]).toMatchObject({
+      linksFound: 3,
+      parsedCount: 1,
+      duplicateCount: 1,
+      parseRejectedCount: 1,
+      parseRejectionReasons: { invalid_user_id: 1, duplicate_configuration: 1 },
+    });
+  });
+
   it("publishes an empty auto selection and subscription when no node is verified", () => {
     const empty = snapshot({ fastest: null, servers: [], verifiedCount: 0, subscription: "", probeCandidateCount: 0, verificationRate: 0, qualityGatePassed: false });
     const result = createStaticVlessArtifacts(empty);

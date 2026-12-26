@@ -15,6 +15,32 @@ describe("VLESS source ingestion", () => {
     expect(extractVlessUris(encoded)).toEqual([uri]);
   });
 
+  it("does not count the same URI twice when it appears in a JSON uri property", () => {
+    const payload = JSON.stringify({ uri });
+    const result = parseVlessPayload(payload, source);
+
+    expect(result.linksFound).toBe(1);
+    expect(result.parsedCount).toBe(1);
+    expect(result.duplicateCount).toBe(0);
+    expect(result.rejected).toHaveLength(0);
+  });
+
+  it("reports links found, accepted configurations, invalid links and duplicates", () => {
+    const duplicate = uri;
+    const invalid = uri.replace("11111111-1111-4111-8111-111111111111", "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx");
+    const result = parseVlessPayload([uri, duplicate, invalid].join("\n"), source);
+
+    expect(result.linksFound).toBe(3);
+    expect(result.parsedCount).toBe(1);
+    expect(result.duplicateCount).toBe(1);
+    expect(result.nodes).toHaveLength(1);
+    expect(result.rejected).toHaveLength(2);
+    expect(result.rejected.map((item) => item.reason)).toEqual([
+      "Invalid VLESS user ID",
+      "Duplicate VLESS configuration",
+    ]);
+  });
+
   it("parses JSON outbounds containing a VLESS outbound", () => {
     const payload = JSON.stringify({ outbounds: [{ type: "vless", tag: "Germany", server: "vpn.example.com", server_port: 443, uuid: "11111111-1111-4111-8111-111111111111", tls: { enabled: true, server_name: "vpn.example.com", alpn: ["h2", "http/1.1"] }, transport: { type: "ws", path: "/edge" } }] });
     const result = parseVlessPayload(payload, source);

@@ -29,6 +29,12 @@ export type ParsedVlessNode = VlessNode & {
 export type IngestResult = {
   nodes: ParsedVlessNode[];
   rejected: Array<{ sourceId: string; reason: string }>;
+  /** Unique VLESS link candidates extracted from the payload before validation. */
+  linksFound?: number;
+  /** Valid, unique nodes produced by the parser. */
+  parsedCount?: number;
+  /** Duplicate configurations discarded during parsing. */
+  duplicateCount?: number;
 };
 
 function looksLikeSupportedPayload(value: string): boolean {
@@ -358,7 +364,7 @@ function clashYamlUris(input: string): string[] {
   flush();
   return uris;
 }
-export function extractVlessUris(payload: string): string[] {
+function collectVlessUris(payload: string): string[] {
   // GitHub README feeds expose URI query separators as HTML entities inside <code> blocks.
   const decoded = decodeBase64IfNeeded(payload).replace(/&amp;/gi, "&").replace(/&#0*38;/gi, "&").replace(/&#x0*26;/gi, "&");
   const uris = Array.from(decoded.matchAll(/vless:\/\/[^\s"'<>]+/gi), (match) => match[0].replace(/[),;]+$/, ""));
@@ -368,24 +374,53 @@ export function extractVlessUris(payload: string): string[] {
   } catch {
     // Most feeds are URI text or Clash YAML, not JSON.
   }
-  return Array.from(new Set([...uris, ...jsonUris, ...clashYamlUris(decoded)]));
+  // A VLESS URI stored in a JSON "uri"/"url" property is also found by
+  // the raw-text matcher above. Count that literal once, while preserving
+  // repeated raw entries and repeated entries produced by structured parsers.
+  const rawUriSet = new Set(uris);
+  const structuredUris = [...jsonUris, ...clashYamlUris(decoded)]
+    .filter((uri) => !rawUriSet.has(uri));
+  return [...uris, ...structuredUris];
+}
+
+export function extractVlessUris(payload: string): string[] {
+  return Array.from(new Set(collectVlessUris(payload)));
 }
 
 export function parseVlessPayload(payload: string, source: VlessSource): IngestResult {
-  if (!source.permissionGranted) return { nodes: [], rejected: [{ sourceId: source.id, reason: "Feed redistribution permission is not granted" }] };
-  if (!source.publicAccessGranted) return { nodes: [], rejected: [{ sourceId: source.id, reason: "Public end-user access is not authorized by the server operator" }] };
-  if (source.allowedProtocols.length !== 1 || source.allowedProtocols[0] !== "vless") return { nodes: [], rejected: [{ sourceId: source.id, reason: "Only VLESS is allowed" }] };
-  const nodes: ParsedVlessNode[] = [];
+  const blocked = (reason: string): IngestResult => ({
+    nodes: [],
+    rejected: [{ sourceId: source.id, reason }],
+    linksFound: 0,
+    parsedCount: 0,
+    duplicateCount: 0,
+  });
+  if (!source.permissionGranted) return blocked("Feed redistribution permission is not granted");
+  if (!source.publicAccessGranted) return blocked("Public end-user access is not authorized by the server operator");
+  if (source.allowedProtocols.length !== 1 || source.allowedProtocols[0] !== "vless") return blocked("Only VLESS is allowed");
+
+  const uris = collectVlessUris(payload);
+  const parsedNodes: ParsedVlessNode[] = [];
   const rejected: IngestResult["rejected"] = [];
-  for (const [index, uri] of extractVlessUris(payload).entries()) {
+  for (const [index, uri] of uris.entries()) {
     try {
-      const node = fromVlessUri(uri, source, index);
-      nodes.push(node);
+      parsedNodes.push(fromVlessUri(uri, source, index));
     } catch (error) {
       rejected.push({ sourceId: source.id, reason: error instanceof Error ? error.message : "Invalid VLESS configuration" });
     }
   }
-  return { nodes: deduplicateVlessNodes(nodes), rejected };
+  const nodes = deduplicateVlessNodes(parsedNodes);
+  const duplicateCount = parsedNodes.length - nodes.length;
+  for (let index = 0; index < duplicateCount; index += 1) {
+    rejected.push({ sourceId: source.id, reason: "Duplicate VLESS configuration" });
+  }
+  return {
+    nodes,
+    rejected,
+    linksFound: uris.length,
+    parsedCount: nodes.length,
+    duplicateCount,
+  };
 }
 
 export function vlessNodeKey(node: VlessNode): string {

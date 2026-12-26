@@ -83,6 +83,24 @@ describe("VLESS pool persistence", () => {
     expect(isValidVlessPoolSnapshot({ ...capped, probePassedCount: 2, verificationRate: 0.2 })).toBe(false);
   });
 
+  it("validates parser counters and their rejection-reason totals", () => {
+    const withParserStats = {
+      ...snapshot,
+      linksFound: 12,
+      parsedCount: 9,
+      duplicateCount: 2,
+      parseRejectedCount: 1,
+      parseRejectionReasons: { duplicate_configuration: 2, invalid_user_id: 1 },
+    };
+    expect(isValidVlessPoolSnapshot(withParserStats)).toBe(true);
+    expect(isValidVlessPoolSnapshot({ ...withParserStats, linksFound: 11 })).toBe(false);
+    expect(isValidVlessPoolSnapshot({
+      ...withParserStats,
+      parseRejectionReasons: { duplicate_configuration: 1, invalid_user_id: 1 },
+    })).toBe(false);
+    expect(isValidVlessPoolSnapshot({ ...withParserStats, parseRejectedCount: -1 })).toBe(false);
+  });
+
   it("fails closed when the state file is corrupted without logging its contents", async () => {
     const path = join(directory, "pool.json");
     await writeFile(path, "not-json", "utf8");
