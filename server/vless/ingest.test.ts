@@ -15,6 +15,16 @@ describe("VLESS source ingestion", () => {
     expect(extractVlessUris(encoded)).toEqual([uri]);
   });
 
+  it("does not count the same URI twice when it appears in a JSON uri property", () => {
+    const payload = JSON.stringify({ uri });
+    const result = parseVlessPayload(payload, source);
+
+    expect(result.linksFound).toBe(1);
+    expect(result.parsedCount).toBe(1);
+    expect(result.duplicateCount).toBe(0);
+    expect(result.rejected).toHaveLength(0);
+  });
+
   it("reports links found, accepted configurations, invalid links and duplicates", () => {
     const duplicate = uri;
     const invalid = uri.replace("11111111-1111-4111-8111-111111111111", "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx");
