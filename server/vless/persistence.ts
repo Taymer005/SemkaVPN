@@ -65,9 +65,13 @@ export function isValidVlessPoolSnapshot(value: unknown): value is VlessPoolSnap
       (typeof value.verificationRate !== "number" || !Number.isFinite(value.verificationRate) || value.verificationRate < 0 || value.verificationRate > 1)) return false;
   if (value.qualityGatePassed !== undefined && typeof value.qualityGatePassed !== "boolean") return false;
   if (value.verificationRate !== undefined && value.probeCandidateCount !== undefined) {
-    const measuredRate = value.probeCandidateCount > 0 ? value.verifiedCount / value.probeCandidateCount : 0;
-    if (Math.abs(value.verificationRate - measuredRate) > 0.000001) return false;
-    if (value.qualityGatePassed === true && (value.probeCandidateCount === 0 || value.verificationRate < 0.3)) return false;
+    const probeCandidateCount = value.probeCandidateCount;
+    const verificationRate = value.verificationRate;
+    const verifiedCount = value.verifiedCount;
+    if (typeof probeCandidateCount !== "number" || typeof verificationRate !== "number" || typeof verifiedCount !== "number") return false;
+    const measuredRate = probeCandidateCount > 0 ? verifiedCount / probeCandidateCount : 0;
+    if (Math.abs(verificationRate - measuredRate) > 0.000001) return false;
+    if (value.qualityGatePassed === true && (probeCandidateCount === 0 || verificationRate < 0.3)) return false;
   }
   if (value.registeredDiagnostics !== undefined &&
       (!Array.isArray(value.registeredDiagnostics) || !value.registeredDiagnostics.every(isRegisteredDiagnostic))) return false;
