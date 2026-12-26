@@ -223,6 +223,10 @@ function classifyXrayFailure(result: XrayCheckResult): string {
   if (reason.includes("timed out") || reason.includes("timeout")) return "probe_timeout";
   if (reason.includes("download through the node") || reason.includes("full https download")) return "download_probe_failed";
   if (reason.includes("unexpected http status")) return "https_probe_bad_status";
+  if (reason.includes("vless tls/reality handshake")) return "vless_tls_reality_handshake_failed";
+  if (reason.includes("https destination tls")) return "https_destination_tls_failed";
+  if (reason.includes("vless upstream connection")) return "vless_upstream_connection_failed";
+  if (reason.includes("dns resolution")) return "probe_dns_resolution_failed";
   if (reason.includes("tls") || reason.includes("handshake") || reason.includes("certificate")) return "tls_handshake_failed";
   if (reason.includes("https probe failed")) return "https_probe_failed";
   if (reason.includes("socks") || reason.includes("inbound did not become ready")) return "xray_inbound_failed";
