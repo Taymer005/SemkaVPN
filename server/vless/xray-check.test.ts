@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkVlessWithXray, createXrayConfig, getXrayStartupFailureReason } from "./xray-check";
+import { checkVlessWithXray, createXrayConfig, getXrayStartupFailureReason, parseCompletedSpeedTest } from "./xray-check";
 import type { VlessNode } from "./link";
 
 const node = {
@@ -104,6 +104,35 @@ describe("Xray VLESS config builder", () => {
         fingerprint: "chrome",
       },
     });
+  });
+});
+
+describe("Xray speed-test result validation", () => {
+  it("accepts only a completed HTTP 200 download of at least 500 KB", () => {
+    expect(parseCompletedSpeedTest("125000 500000 200", {
+      code: 0,
+      signal: null,
+    })).toEqual({ bytesPerSecond: 125000, sizeBytes: 500000 });
+  });
+
+  it("rejects partial bytes when curl timed out", () => {
+    expect(parseCompletedSpeedTest("900000 180000 200", {
+      code: 28,
+      signal: null,
+    })).toBeNull();
+  });
+
+  it("rejects a process terminated by a signal", () => {
+    expect(parseCompletedSpeedTest("900000 500000 200", {
+      code: null,
+      signal: "SIGTERM",
+    })).toBeNull();
+  });
+
+  it("rejects incomplete or undersized HTTP responses", () => {
+    expect(parseCompletedSpeedTest("900000 499999 200", { code: 0, signal: null })).toBeNull();
+    expect(parseCompletedSpeedTest("900000 500000 206", { code: 0, signal: null })).toBeNull();
+    expect(parseCompletedSpeedTest("0 0 000", { code: 0, signal: null })).toBeNull();
   });
 });
 

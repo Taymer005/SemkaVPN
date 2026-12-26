@@ -31,7 +31,7 @@ export type XrayCheckOptions = {
 
 /** Tried in order, so that one test host refusing a shared proxy IP does not reject the node. */
 export const DEFAULT_SPEED_TEST_URL = "https://speed.cloudflare.com/__down?bytes=500000 https://proof.ovh.net/files/1Mb.dat";
-const MIN_SPEED_SAMPLE_BYTES = 100_000;
+const MIN_SPEED_SAMPLE_BYTES = 500_000;
 
 const DEFAULT_PROBE_URLS = [
   "https://www.gstatic.com/generate_204",
@@ -103,6 +103,30 @@ type ChildExitResult = {
   error?: Error;
   timedOut?: boolean;
 };
+
+/**
+ * A speed sample is valid only when curl completed the entire HTTP response.
+ * Partial bytes from a timed-out transfer must never qualify a node as healthy.
+ */
+export function parseCompletedSpeedTest(
+  output: string,
+  result: Pick<ChildExitResult, "code" | "signal" | "error" | "timedOut">,
+): { bytesPerSecond: number; sizeBytes: number } | null {
+  if (result.code !== 0 || result.signal !== null || result.error || result.timedOut) return null;
+  const [speedText, sizeText, statusText] = output.trim().split(/\s+/);
+  const bytesPerSecond = Number(speedText);
+  const sizeBytes = Number(sizeText);
+  if (
+    statusText !== "200" ||
+    !Number.isFinite(bytesPerSecond) ||
+    bytesPerSecond <= 0 ||
+    !Number.isFinite(sizeBytes) ||
+    sizeBytes < MIN_SPEED_SAMPLE_BYTES
+  ) {
+    return null;
+  }
+  return { bytesPerSecond, sizeBytes };
+}
 
 function waitForExit(child: ReturnType<typeof spawn>, timeoutMs: number): Promise<ChildExitResult> {
   return new Promise((resolve) => {
@@ -341,17 +365,18 @@ export async function checkVlessWithXray(node: VlessNode, options: XrayCheckOpti
       if (speedKbps !== undefined || !testUrl.startsWith("https://")) continue;
       const limitMs = Math.min(timeoutMs, 10_000);
       let output = "";
-      // curl still reports the partial rate when the time limit cuts the download off.
       curl = spawn(curlBinary, [
-        "--fail", "--silent", "--max-time", String(Math.ceil(limitMs / 1000)),
+        "--fail", "--silent", "--show-error", "--max-time", String(Math.ceil(limitMs / 1000)),
         "--socks5-hostname", `127.0.0.1:${socksPort}`,
-        "--output", "/dev/null", "--write-out", "%{speed_download} %{size_download}", testUrl,
+        "--output", "/dev/null",
+        "--write-out", "%{speed_download} %{size_download} %{http_code}",
+        testUrl,
       ], { stdio: ["ignore", "pipe", "ignore"] });
-      curl.stdout?.on("data", (chunk: Buffer | string) => { if (output.length < 64) output += String(chunk); });
-      await waitForExit(curl, limitMs + 1_000);
-      const [bytesPerSecond, size] = output.trim().split(/\s+/).map(Number);
-      if (Number.isFinite(bytesPerSecond) && bytesPerSecond > 0 && size >= MIN_SPEED_SAMPLE_BYTES) {
-        speedKbps = Math.max(1, Math.round((bytesPerSecond * 8) / 1000));
+      curl.stdout?.on("data", (chunk: Buffer | string) => { if (output.length < 96) output += String(chunk); });
+      const processResult = await waitForExit(curl, limitMs + 1_000);
+      const sample = parseCompletedSpeedTest(output, processResult);
+      if (sample) {
+        speedKbps = Math.max(1, Math.round((sample.bytesPerSecond * 8) / 1000));
       }
     }
     if (options.minSpeedKbps && speedTestUrl.includes("https://") && (speedKbps ?? 0) < options.minSpeedKbps) {
