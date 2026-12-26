@@ -80,6 +80,11 @@ type VlessSourceDiagnostic = {
   attribution: string | null;
   trustWarning: string | null;
   fetched: boolean;
+  linksFound?: number;
+  parsedCount?: number;
+  duplicateCount?: number;
+  parseRejectedCount?: number;
+  parseRejectionReasons?: Record<string, number>;
   candidateCount: number;
   rejectedCount: number;
   geolocatedCount: number;
@@ -120,6 +125,11 @@ type VlessPoolStatus = {
   enabledSourceCount: number;
   fetchedSourceCount: number;
   candidateCount: number;
+  linksFound?: number;
+  parsedCount?: number;
+  duplicateCount?: number;
+  parseRejectedCount?: number;
+  parseRejectionReasons?: Record<string, number>;
   geolocatedCount: number;
   probeCandidateCount?: number;
   probePassedCount?: number;
@@ -240,7 +250,7 @@ export default function Home() {
         const ageMs = Date.now() - checkedAt;
         const stale = status.stale || !Number.isFinite(checkedAt) || ageMs < 0 || ageMs > 90 * 60_000;
         const safeStatus = stale
-          ? { ...status, stale: true, candidateCount: 0, geolocatedCount: 0, verifiedCount: 0, fastest: null, servers: [] }
+          ? { ...status, stale: true, candidateCount: 0, linksFound: 0, parsedCount: 0, duplicateCount: 0, parseRejectedCount: 0, parseRejectionReasons: {}, geolocatedCount: 0, verifiedCount: 0, fastest: null, servers: [] }
           : status;
         if (cancelled) return;
         setPoolStatus(safeStatus);
@@ -364,7 +374,7 @@ export default function Home() {
             </div>
             <p className="wallet-warning" style={{ marginTop: 8 }}>
               {poolStatus
-                ? `${poolStatus.fetchedSourceCount} feeds fetched · ${poolStatus.candidateCount} candidates · ${poolStatus.verifiedCount} verified · next check: ${nextRefreshText}${poolStatus.lastRefreshDurationMs ? ` · last cycle: ${poolStatus.lastRefreshDurationMs} ms` : ""}${poolStatus.consecutiveFailures ? ` · retry failures: ${poolStatus.consecutiveFailures}` : ""}${poolStatus.stale && poolStatus.lastKnownVerifiedCount ? ` · last known verified: ${poolStatus.lastKnownVerifiedCount}` : ""}${poolStatus.persistenceEnabled === false ? " · persistence disabled" : ""}`
+                ? `${poolStatus.fetchedSourceCount} feeds fetched · ${poolStatus.linksFound ?? poolStatus.candidateCount} links found · ${poolStatus.parsedCount ?? poolStatus.candidateCount} parsed · ${poolStatus.duplicateCount ?? 0} duplicates · ${poolStatus.parseRejectedCount ?? 0} parse rejects · ${poolStatus.verifiedCount} verified · next check: ${nextRefreshText}${poolStatus.lastRefreshDurationMs ? ` · last cycle: ${poolStatus.lastRefreshDurationMs} ms` : ""}${poolStatus.consecutiveFailures ? ` · retry failures: ${poolStatus.consecutiveFailures}` : ""}${poolStatus.stale && poolStatus.lastKnownVerifiedCount ? ` · last known verified: ${poolStatus.lastKnownVerifiedCount}` : ""}${poolStatus.persistenceEnabled === false ? " · persistence disabled" : ""}`
                 : poolError ?? "Waiting for the backend status endpoint."}
               {poolStatus?.stale ? " · Pool snapshot is stale; no nodes are served." : ""}
             </p>
@@ -374,8 +384,13 @@ export default function Home() {
                   <div style={{ minWidth: 0 }}>
                     <strong style={{ display: "block", fontSize: 13 }}>{source.id}</strong>
                     <span style={{ display: "block", marginTop: 4, overflowWrap: "anywhere" }}>
-                      {`${source.candidateCount} candidates · ${source.geolocatedCount} passed GeoIP · ${source.verifiedCount} verified · ${source.regionRejectedCount} region-blocked · ${source.geoErrorCount} GeoIP errors · ${source.verificationFailedCount} Xray failures${source.reason ? ` · ${source.reason}` : ""}`}
+                      {`${source.linksFound ?? source.candidateCount} links found · ${source.parsedCount ?? source.candidateCount} parsed · ${source.duplicateCount ?? 0} duplicates · ${source.parseRejectedCount ?? 0} parse rejected · ${source.geolocatedCount} passed GeoIP · ${source.verifiedCount} verified · ${source.regionRejectedCount} region-blocked · ${source.geoErrorCount} GeoIP errors · ${source.verificationFailedCount} Xray failures${source.reason ? ` · ${source.reason}` : ""}`}
                     </span>
+                    {Object.keys(source.parseRejectionReasons ?? {}).length > 0 && (
+                      <span style={{ display: "block", marginTop: 4, overflowWrap: "anywhere", opacity: 0.8 }}>
+                        Parse rejection reasons: {Object.entries(source.parseRejectionReasons ?? {}).map(([reason, count]) => `${reason} × ${count}`).join(", ")}
+                      </span>
+                    )}
                     <span style={{ display: "block", marginTop: 4, overflowWrap: "anywhere", opacity: 0.8 }}>
                       {`Access basis: ${source.publicAccessBasis === "operator-consent" ? "operator consent" : source.publicAccessBasis === "publisher-public-share" ? "publisher public-share statement" : "not authorized"}${source.attribution ? ` · Attribution: ${source.attribution}` : ""}`}
                     </span>
