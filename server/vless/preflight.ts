@@ -48,7 +48,42 @@ export function endpointKey(node: { uuid: string; address: string; port: number 
   return `${node.uuid}@${node.address.replace(/^\[|\]$/g, "").toLowerCase()}:${node.port}`;
 }
 
-/** Stable recheck hint when published IPs differ from source hostnames after DNS pinning. */
-export function endpointPreferenceKey(node: { uuid: string; port: number }): string {
-  return `${node.uuid.toLowerCase()}@*:${node.port}`;
+/** Stable recheck hint that ignores the pinned endpoint IP but retains VLESS session identity. */
+export function endpointPreferenceKey(node: {
+  uuid: string;
+  port: number;
+  network?: string;
+  security?: string;
+  tlsServerName?: string;
+  wsHost?: string;
+  path?: string;
+  serviceName?: string;
+  publicKey?: string;
+  shortId?: string;
+  spiderX?: string;
+  fingerprint?: string;
+  alpn?: string | readonly string[];
+  flow?: string;
+}): string {
+  const network = node.network ?? "tcp";
+  const security = node.security ?? "none";
+  const host = node.wsHost ?? (network === "ws" ? node.tlsServerName : undefined);
+  const fingerprint = node.fingerprint ?? (security === "tls" || security === "reality" ? "chrome" : "");
+  const alpn = Array.isArray(node.alpn) ? node.alpn.join(",") : node.alpn ?? "";
+  return JSON.stringify([
+    node.uuid.toLowerCase(),
+    node.port,
+    network,
+    security,
+    node.tlsServerName?.toLowerCase() ?? "",
+    host?.toLowerCase() ?? "",
+    node.path ?? "",
+    node.serviceName ?? "",
+    node.publicKey ?? "",
+    node.shortId ?? "",
+    node.spiderX ?? "",
+    fingerprint,
+    alpn,
+    node.flow ?? "",
+  ]);
 }
