@@ -76,6 +76,72 @@ export type StaticVlessArtifacts = {
 
 const MAX_POOL_AGE_MS = 90 * 60_000;
 
+/** The new pool must retain at least this share of a fresh previous publication. */
+export const MINIMUM_PREVIOUS_POOL_RETENTION_RATIO = 0.75;
+
+function asRecord(value: unknown): Record<string, unknown> | null {
+  return value !== null && typeof value === "object" && !Array.isArray(value)
+    ? value as Record<string, unknown>
+    : null;
+}
+
+/** Count a previous pool only when its public status is fresh and internally usable. */
+export function getFreshPreviousPoolCount(
+  statusValue: unknown,
+  subscriptionCount: number,
+  generatedAt = new Date(),
+): number {
+  if (!Number.isInteger(subscriptionCount) || subscriptionCount <= 0) return 0;
+  const status = asRecord(statusValue);
+  if (!status || status.stale !== false || typeof status.checkedAt !== "string") return 0;
+  const checkedAt = Date.parse(status.checkedAt);
+  const ageMs = generatedAt.getTime() - checkedAt;
+  if (!Number.isFinite(checkedAt) || ageMs < 0 || ageMs > MAX_POOL_AGE_MS) return 0;
+  if (
+    typeof status.verifiedCount !== "number" ||
+    !Number.isInteger(status.verifiedCount) ||
+    status.verifiedCount < 0 ||
+    !Array.isArray(status.servers)
+  ) return 0;
+  return Math.min(subscriptionCount, status.verifiedCount, status.servers.length);
+}
+
+export type PreviousPoolRetentionDecision = {
+  preservePrevious: boolean;
+  previousVerifiedCount: number;
+  currentVerifiedCount: number;
+  minimumAcceptableCount: number;
+  retentionRatio: number | null;
+};
+
+/**
+ * Fail closed when a fresh replacement loses too much of the previous pool.
+ * A missing/stale previous baseline never blocks a new publication.
+ */
+export function evaluatePreviousPoolRetention(
+  previousVerifiedCount: number,
+  currentVerifiedCount: number,
+  minimumRatio = MINIMUM_PREVIOUS_POOL_RETENTION_RATIO,
+): PreviousPoolRetentionDecision {
+  const previous = Number.isInteger(previousVerifiedCount) && previousVerifiedCount > 0
+    ? previousVerifiedCount
+    : 0;
+  const current = Number.isInteger(currentVerifiedCount) && currentVerifiedCount >= 0
+    ? currentVerifiedCount
+    : 0;
+  const ratio = Number.isFinite(minimumRatio)
+    ? Math.max(0, Math.min(1, minimumRatio))
+    : MINIMUM_PREVIOUS_POOL_RETENTION_RATIO;
+  const minimumAcceptableCount = previous > 0 ? Math.max(1, Math.ceil(previous * ratio)) : 0;
+  return {
+    preservePrevious: previous > 0 && current < minimumAcceptableCount,
+    previousVerifiedCount: previous,
+    currentVerifiedCount: current,
+    minimumAcceptableCount,
+    retentionRatio: previous > 0 ? current / previous : null,
+  };
+}
+
 const EMPTY_SNAPSHOT: VlessPoolSnapshot = {
   checkedAt: "",
   durationMs: 0,

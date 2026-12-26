@@ -91,6 +91,7 @@ jobs:
           SEMKAVPN_VLESS_SOURCES_JSON: ${{ secrets.SEMKAVPN_VLESS_SOURCES_JSON }}
           SEMKAVPN_VLESS_REFRESH_MINUTES: "60"
           SEMKAVPN_PREVIOUS_SUBSCRIPTION_URL: ${{ steps.pages.outputs.base_url }}/sub/auto.txt
+          SEMKAVPN_PREVIOUS_STATUS_URL: ${{ steps.pages.outputs.base_url }}/api/vless/status.json
 
       - name: Validate static deployment artifact
         run: pnpm validate:static
