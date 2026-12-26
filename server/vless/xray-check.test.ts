@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkVlessWithXray, createXrayConfig, getValidHttpsDownloadUrls, getXrayStartupFailureReason, parseCompletedSpeedTest } from "./xray-check";
+import { checkVlessWithXray, createXrayConfig, getValidHttpsDownloadUrls, getXrayProbeFailureReason, getXrayStartupFailureReason, parseCompletedSpeedTest } from "./xray-check";
 import type { VlessNode } from "./link";
 
 const node = {
@@ -104,6 +104,24 @@ describe("Xray VLESS config builder", () => {
         fingerprint: "chrome",
       },
     });
+  });
+});
+
+describe("Xray probe failure classification", () => {
+  it("distinguishes VLESS TLS/REALITY handshake failures from HTTPS endpoint TLS failures", () => {
+    expect(getXrayProbeFailureReason(97, false, "SOCKS5 request failed", "REALITY handshake failed"))
+      .toBe("VLESS TLS/REALITY handshake failed in Xray");
+    expect(getXrayProbeFailureReason(35, false, "SSL connect error", ""))
+      .toBe("HTTPS destination TLS/certificate handshake failed through Xray");
+  });
+
+  it("classifies upstream failures, DNS failures and timeouts without returning raw diagnostics", () => {
+    expect(getXrayProbeFailureReason(97, false, "SOCKS5 connect failed", ""))
+      .toBe("VLESS upstream connection failed through Xray");
+    expect(getXrayProbeFailureReason(6, false, "Could not resolve host", ""))
+      .toBe("HTTPS probe DNS resolution failed through Xray");
+    expect(getXrayProbeFailureReason(28, true, "", ""))
+      .toBe("HTTPS probe timed out through Xray");
   });
 });
 
