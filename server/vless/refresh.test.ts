@@ -142,6 +142,47 @@ describe("hourly VLESS pool refresh", () => {
     expect(subscriptionText).not.toContain("@node.example:443");
   });
 
+  it("probes the exact HAPP URI after serializing and reparsing TLS, SNI, Host, ALPN, and fingerprint", async () => {
+    const payload = "vless://" + uuid + "@roundtrip.example:443?type=ws&security=tls&sni=front.example&host=origin.example&alpn=h2,http%2F1.1&path=%2Fedge#RoundTrip";
+    let checked: Record<string, unknown> | undefined;
+    const result = await refreshVlessPool(sources, {
+      fetchImpl: async () => new Response(payload, { status: 200 }),
+      resolveSourceAddresses: async () => ["1.1.1.1"],
+      geolocate: async () => ({ country: "DE", address: "203.0.113.8" }),
+      checkNode: async (node) => {
+        checked = {
+          address: node.address,
+          network: node.network,
+          security: node.security,
+          tlsServerName: node.tlsServerName,
+          wsHost: node.wsHost,
+          path: node.path,
+          alpn: node.alpn,
+          fingerprint: node.fingerprint,
+        };
+        return { status: "verified", reason: "test", probeUrl: "https://probe.example/", latencyMs: 19 };
+      },
+    });
+
+    expect(result.verifiedCount).toBe(1);
+    expect(checked).toEqual({
+      address: "203.0.113.8",
+      network: "ws",
+      security: "tls",
+      tlsServerName: "front.example",
+      wsHost: "origin.example",
+      path: "/edge",
+      alpn: ["h2", "http/1.1"],
+      fingerprint: "chrome",
+    });
+    const links = Buffer.from(result.subscription, "base64").toString("utf8").split("\\n").filter((line) => line.startsWith("vless://"));
+    expect(links).toHaveLength(1);
+    expect(links[0]).toContain("sni=front.example");
+    expect(links[0]).toContain("host=origin.example");
+    expect(links[0]).toContain("alpn=h2%2Chttp%2F1.1");
+    expect(links[0]).toContain("fp=chrome");
+  });
+
   it("keeps the Russia and Belarus block mandatory even when extra regions are denied", async () => {
     const payload = "vless://" + uuid + "@blocked.example:443?type=tcp&security=none#Blocked";
     const result = await refreshVlessPool(sources, {
