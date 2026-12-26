@@ -6,7 +6,7 @@ import { geolocateVlessEndpoint, type GeolocatedVlessEndpoint } from "./geo";
 import { refreshRegisteredVlessServers, type RegisteredRefreshResult, type RegisteredServerDiagnostic } from "./registry-check";
 import type { RegisteredVlessServer, VlessRegistryStore } from "./registry-store";
 import { checkVlessWithXray, DEFAULT_SPEED_TEST_URL, type XrayCheckResult } from "./xray-check";
-import { fetchApprovedVlessSource, getConfiguredVlessSources } from "./sources";
+import { fetchApprovedVlessSource, getConfiguredVlessSources, type SourceFetchResult } from "./sources";
 
 export type VerifiedVlessNode = Omit<ParsedVlessNode, "verified" | "healthy" | "country"> & {
   verified: true;
@@ -285,11 +285,14 @@ function isRegionAllowed(source: VlessSource | undefined, country: string, denie
   return true;
 }
 
-function sourceFailure(source: VlessSource, reason: string) {
+function sourceFailure(source: VlessSource, reason: string): SourceFetchResult {
   return {
     fetched: false,
-    nodes: [] as ParsedVlessNode[],
+    nodes: [],
     rejected: [{ sourceId: source.id, reason }],
+    linksFound: 0,
+    parsedCount: 0,
+    duplicateCount: 0,
     reason,
   };
 }
