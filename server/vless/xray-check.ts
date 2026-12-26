@@ -21,7 +21,7 @@ export type XrayCheckOptions = {
   probeUrl?: string;
   probeUrls?: readonly string[];
   timeoutMs?: number;
-  /** Extra attempts for the first probe before a node is declared failed. */
+  /** Additional attempts per HTTPS probe before a node is declared failed. */
   retries?: number;
   /** Public HTTPS download used to measure throughput. Set only for servers whose operator consented. */
   speedTestUrl?: string;
@@ -311,56 +311,63 @@ export async function checkVlessWithXray(node: VlessNode, options: XrayCheckOpti
     if (xray.exitCode !== null) return { status: "failed", reason: getXrayStartupFailureReason(xrayStderr), probeUrl };
     await waitForTcpPort(socksPort, timeoutMs);
     const probeLatencies: number[] = [];
-    let retriesLeft = Math.max(0, options.retries ?? 0);
-    for (let index = 0; index < probeUrls.length; index += 1) {
-      const targetUrl = probeUrls[index];
-      let responseStatus = "";
-      curl = spawn(curlBinary, [
-        "--fail",
-        "--silent",
-        "--show-error",
-        "--max-time",
-        String(Math.ceil(timeoutMs / 1000)),
-        "--socks5-hostname",
-        `127.0.0.1:${socksPort}`,
-        "--output",
-        "/dev/null",
-        "--write-out",
-        "%{http_code}",
-        targetUrl,
-      ], { stdio: ["ignore", "pipe", "ignore"] });
-      curl.stdout?.on("data", (chunk: Buffer | string) => {
-        if (responseStatus.length < 16) responseStatus += String(chunk).slice(0, 16 - responseStatus.length);
-      });
-      const startedAt = Date.now();
-      const result = await waitForExit(curl, timeoutMs);
-      if (result.error?.message.includes("ENOENT")) {
-        return { status: "unverified", reason: "curl binary is unavailable; no VLESS connection was verified", probeUrl };
+    const retries = Math.min(2, Math.max(0, Math.floor(options.retries ?? 1)));
+    for (const targetUrl of probeUrls) {
+      let completed = false;
+      let lastFailure = "HTTPS probe failed through Xray; the node is not marked working";
+      for (let attempt = 0; attempt <= retries; attempt += 1) {
+        let responseStatus = "";
+        curl = spawn(curlBinary, [
+          "--fail",
+          "--silent",
+          "--show-error",
+          "--max-time",
+          String(Math.ceil(timeoutMs / 1000)),
+          "--socks5-hostname",
+          `127.0.0.1:${socksPort}`,
+          "--output",
+          "/dev/null",
+          "--write-out",
+          "%{http_code}",
+          targetUrl,
+        ], { stdio: ["ignore", "pipe", "ignore"] });
+        curl.stdout?.on("data", (chunk: Buffer | string) => {
+          if (responseStatus.length < 16) responseStatus += String(chunk).slice(0, 16 - responseStatus.length);
+        });
+        const startedAt = Date.now();
+        const result = await waitForExit(curl, timeoutMs);
+        if (result.error?.message.includes("ENOENT")) {
+          return { status: "unverified", reason: "curl binary is unavailable; no VLESS connection was verified", probeUrl };
+        }
+        if (result.error) {
+          return { status: "failed", reason: "Unable to start the HTTPS probe process", probeUrl };
+        }
+        if (result.timedOut) {
+          lastFailure = "HTTPS probe timed out through Xray";
+          continue;
+        }
+        if (result.code !== 0) {
+          lastFailure = "HTTPS probe failed through Xray; the node is not marked working";
+          continue;
+        }
+        if (responseStatus.trim() !== "204") {
+          lastFailure = "HTTPS probe returned an unexpected HTTP status through Xray";
+          continue;
+        }
+        probeLatencies.push(Date.now() - startedAt);
+        completed = true;
+        break;
       }
-      if (result.error) {
-        return { status: "failed", reason: "Unable to start the HTTPS probe process", probeUrl };
-      }
-      // Only the first target is retried: one lost request should not drop a server for an hour.
-      if (index === 0 && retriesLeft > 0 && (result.timedOut || result.code !== 0)) {
-        retriesLeft -= 1;
-        index -= 1;
-        continue;
-      }
-      if (result.timedOut) {
-        return { status: "failed", reason: "HTTPS probe timed out through Xray", probeUrl };
-      }
-      if (result.code !== 0) {
-        return { status: "failed", reason: "HTTPS probe failed through Xray; the node is not marked working", probeUrl };
-      }
-      if (responseStatus.trim() !== "204") {
-        return { status: "failed", reason: "HTTPS probe returned an unexpected HTTP status through Xray", probeUrl };
-      }
-      probeLatencies.push(Date.now() - startedAt);
+      if (!completed) return { status: "failed", reason: lastFailure, probeUrl: targetUrl };
     }
+
     const latencyMs = Math.round(probeLatencies.reduce((sum, latency) => sum + latency, 0) / probeLatencies.length);
 
     let speedKbps: number | undefined;
     const speedTestUrl = options.speedTestUrl?.trim() ?? "";
+    if (options.minSpeedKbps !== undefined && options.minSpeedKbps > 0 && !speedTestUrl) {
+      return { status: "failed", reason: "A full HTTPS download is required but no download-test URL is configured", probeUrl };
+    }
     for (const testUrl of speedTestUrl.split(/\s+/)) {
       if (speedKbps !== undefined || !testUrl.startsWith("https://")) continue;
       const limitMs = Math.min(timeoutMs, 10_000);
