@@ -70,6 +70,50 @@ describe("VLESS refresh runtime", () => {
     expect(refreshMock).toHaveBeenCalledTimes(2);
   });
 
+  it("exposes parser counters through the live runtime status endpoint", async () => {
+    const parsedSnapshot: VlessPoolSnapshot = {
+      ...snapshot(),
+      linksFound: 3,
+      parsedCount: 1,
+      duplicateCount: 1,
+      parseRejectedCount: 1,
+      parseRejectionReasons: { duplicate_configuration: 1, invalid_user_id: 1 },
+      sourceDiagnostics: [{
+        id: "approved-feed",
+        state: "parsed",
+        publicAccessBasis: "publisher-public-share",
+        attribution: "Approved feed",
+        trustWarning: null,
+        fetched: true,
+        linksFound: 3,
+        parsedCount: 1,
+        duplicateCount: 1,
+        parseRejectedCount: 1,
+        parseRejectionReasons: { duplicate_configuration: 1, invalid_user_id: 1 },
+        candidateCount: 1,
+        rejectedCount: 2,
+        geolocatedCount: 1,
+        verifiedCount: 1,
+        regionRejectedCount: 0,
+        geoErrorCount: 0,
+        verificationFailedCount: 0,
+        verificationFailureReasons: {},
+        reason: null,
+      }],
+    };
+    refreshMock.mockResolvedValue(parsedSnapshot);
+
+    await refreshVlessRuntime();
+
+    expect(getVlessRuntimeStatus()).toMatchObject({
+      linksFound: 3,
+      parsedCount: 1,
+      duplicateCount: 1,
+      parseRejectedCount: 1,
+      parseRejectionReasons: { duplicate_configuration: 1, invalid_user_id: 1 },
+    });
+  });
+
   it("retries a failed first refresh after one minute instead of waiting an hour", async () => {
     refreshMock.mockRejectedValueOnce(new Error("temporary GeoIP outage"));
     refreshMock.mockResolvedValueOnce(snapshot());
