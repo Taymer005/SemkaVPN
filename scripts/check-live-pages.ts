@@ -6,6 +6,7 @@ import {
   HAPP_PROFILE_UPDATE_DIRECTIVE,
   HAPP_XRAY_TUN_DIRECTIVE,
 } from "../server/vless/link";
+import { MINIMUM_VLESS_VERIFICATION_RATE } from "../server/vless/refresh";
 
 const MAX_RESPONSE_BYTES = 5 * 1024 * 1024;
 const MAX_POOL_AGE_MS = 90 * 60_000;
@@ -137,6 +138,7 @@ export function validateLivePagesPayload(
     !Number.isFinite(verificationRate) ||
     typeof minimumVerificationRate !== "number" ||
     !Number.isFinite(minimumVerificationRate) ||
+    minimumVerificationRate < MINIMUM_VLESS_VERIFICATION_RATE ||
     verificationRate < minimumVerificationRate ||
     typeof probePassedCount !== "number" ||
     !Number.isInteger(probePassedCount) ||

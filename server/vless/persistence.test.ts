@@ -76,8 +76,8 @@ describe("VLESS pool persistence", () => {
     const capped = {
       ...snapshot,
       probeCandidateCount: 10,
-      probePassedCount: 4,
-      verificationRate: 0.4,
+      probePassedCount: 5,
+      verificationRate: 0.5,
       verifiedCount: 1,
     };
     expect(isValidVlessPoolSnapshot(capped)).toBe(true);

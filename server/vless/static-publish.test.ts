@@ -174,12 +174,12 @@ describe("static VLESS artifacts", () => {
   });
 
   it("fails closed when the snapshot did not pass the quality gate", () => {
-    const belowThreshold = snapshot({ probeCandidateCount: 4, verificationRate: 0.25, qualityGatePassed: false });
+    const belowThreshold = snapshot({ probeCandidateCount: 5, probePassedCount: 2, verificationRate: 0.4, qualityGatePassed: false });
     const result = createStaticVlessArtifacts(belowThreshold, new Date("2026-12-23T00:05:00.000Z"), 60);
 
     expect(result.status.stale).toBe(false);
-    expect(result.status.verificationRate).toBe(0.25);
-    expect(result.status.minimumVerificationRate).toBe(0.3);
+    expect(result.status.verificationRate).toBe(0.4);
+    expect(result.status.minimumVerificationRate).toBe(0.5);
     expect(result.status.qualityGatePassed).toBe(false);
     expect(result.status.lastKnownVerifiedCount).toBe(1);
     expect(result.status.verifiedCount).toBe(0);
@@ -188,18 +188,18 @@ describe("static VLESS artifacts", () => {
     expect(result.status.servers).toEqual([]);
   });
 
-  it("publishes at the exact 30% verification threshold", () => {
+  it("publishes at the exact 50% verification threshold", () => {
     const passing = snapshot({
       probeCandidateCount: 10,
-      probePassedCount: 3,
-      verificationRate: 0.3,
+      probePassedCount: 5,
+      verificationRate: 0.5,
       qualityGatePassed: true,
     });
     const result = createStaticVlessArtifacts(passing, new Date("2026-12-23T00:05:00.000Z"), 60);
 
     expect(result.status.qualityGatePassed).toBe(true);
-    expect(result.status.probePassedCount).toBe(3);
-    expect(result.status.verificationRate).toBe(0.3);
+    expect(result.status.probePassedCount).toBe(5);
+    expect(result.status.verificationRate).toBe(0.5);
     expect(result.status.verifiedCount).toBe(1);
     expect(result.subscription).toBe(subscription);
   });

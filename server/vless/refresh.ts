@@ -80,8 +80,8 @@ export type VlessPoolSnapshot = {
   registeredDiagnostics?: RegisteredServerDiagnostic[];
 };
 
-/** A refresh is publishable only when at least 30% of Xray-probed candidates pass. */
-export const MINIMUM_VLESS_VERIFICATION_RATE = 0.3;
+/** A refresh is publishable only when at least 50% of Xray-probed candidates pass. */
+export const MINIMUM_VLESS_VERIFICATION_RATE = 0.5;
 
 export type RefreshVlessPoolOptions = {
   fetchImpl?: typeof fetch;

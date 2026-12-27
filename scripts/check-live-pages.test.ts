@@ -34,7 +34,7 @@ function fixture() {
     lastError: null,
     qualityGatePassed: true,
     verificationRate: 0.8,
-    minimumVerificationRate: 0.3,
+    minimumVerificationRate: 0.5,
     probePassedCount: 8,
     probeCandidateCount: 10,
     verifiedCount: 1,
@@ -122,6 +122,16 @@ describe("live GitHub Pages verification", () => {
     const data = fixture();
     expect(() => validateLivePagesPayload(
       { ...data.status, probePassedCount: 11 },
+      data.automatic,
+      data.subscription,
+      now,
+    )).toThrow("counters are inconsistent");
+  });
+
+  it("rejects a pool that advertises a weaker verification floor", () => {
+    const data = fixture();
+    expect(() => validateLivePagesPayload(
+      { ...data.status, minimumVerificationRate: 0.3 },
       data.automatic,
       data.subscription,
       now,
