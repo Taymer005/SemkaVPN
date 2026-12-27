@@ -4,29 +4,29 @@ SemkaVPN is a mobile-first, **VLESS-only** VPN control plane. WireGuard, OpenVPN
 
 ## Current status
 
-The repository contains a responsive dashboard, VLESS ingestion and subscription builders, a permission-gated source registry, Xray-based connectivity checks, GitHub Pages publishing, and deployment templates. The Pages workflow publishes a static snapshot and an HAPP-compatible subscription; it does not provision VLESS servers or issue server credentials.
+The repository contains a responsive dashboard, VLESS ingestion and subscription builders, a permission-gated source registry, Xray-based connectivity checks, GitHub Pages publishing, and deployment templates. The Pages workflow does not provision VLESS servers or issue server credentials. Built-in third-party feeds stay disabled until separate rights to redistribute feed data, offer public access, and perform active checks are documented.
 
-The latest verified Pages run completed on **26 December 2026**. Its workflow report recorded 19 configured source entries, 9 enabled and fetched feeds, 300 candidates passing the Xray check, and 57 unique entries in the published pool after deduplication. The same run reported **0 operator-submitted servers**. These are run-specific results and can change on each scheduled refresh; the live status artifact is the source of truth for the current snapshot.
+The live status artifact at [`api/vless/status.json`](https://taymer005.github.io/SemkaVPN/api/vless/status.json) reports the current published snapshot. Check its `checkedAt` timestamp and `stale` field before using a subscription. GitHub Pages is static: if its scheduled workflow does not run, it cannot expire a previously published HAPP file by itself. The dashboard calculates freshness from `checkedAt`, but the HAPP URL needs a later deployment to remove an old pool.
 
 ## Verification limits and trust
 
-The Xray check runs from a GitHub-hosted runner and tests reachability at that point in time. The post-deployment Pages check confirms that the published status, auto-selection artifact, and HAPP subscription are internally consistent and fresh. Neither check proves that a node works from a particular iPhone, mobile carrier, Wi-Fi network, or HAPP client, nor that it will remain available.
+The Xray check runs from a GitHub-hosted runner and tests a specific HTTPS route at that point in time. The post-deployment Pages check confirms that the published status, auto-selection artifact, and HAPP subscription are internally consistent. Neither check proves that a node works from a particular iPhone, mobile carrier, Wi-Fi network, or HAPP client, nor that it will remain available.
 
-Most active entries come from third-party public feeds. SemkaVPN does not own those servers, their operators may be unknown, and a publisher's public-share instructions do not establish the identity or trustworthiness of every underlying operator. A successful probe is not a security or privacy audit. Do not treat these nodes as trusted infrastructure or use them for sensitive accounts or traffic.
+SemkaVPN does not own third-party servers. A publisher's public-share instructions do not establish server-operator permission for redistribution or active checks. A successful probe is not a security or privacy audit.
 
 A syntactically valid VLESS URI, a successful Xray probe from CI, and a working HAPP connection on a user's device are three different levels of evidence. The project must not describe a server as guaranteed to work on a device unless that exact client-and-network path has been tested.
 
 ## Source ingestion and verification
 
-`server/vless/ingest.ts` parses supported VLESS URI, Base64, and structured configuration inputs, validates transport and security fields, applies region filters, and deduplicates entries. `server/vless/sources.ts` keeps a catalog of source candidates and disables entries unless the configured redistribution and public-access conditions are met. Custom feeds must provide HTTPS evidence URLs and attribution; missing or invalid permission data must fail closed.
+`server/vless/ingest.ts` parses supported VLESS URI, Base64, and structured configuration inputs, validates transport and security fields, applies region filters, and deduplicates entries. `server/vless/sources.ts` keeps research candidates disabled until the feed owner permits data redistribution and the server operator permits both public access and active Xray checks. Custom feeds need three separate HTTPS evidence URLs and attribution; missing or invalid permission data fails closed.
 
 The Xray checker starts a local Xray instance and tests an HTTPS route through it. This is stronger than accepting a feed's own "working" label, but it remains a point-in-time test from the runner's network. Source diagnostics should be read alongside the aggregate counters: a large parsed-candidate count is not the same as a large number of unique published nodes.
 
 ## Live VLESS pool refresh
 
-The GitHub Pages workflow refreshes its static snapshot on a schedule, filters and deduplicates parsed entries, and publishes only entries that pass the configured checks. The public artifacts include status and fastest-node metadata plus an HAPP-compatible subscription. The post-deployment check verifies snapshot freshness, consistency between artifacts, and the subscription's structure; it is not a client-side HAPP/iOS integration test.
+The GitHub Pages workflow refreshes its static snapshot on a schedule, filters and deduplicates parsed entries, and publishes only entries that pass the configured checks. If refresh, permission, quality, or retention checks fail, it publishes a redacted status with no server metadata, a null auto selection, and an empty subscription. A missed workflow run cannot update a static file; the dashboard still reports its age from `checkedAt`.
 
-The fastest entry is selected by the measured probe latency in the current snapshot. This does not force HAPP or another client to reconnect or switch an already active connection. Client refresh timing and network behavior remain controlled by the client and the user's network.
+The fastest entry is selected by the measured probe latency in the current snapshot. This does not force HAPP or another client to reconnect or switch an already active connection. CI success and subscription parsing are not evidence of an iPhone/HAPP connection.
 
 ### Contribute an own or volunteer server
 

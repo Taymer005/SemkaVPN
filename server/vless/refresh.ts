@@ -269,7 +269,15 @@ function classifyXrayFailure(result: XrayCheckResult): string {
   return "xray_failed";
 }
 function isEnabledVlessSource(source: VlessSource): boolean {
-  if (!source.permissionGranted || !source.publicAccessGranted) return false;
+  if (
+    !source.permissionGranted ||
+    !source.publicAccessGranted ||
+    source.activeCheckGranted !== true ||
+    source.publicAccessBasis !== "operator-consent" ||
+    !source.rightsEvidenceUrl ||
+    !source.publicAccessEvidenceUrl ||
+    !source.activeCheckEvidenceUrl
+  ) return false;
   if (source.allowedProtocols.length !== 1 || source.allowedProtocols[0] !== "vless") return false;
   try {
     return new URL(source.url).protocol === "https:";
@@ -307,7 +315,7 @@ function createSourceDiagnostic(
   return {
     id: source.id,
     state,
-    publicAccessBasis: source.publicAccessBasis ?? (source.publicAccessGranted ? "operator-consent" : null),
+    publicAccessBasis: source.publicAccessBasis ?? null,
     attribution: source.attribution ?? null,
     trustWarning: source.trustWarning ?? null,
     fetched,
@@ -335,6 +343,11 @@ function roundTripPublishedNode(node: ParsedVlessNode, address: string): ParsedV
     url: "https://semkavpn.invalid/internal-vless-roundtrip",
     permissionGranted: true,
     publicAccessGranted: true,
+    activeCheckGranted: true,
+    publicAccessBasis: "operator-consent",
+    rightsEvidenceUrl: "https://semkavpn.invalid/internal-rights",
+    publicAccessEvidenceUrl: "https://semkavpn.invalid/internal-public-access",
+    activeCheckEvidenceUrl: "https://semkavpn.invalid/internal-active-check",
     allowedProtocols: ["vless"],
   };
   const publishedUri = buildVlessLink(candidate);
@@ -402,6 +415,20 @@ export async function refreshVlessPool(
         "disabled",
         false,
         "Public end-user access is not authorized by the server operator.",
+      );
+    }
+    if (
+      source.activeCheckGranted !== true ||
+      source.publicAccessBasis !== "operator-consent" ||
+      !source.rightsEvidenceUrl ||
+      !source.publicAccessEvidenceUrl ||
+      !source.activeCheckEvidenceUrl
+    ) {
+      return createSourceDiagnostic(
+        source,
+        "disabled",
+        false,
+        "Server-operator consent for public access and active checks is not confirmed; this source remains disabled.",
       );
     }
 

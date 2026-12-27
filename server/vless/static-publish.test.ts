@@ -53,22 +53,25 @@ describe("previous VLESS pool retention", () => {
   it("uses only a fresh, internally consistent previous public pool as a baseline", () => {
     const status = {
       stale: false,
+      qualityGatePassed: true,
+      lastError: null,
       checkedAt: "2026-12-23T00:00:00.000Z",
       verifiedCount: 6,
       servers: Array.from({ length: 5 }, (_, index) => ({ id: `node-${index + 1}` })),
     };
 
-    expect(getFreshPreviousPoolCount(status, 8, generatedAt)).toBe(5);
-    expect(getFreshPreviousPoolCount({ ...status, stale: true }, 8, generatedAt)).toBe(0);
-    expect(getFreshPreviousPoolCount({ ...status, checkedAt: "2026-12-22T23:00:00.000Z" }, 8, generatedAt)).toBe(0);
-    expect(getFreshPreviousPoolCount({ ...status, checkedAt: "2026-12-23T01:01:00.000Z" }, 8, generatedAt)).toBe(0);
-    expect(getFreshPreviousPoolCount(status, 0, generatedAt)).toBe(0);
+    expect(getFreshPreviousPoolCount(status, generatedAt)).toBe(5);
+    expect(getFreshPreviousPoolCount({ ...status, stale: true }, generatedAt)).toBe(0);
+    expect(getFreshPreviousPoolCount({ ...status, checkedAt: "2026-12-22T23:00:00.000Z" }, generatedAt)).toBe(0);
+    expect(getFreshPreviousPoolCount({ ...status, checkedAt: "2026-12-23T01:01:00.000Z" }, generatedAt)).toBe(0);
+    expect(getFreshPreviousPoolCount({ ...status, qualityGatePassed: false }, generatedAt)).toBe(0);
+    expect(getFreshPreviousPoolCount({ ...status, lastError: "refresh_failed" }, generatedAt)).toBe(0);
   });
 
-  it("keeps the previous subscription when the replacement loses more than 25% of nodes", () => {
+  it("blocks replacement when the current pool loses more than 25% of nodes", () => {
     const regressed = evaluatePreviousPoolRetention(58, 43);
     expect(regressed).toMatchObject({
-      preservePrevious: true,
+      shouldBlockReplacement: true,
       previousVerifiedCount: 58,
       currentVerifiedCount: 43,
       minimumAcceptableCount: 44,
@@ -78,15 +81,15 @@ describe("previous VLESS pool retention", () => {
 
   it("accepts a replacement at the 75% retention threshold and skips missing baselines", () => {
     expect(evaluatePreviousPoolRetention(58, 44)).toMatchObject({
-      preservePrevious: false,
+      shouldBlockReplacement: false,
       minimumAcceptableCount: 44,
     });
     expect(evaluatePreviousPoolRetention(0, 0)).toMatchObject({
-      preservePrevious: false,
+      shouldBlockReplacement: false,
       minimumAcceptableCount: 0,
       retentionRatio: null,
     });
-    expect(evaluatePreviousPoolRetention(58, 46, 0.8).preservePrevious).toBe(true);
+    expect(evaluatePreviousPoolRetention(58, 46, 0.8).shouldBlockReplacement).toBe(true);
   });
 });
 
@@ -244,9 +247,25 @@ describe("static VLESS artifacts", () => {
     expect(result.subscription).toBe("");
     expect(result.status.verifiedCount).toBe(0);
     expect(result.status.lastKnownVerifiedCount).toBe(0);
-    expect(result.status.lastError).toBe("Invalid source configuration");
+    expect(result.status.lastError).toBe("refresh_failed");
     expect(result.status.consecutiveFailures).toBe(1);
     expect(result.status.stale).toBe(true);
+  });
+
+  it("keeps only an allow-listed failure code in public status", () => {
+    const result = createStaticVlessArtifacts(
+      snapshot(),
+      new Date("2026-12-23T00:05:00.000Z"),
+      60,
+      "refresh failed for vless://550e8400-e29b-41d4-a716-446655440000@host.example",
+    );
+
+    expect(result.status.stale).toBe(true);
+    expect(result.status.lastError).toBe("refresh_failed");
+    expect(result.status.verifiedCount).toBe(0);
+    expect(result.auto).toBeNull();
+    expect(result.subscription).toBe("");
+    expect(JSON.stringify(result.status)).not.toContain("550e8400-e29b-41d4-a716-446655440000");
   });
 
   it("fails closed when verified metadata and subscription disagree", () => {

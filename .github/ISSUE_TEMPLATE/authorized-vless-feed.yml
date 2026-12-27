@@ -1,5 +1,5 @@
 name: Authorized VLESS feed proposal
-description: Propose a feed only when both the feed owner and server operators permit public redistribution and access.
+description: Propose a feed only when the feed owner and each server operator permit redistribution, public access, and active checks.
 title: "[Feed review] "
 body:
   - type: markdown
@@ -7,7 +7,7 @@ body:
       value: |
         Submit source metadata and public policy links only.
         **Do not paste VLESS URIs, UUIDs, private keys, subscription contents, or personal contact details.**
-        A proposal remains disabled until a maintainer reviews both permission records.
+        A proposal remains disabled until a maintainer reviews all three permission records.
   - type: input
     id: feed_url
     attributes:
@@ -33,6 +33,14 @@ body:
     validations:
       required: true
   - type: input
+    id: active_check_rights
+    attributes:
+      label: Server-operator active-check evidence
+      description: Public statement or consent record allowing SemkaVPN to send Xray, HTTPS, and download probes through the listed nodes.
+      placeholder: https://example.org/server-operator-active-check-consent
+    validations:
+      required: true
+  - type: input
     id: attribution
     attributes:
       label: Required attribution
@@ -48,4 +56,6 @@ body:
         - label: I checked the feed owner's current terms and they permit automated retrieval and public redistribution of the feed data.
           required: true
         - label: I checked the underlying server operators' terms and they permit public end-user access to the listed nodes.
+          required: true
+        - label: I checked the underlying server operators' terms and they permit SemkaVPN's active Xray/HTTPS checks.
           required: true

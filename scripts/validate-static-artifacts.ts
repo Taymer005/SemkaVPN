@@ -38,9 +38,23 @@ export function validateStaticArtifacts(
     throw new Error("Subscription artifact must contain canonical base64");
   }
 
-  if (status.servers.some((server: Record<string, unknown>) => "uuid" in server)) {
-    throw new Error("Public status must not contain VLESS UUIDs");
-  }
+  const privateFields = new Set([
+    "uuid", "publickey", "shortid", "spiderx", "fingerprint", "tlsservername", "wshost",
+    "path", "servicename", "alpn", "flow", "password", "token", "secret", "privatekey", "uri",
+  ]);
+  const checkPublicStatus = (value: unknown) => {
+    if (Array.isArray(value)) {
+      value.forEach(checkPublicStatus);
+      return;
+    }
+    if (value === null || typeof value !== "object") return;
+    for (const [key, nested] of Object.entries(value as Record<string, unknown>)) {
+      const normalized = key.replace(/[-_]/g, "").toLowerCase();
+      if (privateFields.has(normalized)) throw new Error("Public status contains private VLESS configuration fields");
+      checkPublicStatus(nested);
+    }
+  };
+  checkPublicStatus(status);
   if (status.stale) {
     if (status.verifiedCount !== 0 || status.servers.length !== 0 || automatic !== null || subscription !== "") {
       throw new Error("Stale artifacts must not expose configurations");

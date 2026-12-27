@@ -6,6 +6,9 @@ export type VlessSource = {
   url: string;
   permissionGranted: boolean;
   publicAccessGranted: boolean;
+  /** Active Xray checks require separate, explicit server-operator consent. */
+  activeCheckGranted?: boolean;
+  activeCheckEvidenceUrl?: string;
   /** Whether access is based on server-owner consent or on an explicitly published public share link. */
   publicAccessBasis?: "operator-consent" | "publisher-public-share";
   trustWarning?: string;

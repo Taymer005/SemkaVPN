@@ -123,6 +123,8 @@ jobs:
 
       # Lets the owner see whether operator servers from the secret pass before anything is deployed.
       - name: Prepare optional approved-node registry
+        # Pull-request CI stays synthetic; secrets may contain authorized live nodes.
+        if: github.event_name != 'pull_request'
         env:
           SEMKAVPN_VLESS_REGISTRY_JSON: ${{ secrets.SEMKAVPN_VLESS_REGISTRY_JSON }}
           SEMKAVPN_VLESS_REGISTRY_FILE: ${{ runner.temp }}/semkavpn-vless-registry.json
@@ -135,7 +137,6 @@ jobs:
       - name: Validate GitHub Pages static output
         env:
           SEMKAVPN_MAX_CANDIDATES: "60"
-          SEMKAVPN_ALLOW_LOW_VERIFICATION_RATE: "true"
           VITE_SEMKAVPN_STATIC: "true"
           VITE_SEMKAVPN_BASE: /SemkaVPN/
           SEMKAVPN_XRAY_BINARY: ${{ runner.temp }}/semkavpn-xray/xray

@@ -61,7 +61,9 @@ describe("VLESS pool persistence", () => {
     const store = createVlessPoolStore(path);
     await store.save(snapshot);
     expect(await store.load()).toEqual(snapshot);
-    expect((await stat(path)).mode & 0o777).toBe(0o600);
+    if (process.platform !== "win32") {
+      expect((await stat(path)).mode & 0o777).toBe(0o600);
+    }
   });
 
   it("refuses to persist an inconsistent snapshot", async () => {

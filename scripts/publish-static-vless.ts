@@ -1,5 +1,4 @@
-import { decodeSubscription } from "../server/vless/link";
-import { endpointKey, endpointPreferenceKey, tcpReachable } from "../server/vless/preflight";
+import { tcpReachable } from "../server/vless/preflight";
 import { appendFile, mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { refreshVlessPool, type VlessPoolSnapshot } from "../server/vless/refresh";
@@ -44,61 +43,11 @@ async function reportRegisteredServers(snapshot: VlessPoolSnapshot, servers: rea
   }
 }
 
-/** Endpoints from the currently published subscription, so working servers are rechecked first. */
-type PreviousPoolState = {
-  preferred: Set<string>;
-  publishedCount: number;
-};
-
-/** Read the previous subscription for ranking and its fresh status for retention checks. */
-async function loadPreviousEndpoints(
-  subscriptionUrl = process.env.SEMKAVPN_PREVIOUS_SUBSCRIPTION_URL,
+/** Use only redacted metadata for the retention baseline; never reload old credentials. */
+async function loadPreviousPublishedCount(
   statusUrl = process.env.SEMKAVPN_PREVIOUS_STATUS_URL,
-): Promise<PreviousPoolState> {
-  const preferred = new Set<string>();
-  let subscriptionCount = 0;
+): Promise<number> {
   let previousStatus: unknown;
-
-  if (subscriptionUrl?.startsWith("https://")) {
-    try {
-      const response = await fetch(subscriptionUrl, { signal: AbortSignal.timeout(10_000) });
-      if (response.ok) {
-        for (const line of decodeSubscription(await response.text())) {
-          if (!line.startsWith("vless://")) continue;
-          try {
-            const link = new URL(line);
-            const previousEndpoint = {
-              uuid: decodeURIComponent(link.username),
-              address: link.hostname,
-              port: Number(link.port),
-            };
-            subscriptionCount += 1;
-            preferred.add(endpointKey(previousEndpoint));
-            preferred.add(endpointPreferenceKey({
-              ...previousEndpoint,
-              network: link.searchParams.get("type") ?? "tcp",
-              security: link.searchParams.get("security") ?? "none",
-              tlsServerName: link.searchParams.get("sni") ?? link.searchParams.get("host") ?? undefined,
-              wsHost: link.searchParams.get("host") ?? undefined,
-              path: link.searchParams.get("path") ?? undefined,
-              serviceName: link.searchParams.get("serviceName") ?? undefined,
-              publicKey: link.searchParams.get("pbk") ?? undefined,
-              shortId: link.searchParams.get("sid") ?? undefined,
-              spiderX: link.searchParams.get("spx") ?? undefined,
-              fingerprint: link.searchParams.get("fp") ?? undefined,
-              alpn: link.searchParams.get("alpn") ?? undefined,
-              flow: link.searchParams.get("flow") ?? undefined,
-            }));
-          } catch {
-            // Ignore malformed individual lines; other valid endpoints remain useful.
-          }
-        }
-      }
-    } catch {
-      // The first deployment has no previous subscription to reuse.
-    }
-  }
-
   if (statusUrl?.startsWith("https://")) {
     try {
       const response = await fetch(statusUrl, { signal: AbortSignal.timeout(10_000) });
@@ -108,50 +57,40 @@ async function loadPreviousEndpoints(
     }
   }
 
-  return {
-    preferred,
-    publishedCount: getFreshPreviousPoolCount(previousStatus, subscriptionCount),
-  };
+  return getFreshPreviousPoolCount(previousStatus);
 }
 
 async function main(): Promise<void> {
   const generatedAt = new Date();
-  let artifacts;
-  let previousPoolRegressionReason: string | null = null;
+  let artifacts: ReturnType<typeof createStaticVlessArtifacts>;
 
   try {
     const registryStore = getVlessRegistryStore();
     const registeredServers = registryStore ? (await registryStore.load()).servers : [];
-    const previousPool = await loadPreviousEndpoints();
+    const previousPoolCount = await loadPreviousPublishedCount();
     const snapshot = await refreshVlessPool(undefined, {
       preflight: (node) => tcpReachable(node),
-      preferred: previousPool.preferred,
       maxCandidates: Number(process.env.SEMKAVPN_MAX_CANDIDATES) || 300,
       maxPublished: Number(process.env.SEMKAVPN_MAX_PUBLISHED) || 60,
-      verifyConcurrency: Number(process.env.SEMKAVPN_VERIFY_CONCURRENCY) || 10, registeredServers, registryStore: registryStore ?? undefined });
+      verifyConcurrency: Number(process.env.SEMKAVPN_VERIFY_CONCURRENCY) || 10,
+      registeredServers,
+      registryStore: registryStore ?? undefined,
+    });
     await reportRegisteredServers(snapshot, registeredServers);
-    const retention = evaluatePreviousPoolRetention(previousPool.publishedCount, snapshot.verifiedCount);
-    if (retention.preservePrevious) {
-      previousPoolRegressionReason =
-        `VLESS publication blocked: the new pool has ${retention.currentVerifiedCount} verified servers; ` +
-        `the previous fresh subscription had ${retention.previousVerifiedCount}; at least ${retention.minimumAcceptableCount} ` +
-        `(${Math.round(retention.retentionRatio! * 100)}%) are required. The existing GitHub Pages subscription is left untouched.`;
+    const retention = evaluatePreviousPoolRetention(previousPoolCount, snapshot.verifiedCount);
+    const healthyArtifacts = createStaticVlessArtifacts(snapshot, new Date(), intervalMinutes);
+    if (retention.shouldBlockReplacement) {
+      artifacts = createStaticVlessArtifacts(snapshot, new Date(), intervalMinutes, "previous_pool_retention_gate_failed");
+    } else if (!healthyArtifacts.status.qualityGatePassed) {
+      artifacts = createStaticVlessArtifacts(snapshot, new Date(), intervalMinutes, "verification_quality_gate_failed");
+    } else {
+      artifacts = healthyArtifacts;
     }
-    artifacts = createStaticVlessArtifacts(snapshot, new Date(), intervalMinutes);
-  } catch (error) {
-    const reason = error instanceof Error ? error.message : "VLESS refresh failed";
-    artifacts = createUnavailableStaticVlessArtifacts(reason);
-  }
-
-  if (previousPoolRegressionReason) {
-    throw new Error(previousPoolRegressionReason);
-  }
-
-  if (!artifacts.status.qualityGatePassed && process.env.SEMKAVPN_ALLOW_LOW_VERIFICATION_RATE !== "true") {
-    throw new Error(
-      `VLESS publication blocked: ${artifacts.status.probePassedCount}/${artifacts.status.probeCandidateCount} Xray checks passed; ` +
-      `at least 30% is required. The existing GitHub Pages subscription is left untouched.`,
-    );
+  } catch {
+    // Error objects can contain URLs, credentials, or provider response data.
+    // Publish only a safe failure code and an empty subscription.
+    console.error("VLESS refresh failed; publishing a fail-closed empty snapshot.");
+    artifacts = createUnavailableStaticVlessArtifacts("refresh_failed", new Date());
   }
 
   await Promise.all([
@@ -167,6 +106,7 @@ async function main(): Promise<void> {
 
   console.log(JSON.stringify({
     generatedAt: generatedAt.toISOString(),
+    availability: artifacts.status.stale ? "unavailable" : "ready",
     sourceCount: artifacts.status.sourceCount,
     enabledSourceCount: artifacts.status.enabledSourceCount,
     fetchedSourceCount: artifacts.status.fetchedSourceCount,

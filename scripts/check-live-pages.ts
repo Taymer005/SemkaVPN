@@ -36,10 +36,53 @@ function requireNonEmptyString(value: unknown, label: string): string {
 
 export type LivePagesCheckResult = {
   checkedAt: string;
+  availability: "ready" | "unavailable";
   verifiedCount: number;
   probePassedCount: number;
   probeCandidateCount: number;
 };
+
+const SAFE_REFRESH_ERROR_CODES = new Set([
+  "refresh_failed",
+  "verification_quality_gate_failed",
+  "previous_pool_retention_gate_failed",
+]);
+const PRIVATE_STATUS_KEYS = new Set([
+  "uuid",
+  "publickey",
+  "shortid",
+  "spiderx",
+  "fingerprint",
+  "tlsservername",
+  "wshost",
+  "path",
+  "servicename",
+  "alpn",
+  "flow",
+  "uri",
+  "link",
+  "credentials",
+  "configuration",
+  "password",
+  "token",
+  "secret",
+  "privatekey",
+]);
+
+function assertNoPrivateStatusFields(value: unknown, path = "Public status"): void {
+  if (Array.isArray(value)) {
+    value.forEach((entry, index) => assertNoPrivateStatusFields(entry, `${path}[${index}]`));
+    return;
+  }
+  if (value === null || typeof value !== "object") return;
+  for (const [key, nested] of Object.entries(value as JsonRecord)) {
+    const normalizedKey = key.replace(/[-_]/g, "").toLowerCase();
+    if (PRIVATE_STATUS_KEYS.has(normalizedKey)) {
+      throw new Error(`${path} contains a private VLESS configuration field`);
+    }
+    assertNoPrivateStatusFields(nested, `${path}.${key}`);
+  }
+}
 
 export function validateLivePagesPayload(
   statusValue: unknown,
@@ -48,11 +91,7 @@ export function validateLivePagesPayload(
   now = new Date(),
 ): LivePagesCheckResult {
   const status = asRecord(statusValue, "Public status");
-  const automatic = asRecord(automaticValue, "Automatic selection");
-
-  if (status.stale !== false) throw new Error("Published status is stale");
-  if (status.qualityGatePassed !== true) throw new Error("Published pool did not pass the verification quality gate");
-  if (status.lastError !== null) throw new Error("Published status reports a refresh error");
+  assertNoPrivateStatusFields(status);
 
   const checkedAt = requireNonEmptyString(status.checkedAt, "Public status checkedAt");
   const checkedAtMs = Date.parse(checkedAt);
@@ -60,6 +99,34 @@ export function validateLivePagesPayload(
   if (!Number.isFinite(checkedAtMs) || ageMs < -60_000 || ageMs > MAX_POOL_AGE_MS) {
     throw new Error("Published pool timestamp is invalid, future-dated, or older than 90 minutes");
   }
+
+  if (status.stale === true) {
+    if (
+      typeof status.lastError !== "string" ||
+      !SAFE_REFRESH_ERROR_CODES.has(status.lastError) ||
+      status.qualityGatePassed !== false ||
+      status.verifiedCount !== 0 ||
+      !Array.isArray(status.servers) ||
+      status.servers.length !== 0 ||
+      status.fastest !== null ||
+      automaticValue !== null ||
+      subscriptionText !== ""
+    ) {
+      throw new Error("Stale Pages artifacts must expose only an empty, redacted subscription and a safe failure code");
+    }
+    return {
+      checkedAt,
+      availability: "unavailable",
+      verifiedCount: 0,
+      probePassedCount: 0,
+      probeCandidateCount: 0,
+    };
+  }
+
+  if (status.stale !== false) throw new Error("Published status has no valid stale flag");
+  if (status.qualityGatePassed !== true) throw new Error("Published pool did not pass the verification quality gate");
+  if (status.lastError !== null) throw new Error("Published status reports a refresh error");
+  const automatic = asRecord(automaticValue, "Automatic selection");
 
   const verificationRate = status.verificationRate;
   const minimumVerificationRate = status.minimumVerificationRate;
@@ -94,6 +161,10 @@ export function validateLivePagesPayload(
   }
 
   const servers = serversValue.map((value, index) => asRecord(value, `Server metadata #${index + 1}`));
+  const allowedServerKeys = new Set(["id", "label", "address", "country", "latencyMs", "speedKbps", "sourceId", "checkedAt"]);
+  if (servers.some((server) => Object.keys(server).some((key) => !allowedServerKeys.has(key)))) {
+    throw new Error("Public server metadata contains fields outside the redacted status schema");
+  }
   const ids = servers.map((server, index) => requireNonEmptyString(server.id, `Server #${index + 1} id`));
   if (new Set(ids).size !== ids.length) throw new Error("Published server metadata contains duplicate IDs");
   if (servers.some((server) => "uuid" in server || "publicKey" in server || "shortId" in server)) {
@@ -101,6 +172,10 @@ export function validateLivePagesPayload(
   }
 
   const fastest = asRecord(status.fastest, "Fastest-node metadata");
+  const allowedFastestKeys = new Set(["id", "label", "address", "country", "latencyMs", "speedKbps"]);
+  if (Object.keys(fastest).some((key) => !allowedFastestKeys.has(key))) {
+    throw new Error("Fastest-node metadata contains fields outside the redacted status schema");
+  }
   const automaticServer = asRecord(automatic.server, "Automatic server");
   if (automatic.selection !== "fastest-verified") {
     throw new Error("Automatic selection is not marked as fastest-verified");
@@ -164,6 +239,7 @@ export function validateLivePagesPayload(
 
   return {
     checkedAt,
+    availability: "ready",
     verifiedCount,
     probePassedCount,
     probeCandidateCount,
@@ -254,6 +330,7 @@ if (entryPath && entryPath === resolve(fileURLToPath(import.meta.url))) {
       .then((result) => {
         console.log(JSON.stringify({
           livePages: "ok",
+          availability: result.availability,
           verifiedCount: result.verifiedCount,
           probePassedCount: result.probePassedCount,
           probeCandidateCount: result.probeCandidateCount,
