@@ -376,7 +376,31 @@ export async function checkVlessWithXray(node: VlessNode, options: XrayCheckOpti
       return { status: "unverified", reason: "Xray binary is unavailable; no VLESS connection was verified", probeUrl };
     }
     if (preflightResult.error) {
-      return { status: "failed", reason: "U    // Independent HTTPS destinations are fallback witnesses, not cumulative requirements.
+      return { status: "failed", reason: "Unable to start the Xray configuration validator", probeUrl };
+    }
+    if (preflightResult.timedOut) {
+      return { status: "failed", reason: "Xray configuration validation timed out", probeUrl };
+    }
+    if (preflightResult.code !== 0) {
+      return { status: "failed", reason: getXrayStartupFailureReason(preflightOutput), probeUrl };
+    }
+
+    xray = spawn(xrayBinary, ["run", "-c", configPath], { stdio: ["ignore", "pipe", "pipe"] });
+    const captureXrayOutput = (chunk: Buffer | string) => {
+      if (xrayStderr.length < 4_096) xrayStderr += String(chunk).slice(0, 4_096 - xrayStderr.length);
+    };
+    xray.stdout?.on("data", captureXrayOutput);
+    xray.stderr?.on("data", captureXrayOutput);
+    await new Promise<void>((resolve, reject) => {
+      const timer = setTimeout(() => resolve(), 500);
+      xray?.once("error", (error) => {
+        clearTimeout(timer);
+        reject(error);
+      });
+    });
+    if (xray.exitCode !== null) return { status: "failed", reason: getXrayStartupFailureReason(xrayStderr), probeUrl };
+    await waitForTcpPort(socksPort, timeoutMs);
+    // Independent HTTPS destinations are fallback witnesses, not cumulative requirements.
     // A valid 204 response from any one destination proves end-to-end tunnel traffic.
     const probeObservations: HttpsProbeObservation[] = [];
     const retries = Math.min(2, Math.max(0, Math.floor(options.retries ?? 1)));
@@ -439,31 +463,6 @@ export async function checkVlessWithXray(node: VlessNode, options: XrayCheckOpti
     }
     const latencyMs = probeSummary.latencyMs;
     const verifiedProbeUrl = probeSummary.probeUrl;
-
- startedAt = Date.now();
-        const result = await waitForExit(curl, timeoutMs);
-        if (result.error?.message.includes("ENOENT")) {
-          return { status: "unverified", reason: "curl binary is unavailable; no VLESS connection was verified", probeUrl };
-        }
-        if (result.error) {
-          return { status: "failed", reason: "Unable to start the HTTPS probe process", probeUrl };
-        }
-        if (result.timedOut || result.code !== 0) {
-          lastFailure = getXrayProbeFailureReason(result.code, Boolean(result.timedOut), curlStderr, xrayStderr);
-          continue;
-        }
-        if (responseStatus.trim() !== "204") {
-          lastFailure = "HTTPS probe returned an unexpected HTTP status through Xray";
-          continue;
-        }
-        probeLatencies.push(Date.now() - startedAt);
-        completed = true;
-        break;
-      }
-      if (!completed) return { status: "failed", reason: lastFailure, probeUrl: targetUrl };
-    }
-
-    const latencyMs = Math.round(probeLatencies.reduce((sum, latency) => sum + latency, 0) / probeLatencies.length);
 
     let speedKbps: number | undefined;
     const speedTestUrl = options.speedTestUrl?.trim() ?? "";
