@@ -11,7 +11,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: semkavpn-control-plane
+  # A pull-request check must not cancel the deployment/CI run on main.
+  group: semkavpn-control-plane-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:

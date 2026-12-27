@@ -2,25 +2,63 @@ import { isIP, Socket } from "node:net";
 import { resolveHostAddresses } from "./dns";
 import { isPublicIpAddress } from "./geo";
 
+type TcpAddressConnector = (address: string, port: number, timeoutMs: number) => Promise<boolean>;
+
+const MAX_PREFLIGHT_ADDRESSES = 8;
+
+function connectTcpAddress(address: string, port: number, timeoutMs: number): Promise<boolean> {
+  return new Promise<boolean>((resolve) => {
+    const socket = new Socket();
+    let settled = false;
+    const finish = (connected: boolean) => {
+      if (settled) return;
+      settled = true;
+      socket.destroy();
+      resolve(connected);
+    };
+    socket.setTimeout(timeoutMs, () => finish(false));
+    socket.once("connect", () => finish(true));
+    socket.once("error", () => finish(false));
+    try {
+      socket.connect(port, address);
+    } catch {
+      finish(false);
+    }
+  });
+}
+
+/** Try up to eight public DNS answers concurrently; one reachable address is enough. */
+export async function connectToAnyTcpAddress(
+  addresses: readonly string[],
+  port: number,
+  timeoutMs = 3_000,
+  connect: TcpAddressConnector = connectTcpAddress,
+): Promise<boolean> {
+  if (addresses.length === 0) return false;
+  const attempts = addresses.slice(0, MAX_PREFLIGHT_ADDRESSES).map(async (address) => {
+    if (await connect(address, port, timeoutMs)) return true;
+    throw new Error("TCP connection failed");
+  });
+  try {
+    return await Promise.any(attempts);
+  } catch {
+    return false;
+  }
+}
+
 /** Cheap first filter: a server that does not accept a TCP connection is not worth an Xray run. */
 export async function tcpReachable(
   node: { address: string; port: number },
   timeoutMs = 3_000,
   resolve: (host: string) => Promise<string[]> = resolveHostAddresses,
+  connect: typeof connectToAnyTcpAddress = connectToAnyTcpAddress,
 ): Promise<boolean> {
   try {
     const host = node.address.replace(/^\[|\]$/g, "");
-    const addresses = isIP(host) ? [host] : await resolve(host);
+    const addresses = Array.from(new Set(isIP(host) ? [host] : await resolve(host)));
     // Never connect to private or reserved addresses taken from a third-party list.
     if (addresses.length === 0 || addresses.some((address) => !isPublicIpAddress(address))) return false;
-    return await new Promise<boolean>((done) => {
-      const socket = new Socket();
-      const finish = (open: boolean) => { socket.destroy(); done(open); };
-      socket.setTimeout(timeoutMs, () => finish(false));
-      socket.once("connect", () => finish(true));
-      socket.once("error", () => finish(false));
-      socket.connect(node.port, addresses[0]);
-    });
+    return await connect(addresses, node.port, timeoutMs);
   } catch {
     return false;
   }
