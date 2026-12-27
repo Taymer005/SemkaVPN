@@ -2,7 +2,7 @@ import { endpointKey, endpointPreferenceKey, takeReachable } from "./preflight";
 import { compareByPerformance } from "./ranking";
 import { buildSubscription, buildVlessLink, type VlessNode } from "./link";
 import { deduplicateVlessNodes, parseVlessPayload, vlessNodeKey, type ParsedVlessNode, type VlessSource } from "./ingest";
-import { geolocateVlessEndpoint, type GeolocatedVlessEndpoint } from "./geo";
+import { geolocateVlessEndpoint, isPublicIpAddress, type GeolocatedVlessEndpoint } from "./geo";
 import { refreshRegisteredVlessServers, type RegisteredRefreshResult, type RegisteredServerDiagnostic } from "./registry-check";
 import type { RegisteredVlessServer, VlessRegistryStore } from "./registry-store";
 import { checkVlessWithXray, DEFAULT_SPEED_TEST_URL, type XrayCheckResult } from "./xray-check";
@@ -92,8 +92,8 @@ export type RefreshVlessPoolOptions = {
   geoConcurrency?: number;
   verifyConcurrency?: number;
   maxCandidates?: number;
-  /** Cheap liveness filter applied before the limited GeoIP and Xray budget. */
-  preflight?: (node: ParsedVlessNode) => Promise<boolean>;
+  /** Returns true/false, or the exact public IP that accepted TCP for pinning through GeoIP/Xray. */
+  preflight?: (node: ParsedVlessNode) => Promise<boolean | string>;
   /** Endpoints published last time (see endpointKey); they are rechecked first. */
   preferred?: ReadonlySet<string>;
   /** Keep only this many of the best working servers. */
@@ -500,8 +500,19 @@ export async function refreshVlessPool(
     );
     ordered.sort((a, b) => rank(a) - rank(b));
   }
+  const preflightAddressByNode = new Map<ParsedVlessNode, string>();
   const unique = options.preflight
-    ? await takeReachable(ordered, maxCandidates, options.preflight)
+    ? await takeReachable(ordered, maxCandidates, async (node) => {
+      const result = await options.preflight!(node);
+      if (typeof result === "string") {
+        // Only a valid public IP returned by the preflight may be used as the
+        // pinned endpoint. Never turn arbitrary callback text into a target.
+        if (!isPublicIpAddress(result)) return false;
+        preflightAddressByNode.set(node, result);
+        return true;
+      }
+      return result === true;
+    })
     : ordered.slice(0, maxCandidates);
   const geolocate = options.geolocate ?? ((host: string) => geolocateVlessEndpoint(host));
   const deniedCountries = new Set(["RU", "BY", ...(options.deniedCountries ?? [])].map((code) => code.toUpperCase()));
@@ -509,15 +520,15 @@ export async function refreshVlessPool(
 
   const located = await mapConcurrent(unique, options.geoConcurrency ?? 1, async (node) => {
     try {
-      const location = await geolocate(node.address);
+      // When TCP preflight selected a concrete A/AAAA answer, GeoIP, Xray,
+      // and the emitted HAPP link must all use that same endpoint IP.
+      const preflightAddress = preflightAddressByNode.get(node);
+      const location = await geolocate(preflightAddress ?? node.address);
       const country = (typeof location === "string" ? location : location.country).toUpperCase();
       if (!/^[A-Z]{2}$/.test(country)) return { sourceId: node.sourceId, rejection: "geo" as const };
       if (!isRegionAllowed(sourcesById.get(node.sourceId), country, deniedCountries)) return { sourceId: node.sourceId, rejection: "region" as const };
-      // Pin the exact public IP that passed GeoIP and Xray checks into the
-      // published HAPP profile as well. Keep the original hostname in SNI and
-      // WebSocket Host, so TLS virtual hosting still works without a second,
-      // potentially different DNS resolution on the user's device.
-      const probeAddress = typeof location === "string" ? node.address : location.address;
+      // Keep the original hostname in SNI and WebSocket Host for virtual hosting.
+      const probeAddress = preflightAddress ?? (typeof location === "string" ? node.address : location.address);
       return { sourceId: node.sourceId, entry: { node, probeAddress, country } };
     } catch {
       return { sourceId: node.sourceId, rejection: "geo" as const };
