@@ -5,18 +5,65 @@ on:
   push:
     branches: [main]
   schedule:
-    # Publish one new deterministic candidate window shortly after each UTC hour.
+    # Primary hourly refresh plus a half-hour recovery attempt. The recovery
+    # run is freshness-gated below, so it will not publish twice per hour.
     - cron: "7 * * * *"
+    - cron: "37 * * * *"
 
 permissions:
   contents: read
 
 concurrency:
   group: semkavpn-pages
-  cancel-in-progress: true
+  # Never cancel a deployment halfway through; serialize primary/fallback runs.
+  cancel-in-progress: false
 
 jobs:
+  refresh-gate:
+    runs-on: ubuntu-latest
+    outputs:
+      due: ${{ steps.refresh.outputs.due }}
+    steps:
+      - name: Check whether the published snapshot needs a refresh
+        id: refresh
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          STATUS_URL: https://taymer005.github.io/SemkaVPN/api/vless/status.json
+        run: |
+          if [ "$EVENT_NAME" != "schedule" ]; then
+            echo "due=true" >> "$GITHUB_OUTPUT"
+            echo "Refresh required for $EVENT_NAME event."
+            exit 0
+          fi
+
+          status="$(curl -fsSL --max-time 10 "$STATUS_URL" 2>/dev/null || true)"
+          checked_at="$(printf '%s' "$status" | jq -er '.checkedAt // empty' 2>/dev/null || true)"
+          checked_epoch=""
+          if [ -n "$checked_at" ]; then
+            checked_epoch="$(date -u -d "$checked_at" +%s 2>/dev/null || true)"
+          fi
+
+          now_epoch="$(date -u +%s)"
+          if [ -z "$checked_epoch" ]; then
+            echo "due=true" >> "$GITHUB_OUTPUT"
+            echo "No valid published timestamp; recovery refresh is required."
+            exit 0
+          fi
+
+          age_seconds=$((now_epoch - checked_epoch))
+          # The primary job runs about hourly. If GitHub misses that event,
+          # the half-hour fallback retries once the snapshot is at least 50m old.
+          if (( age_seconds < 0 || age_seconds >= 3000 )); then
+            echo "due=true" >> "$GITHUB_OUTPUT"
+            echo "Published snapshot age is ${age_seconds}s; refresh is due."
+          else
+            echo "due=false" >> "$GITHUB_OUTPUT"
+            echo "Published snapshot is only ${age_seconds}s old; skipping duplicate refresh."
+          fi
+
   publish:
+    needs: refresh-gate
+    if: always() && (needs.refresh-gate.result != 'success' || needs.refresh-gate.outputs.due == 'true')
     runs-on: ubuntu-latest
     timeout-minutes: 35
     permissions:
