@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { takeReachable, tcpReachable } from "./preflight";
+import { connectToAnyTcpAddress, takeReachable, tcpReachable } from "./preflight";
 
 describe("preflight", () => {
   it("keeps order, skips dead candidates and stops at the limit", async () => {
@@ -7,6 +7,36 @@ describe("preflight", () => {
     const found = await takeReachable([1, 2, 3, 4, 5, 6, 7, 8], 2, async (value) => { tried.push(value); return value % 2 === 0; }, { concurrency: 4 });
     expect(found).toEqual([2, 4]);
     expect(tried).toEqual([1, 2, 3, 4]);
+  });
+
+  it("tries all public DNS answers instead of rejecting after the first failed address", async () => {
+    const tried: string[] = [];
+    const reachable = await tcpReachable(
+      { address: "dual-stack.example", port: 443 },
+      500,
+      async () => ["2606:4700:4700::1111", "1.1.1.1"],
+      async (addresses, port, timeoutMs) => {
+        expect(port).toBe(443);
+        expect(timeoutMs).toBe(500);
+        return connectToAnyTcpAddress(addresses, port, timeoutMs, async (address) => {
+          tried.push(address);
+          return address === "1.1.1.1";
+        });
+      },
+    );
+
+    expect(reachable).toBe(true);
+    expect(tried).toEqual(["2606:4700:4700::1111", "1.1.1.1"]);
+  });
+
+  it("returns false when every public DNS answer refuses TCP", async () => {
+    const reachable = await connectToAnyTcpAddress(
+      ["2606:4700:4700::1111", "1.1.1.1"],
+      443,
+      500,
+      async () => false,
+    );
+    expect(reachable).toBe(false);
   });
 
   it("never connects to private addresses", async () => {
