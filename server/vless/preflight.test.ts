@@ -39,6 +39,21 @@ describe("preflight", () => {
     expect(reachable).toBe(false);
   });
 
+  it("rejects mixed public/private DNS answers before opening any socket", async () => {
+    let connectCalled = false;
+    const reachable = await tcpReachable(
+      { address: "mixed.example", port: 443 },
+      100,
+      async () => ["1.1.1.1", "10.0.0.1"],
+      async () => {
+        connectCalled = true;
+        return true;
+      },
+    );
+    expect(reachable).toBe(false);
+    expect(connectCalled).toBe(false);
+  });
+
   it("never connects to private addresses", async () => {
     expect(await tcpReachable({ address: "127.0.0.1", port: 80 })).toBe(false);
     expect(await tcpReachable({ address: "internal.example", port: 80 }, 100, async () => ["10.0.0.1"])).toBe(false);
