@@ -299,6 +299,51 @@ describe("hourly VLESS pool refresh", () => {
     expect(result.verifiedCount).toBe(0);
   });
 
+  it("pins the exact public IP returned by TCP preflight through GeoIP, Xray and HAPP", async () => {
+    const payload = `vless://${uuid}@multi.example:443?type=tcp&security=tls&sni=front.example#MultiAddress`;
+    const geolocatedHosts: string[] = [];
+    const xrayAddresses: string[] = [];
+    const result = await refreshVlessPool(sources, {
+      fetchImpl: async () => new Response(payload, { status: 200 }),
+      resolveSourceAddresses: async () => ["1.1.1.1"],
+      preflight: async () => "2606:4700:4700::1111",
+      geolocate: async (host) => {
+        geolocatedHosts.push(host);
+        return { country: "DE", address: host };
+      },
+      checkNode: async (node) => {
+        xrayAddresses.push(node.address);
+        return { status: "verified", reason: "test", probeUrl: "https://probe.example/", latencyMs: 18 };
+      },
+    });
+
+    expect(geolocatedHosts).toEqual(["2606:4700:4700::1111"]);
+    expect(xrayAddresses).toEqual(["2606:4700:4700::1111"]);
+    expect(result.servers[0].address).toBe("2606:4700:4700::1111");
+    const subscriptionText = Buffer.from(result.subscription, "base64").toString("utf8");
+    expect(subscriptionText).toContain("@[2606:4700:4700::1111]:443");
+    expect(subscriptionText).toContain("sni=front.example");
+  });
+
+  it("ignores an invalid or private IP returned by custom TCP preflight", async () => {
+    const payload = `vless://${uuid}@invalid-preflight.example:443?type=tcp&security=tls&sni=front.example#InvalidPreflight`;
+    const geoCalls: string[] = [];
+    const result = await refreshVlessPool(sources, {
+      fetchImpl: async () => new Response(payload, { status: 200 }),
+      resolveSourceAddresses: async () => ["1.1.1.1"],
+      preflight: async () => "10.0.0.1",
+      geolocate: async (host) => {
+        geoCalls.push(host);
+        return { country: "DE", address: "203.0.113.8" };
+      },
+      checkNode: async () => ({ status: "verified", reason: "test", probeUrl: "https://probe.example/", latencyMs: 18 }),
+    });
+
+    expect(geoCalls).toEqual([]);
+    expect(result.geolocatedCount).toBe(0);
+    expect(result.verifiedCount).toBe(0);
+  });
+
   it("publishes the pinned endpoint IP while preserving original TLS SNI and WebSocket Host", async () => {
     const payload = "vless://" + uuid + "@node.example:443?type=ws&security=tls&sni=front.example&host=origin.example&path=%2Fedge#Pinned";
     let probedAddress = "";

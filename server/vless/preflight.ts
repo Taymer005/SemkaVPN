@@ -2,23 +2,30 @@ import { isIP, Socket } from "node:net";
 import { resolveHostAddresses } from "./dns";
 import { isPublicIpAddress } from "./geo";
 
-type TcpAddressConnector = (address: string, port: number, timeoutMs: number) => Promise<boolean>;
+type TcpAddressConnector = (address: string, port: number, timeoutMs: number, signal?: AbortSignal) => Promise<boolean>;
 
 const MAX_PREFLIGHT_ADDRESSES = 8;
 
-function connectTcpAddress(address: string, port: number, timeoutMs: number): Promise<boolean> {
+function connectTcpAddress(address: string, port: number, timeoutMs: number, signal?: AbortSignal): Promise<boolean> {
   return new Promise<boolean>((resolve) => {
     const socket = new Socket();
     let settled = false;
     const finish = (connected: boolean) => {
       if (settled) return;
       settled = true;
+      signal?.removeEventListener("abort", onAbort);
       socket.destroy();
       resolve(connected);
     };
     socket.setTimeout(timeoutMs, () => finish(false));
     socket.once("connect", () => finish(true));
     socket.once("error", () => finish(false));
+    const onAbort = () => finish(false);
+    signal?.addEventListener("abort", onAbort, { once: true });
+    if (signal?.aborted) {
+      finish(false);
+      return;
+    }
     try {
       socket.connect(port, address);
     } catch {
@@ -33,15 +40,20 @@ export async function connectToAnyTcpAddress(
   port: number,
   timeoutMs = 3_000,
   connect: TcpAddressConnector = connectTcpAddress,
-): Promise<boolean> {
-  if (addresses.length === 0) return false;
+): Promise<string | false> {
+  if (addresses.length === 0 || addresses.some((address) => !isPublicIpAddress(address))) return false;
+  const controller = new AbortController();
   const attempts = addresses.slice(0, MAX_PREFLIGHT_ADDRESSES).map(async (address) => {
-    if (await connect(address, port, timeoutMs)) return true;
+    if (await connect(address, port, timeoutMs, controller.signal)) return address;
     throw new Error("TCP connection failed");
   });
   try {
-    return await Promise.any(attempts);
+    const reachableAddress = await Promise.any(attempts);
+    // Close all losing sockets as soon as the first public address succeeds.
+    controller.abort();
+    return reachableAddress;
   } catch {
+    controller.abort();
     return false;
   }
 }
@@ -52,7 +64,7 @@ export async function tcpReachable(
   timeoutMs = 3_000,
   resolve: (host: string) => Promise<string[]> = resolveHostAddresses,
   connect: typeof connectToAnyTcpAddress = connectToAnyTcpAddress,
-): Promise<boolean> {
+): Promise<string | false> {
   try {
     const host = node.address.replace(/^\[|\]$/g, "");
     const addresses = Array.from(new Set(isIP(host) ? [host] : await resolve(host)));

@@ -25,8 +25,33 @@ describe("preflight", () => {
       },
     );
 
-    expect(reachable).toBe(true);
+    expect(reachable).toBe("1.1.1.1");
     expect(tried).toEqual(["2606:4700:4700::1111", "1.1.1.1"]);
+  });
+
+  it("returns the exact public IP that accepted TCP", async () => {
+    const reachable = await connectToAnyTcpAddress(
+      ["2606:4700:4700::1111", "1.1.1.1"],
+      443,
+      500,
+      async (address) => address === "2606:4700:4700::1111",
+    );
+    expect(reachable).toBe("2606:4700:4700::1111");
+  });
+
+  it("cancels losing TCP attempts after the first address succeeds", async () => {
+    let observedSignal: AbortSignal | undefined;
+    const reachable = await connectToAnyTcpAddress(
+      ["1.1.1.1", "1.0.0.1"],
+      443,
+      500,
+      async (address, _port, _timeout, signal) => {
+        observedSignal = signal;
+        return address === "1.1.1.1";
+      },
+    );
+    expect(reachable).toBe("1.1.1.1");
+    expect(observedSignal?.aborted).toBe(true);
   });
 
   it("returns false when every public DNS answer refuses TCP", async () => {
