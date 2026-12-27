@@ -128,6 +128,16 @@ describe("live GitHub Pages verification", () => {
     )).toThrow("counters are inconsistent");
   });
 
+  it("rejects a pool at exactly a 50% Xray pass rate", () => {
+    const data = fixture();
+    expect(() => validateLivePagesPayload(
+      { ...data.status, verificationRate: 0.5, probePassedCount: 5, probeCandidateCount: 10 },
+      data.automatic,
+      data.subscription,
+      now,
+    )).toThrow("counters are inconsistent");
+  });
+
   it("rejects a pool that advertises a weaker verification floor", () => {
     const data = fixture();
     expect(() => validateLivePagesPayload(

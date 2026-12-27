@@ -80,7 +80,7 @@ export type VlessPoolSnapshot = {
   registeredDiagnostics?: RegisteredServerDiagnostic[];
 };
 
-/** A refresh is publishable only when at least 50% of Xray-probed candidates pass. */
+/** A refresh is publishable only when more than 50% of Xray-probed candidates pass. */
 export const MINIMUM_VLESS_VERIFICATION_RATE = 0.5;
 
 export type RefreshVlessPoolOptions = {
@@ -142,7 +142,7 @@ function mergeRegisteredPool(base: VlessPoolSnapshot, registered: RegisteredRefr
     probeCandidateCount,
     probePassedCount,
     verificationRate,
-    qualityGatePassed: probeCandidateCount > 0 && verificationRate >= MINIMUM_VLESS_VERIFICATION_RATE,
+    qualityGatePassed: probeCandidateCount > 0 && verificationRate > MINIMUM_VLESS_VERIFICATION_RATE,
     rotationHour,
     rejectedCount: base.rejectedCount + registered.rejectedCount,
     fastest: servers[0] ?? null,
@@ -620,7 +620,7 @@ export async function refreshVlessPool(
   // Measure the pass rate before maxPublished truncates the list. Otherwise a
   // healthy pool capped at 60 could be incorrectly reported as a low pass rate.
   const verificationRate = eligible.length > 0 ? probePassedCount / eligible.length : 0;
-  const qualityGatePassed = eligible.length > 0 && verificationRate >= MINIMUM_VLESS_VERIFICATION_RATE;
+  const qualityGatePassed = eligible.length > 0 && verificationRate > MINIMUM_VLESS_VERIFICATION_RATE;
   const rejectedCount =
     fetched.reduce((sum, result) => sum + result.rejected.length, 0) +
     Math.max(0, candidates.length - fullyDeduplicated.length) +

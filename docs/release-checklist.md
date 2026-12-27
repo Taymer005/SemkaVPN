@@ -68,7 +68,7 @@ Expected empty-pool behavior: backend health and status return 200; backend auto
 ## Safe public launch conditions
 
 - At least one feed or registered server has separate feed redistribution, public-access, and active-check consent evidence.
-- At least 50% of GeoIP-eligible candidates pass authorized Xray/HTTPS/download checks, with RU/BY filtering, deduplication, and freshness checks applied.
+- More than 50% of GeoIP-eligible candidates pass authorized Xray/HTTPS/download checks, with RU/BY filtering, deduplication, and freshness checks applied.
 - Backend health, persistence, refresh status, API latency logs, and deployment diagnostics are visible without false statuses, or the Pages-only workflow consistently publishes fresh verified artifacts.
 - HTTPS, rate limiting, security headers, bounded feed responses, redirect/SSRF protections, and secret handling are enabled.
 - GitHub Pages artifact validation passes with the correct base path and all static assets present.

@@ -189,7 +189,7 @@ export function createStaticVlessArtifacts(
   // diagnostic data only. Never expose its URIs as a usable public configuration.
   const verificationRate = snapshot.verificationRate ?? 0;
   const qualityGatePassed = !stale && snapshot.qualityGatePassed === true &&
-    verificationRate >= MINIMUM_VLESS_VERIFICATION_RATE;
+    verificationRate > MINIMUM_VLESS_VERIFICATION_RATE;
   const publishable = !stale && qualityGatePassed;
   const autoNode = publishable ? getSemkaVpnAutoNode(snapshot.servers) : null;
   const publicNode = (node: NonNullable<VlessPoolSnapshot["fastest"]>) => ({

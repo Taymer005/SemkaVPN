@@ -139,6 +139,7 @@ export function validateLivePagesPayload(
     typeof minimumVerificationRate !== "number" ||
     !Number.isFinite(minimumVerificationRate) ||
     minimumVerificationRate < MINIMUM_VLESS_VERIFICATION_RATE ||
+    verificationRate <= MINIMUM_VLESS_VERIFICATION_RATE ||
     verificationRate < minimumVerificationRate ||
     typeof probePassedCount !== "number" ||
     !Number.isInteger(probePassedCount) ||

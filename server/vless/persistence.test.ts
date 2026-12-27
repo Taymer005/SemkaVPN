@@ -76,12 +76,13 @@ describe("VLESS pool persistence", () => {
     const capped = {
       ...snapshot,
       probeCandidateCount: 10,
-      probePassedCount: 5,
-      verificationRate: 0.5,
+      probePassedCount: 6,
+      verificationRate: 0.6,
       verifiedCount: 1,
     };
     expect(isValidVlessPoolSnapshot(capped)).toBe(true);
     expect(isValidVlessPoolSnapshot({ ...capped, probePassedCount: 11 })).toBe(false);
+    expect(isValidVlessPoolSnapshot({ ...capped, probePassedCount: 5, verificationRate: 0.5 })).toBe(false);
     expect(isValidVlessPoolSnapshot({ ...capped, probePassedCount: 2, verificationRate: 0.2 })).toBe(false);
   });
 
