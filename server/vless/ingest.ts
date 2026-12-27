@@ -206,31 +206,64 @@ function xrayVlessUris(record: Record<string, unknown>): string[] {
     if (!entry || typeof entry !== "object") return [];
     const outbound = entry as Record<string, unknown>;
     if (outbound.protocol !== "vless") return [];
-    const settings = outbound.settings && typeof outbound.settings === "object" ? outbound.settings as Record<string, unknown> : {};
-    const vnext = Array.isArray(settings.vnext) ? settings.vnext : [];
-    const stream = outbound.streamSettings && typeof outbound.streamSettings === "object" ? outbound.streamSettings as Record<string, unknown> : {};
+    const settings = outbound.settings && typeof outbound.settings === "object"
+      ? outbound.settings as Record<string, unknown>
+      : {};
+    const legacyServers = Array.isArray(settings.vnext) ? settings.vnext : [];
+    // Newer Xray versions use a flat VLESS endpoint in settings. Keep the
+    // legacy vnext/users form for older configs and accept both safely.
+    const servers: unknown[] = legacyServers.length > 0
+      ? legacyServers
+      : typeof settings.address === "string" &&
+          Number.isInteger(settings.port) &&
+          typeof settings.id === "string"
+        ? [{
+            address: settings.address,
+            port: settings.port,
+            users: [{
+              id: settings.id,
+              encryption: settings.encryption,
+              flow: settings.flow,
+            }],
+          }]
+        : [];
+    const stream = outbound.streamSettings && typeof outbound.streamSettings === "object"
+      ? outbound.streamSettings as Record<string, unknown>
+      : {};
     const networkValue = typeof stream.network === "string" ? stream.network : "tcp";
     const network = networkValue === "raw" ? "tcp" : networkValue;
     const securityValue = typeof stream.security === "string" ? stream.security : "none";
     if (!["tcp", "ws", "grpc"].includes(network) || !["none", "tls", "reality"].includes(securityValue)) return [];
     const security = securityValue;
-    const tls = stream.tlsSettings && typeof stream.tlsSettings === "object" ? stream.tlsSettings as Record<string, unknown> : {};
-    const reality = stream.realitySettings && typeof stream.realitySettings === "object" ? stream.realitySettings as Record<string, unknown> : {};
-    const ws = stream.wsSettings && typeof stream.wsSettings === "object" ? stream.wsSettings as Record<string, unknown> : {};
-    const wsHeaders = ws.headers && typeof ws.headers === "object" ? ws.headers as Record<string, unknown> : {};
-    const grpc = stream.grpcSettings && typeof stream.grpcSettings === "object" ? stream.grpcSettings as Record<string, unknown> : {};
+    const tls = stream.tlsSettings && typeof stream.tlsSettings === "object"
+      ? stream.tlsSettings as Record<string, unknown>
+      : {};
+    const reality = stream.realitySettings && typeof stream.realitySettings === "object"
+      ? stream.realitySettings as Record<string, unknown>
+      : {};
+    const ws = stream.wsSettings && typeof stream.wsSettings === "object"
+      ? stream.wsSettings as Record<string, unknown>
+      : {};
+    const wsHeaders = ws.headers && typeof ws.headers === "object"
+      ? ws.headers as Record<string, unknown>
+      : {};
+    const grpc = stream.grpcSettings && typeof stream.grpcSettings === "object"
+      ? stream.grpcSettings as Record<string, unknown>
+      : {};
     const serverName = security === "reality" ? asString(reality.serverName) : asString(tls.serverName);
     const fingerprint = security === "reality" ? asString(reality.fingerprint) : asString(tls.fingerprint);
     const publicKey = asString(reality.publicKey);
     const shortId = asString(reality.shortId);
     const spiderX = asString(reality.spiderX);
-    return vnext.flatMap((entryVnext) => {
-      if (!entryVnext || typeof entryVnext !== "object") return [];
-      const server = entryVnext as Record<string, unknown>;
+    return servers.flatMap((entryServer) => {
+      if (!entryServer || typeof entryServer !== "object") return [];
+      const server = entryServer as Record<string, unknown>;
       const users = Array.isArray(server.users) ? server.users : [];
       return users.flatMap((entryUser) => {
         if (!entryUser || typeof entryUser !== "object") return [];
         const user = entryUser as Record<string, unknown>;
+        const encryption = asString(user.encryption) ?? asString(settings.encryption) ?? "none";
+        if (encryption !== "none") return [];
         const query = new URLSearchParams({ type: network, security, encryption: "none" });
         if (serverName) query.set("sni", serverName);
         if (fingerprint) query.set("fp", fingerprint);
@@ -241,7 +274,8 @@ function xrayVlessUris(record: Record<string, unknown>): string[] {
           const alpn = tls.alpn.filter((value): value is string => typeof value === "string" && value.trim().length > 0);
           if (alpn.length > 0) query.set("alpn", alpn.join(","));
         }
-        if (user.flow === "xtls-rprx-vision") query.set("flow", "xtls-rprx-vision");
+        const flow = asString(user.flow) ?? asString(settings.flow);
+        if (flow) query.set("flow", flow);
         if (network === "ws") {
           if (typeof ws.path === "string") query.set("path", ws.path);
           const host = asString(wsHeaders.Host) ?? asString(wsHeaders.host);
