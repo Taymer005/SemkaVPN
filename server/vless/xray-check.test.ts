@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkVlessWithXray, createXrayConfig, getValidHttpsDownloadUrls, getXrayProbeFailureReason, getXrayStartupFailureReason, parseCompletedSpeedTest } from "./xray-check";
+import { checkVlessWithXray, createXrayConfig, getValidHttpsDownloadUrls, getXrayProbeFailureReason, getXrayStartupFailureReason, parseCompletedSpeedTest, summarizeHttpsProbeObservations } from "./xray-check";
 import type { VlessNode } from "./link";
 
 const node = {
@@ -159,6 +159,62 @@ describe("Xray speed-test result validation", () => {
     expect(parseCompletedSpeedTest("900000 499999 200", { code: 0, signal: null })).toBeNull();
     expect(parseCompletedSpeedTest("900000 500000 206", { code: 0, signal: null })).toBeNull();
     expect(parseCompletedSpeedTest("0 0 000", { code: 0, signal: null })).toBeNull();
+  });
+});
+
+describe("Xray HTTPS probe redundancy", () => {
+  it("accepts a node when one independent HTTPS destination succeeds", () => {
+    const result = summarizeHttpsProbeObservations([
+      {
+        probeUrl: "https://www.gstatic.com/generate_204",
+        latencyMs: null,
+        failureReason: "HTTPS probe timed out through Xray",
+      },
+      {
+        probeUrl: "https://cp.cloudflare.com/generate_204",
+        latencyMs: 84,
+      },
+    ]);
+
+    expect(result).toEqual({
+      verified: true,
+      probeUrl: "https://cp.cloudflare.com/generate_204",
+      latencyMs: 84,
+    });
+  });
+
+  it("rejects a node only when every independent HTTPS destination fails", () => {
+    const result = summarizeHttpsProbeObservations([
+      {
+        probeUrl: "https://www.gstatic.com/generate_204",
+        latencyMs: null,
+        failureReason: "HTTPS probe timed out through Xray",
+      },
+      {
+        probeUrl: "https://cp.cloudflare.com/generate_204",
+        latencyMs: null,
+        failureReason: "HTTPS destination TLS/certificate handshake failed through Xray",
+      },
+    ]);
+
+    expect(result).toEqual({
+      verified: false,
+      probeUrl: "https://www.gstatic.com/generate_204",
+      reason: "HTTPS probe timed out through Xray",
+    });
+  });
+
+  it("does not accept invalid latency values as successful probes", () => {
+    const result = summarizeHttpsProbeObservations([
+      { probeUrl: "https://probe-one.example/204", latencyMs: Number.NaN },
+      {
+        probeUrl: "https://probe-two.example/204",
+        latencyMs: null,
+        failureReason: "HTTPS probe failed through Xray; the node is not marked working",
+      },
+    ]);
+
+    expect(result.verified).toBe(false);
   });
 });
 
