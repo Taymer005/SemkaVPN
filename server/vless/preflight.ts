@@ -27,7 +27,7 @@ function connectTcpAddress(address: string, port: number, timeoutMs: number): Pr
   });
 }
 
-/** Try every public DNS answer concurrently and accept the host if any address accepts TCP. */
+/** Try up to eight public DNS answers concurrently; one reachable address is enough. */
 export async function connectToAnyTcpAddress(
   addresses: readonly string[],
   port: number,
