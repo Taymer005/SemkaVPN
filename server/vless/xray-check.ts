@@ -29,6 +29,39 @@ export type XrayCheckOptions = {
   minSpeedKbps?: number;
 };
 
+export type HttpsProbeObservation = {
+  probeUrl: string;
+  latencyMs: number | null;
+  failureReason?: string;
+};
+
+/** One successful HTTPS 204 destination is sufficient to prove the VLESS tunnel carries HTTPS traffic. */
+export function summarizeHttpsProbeObservations(
+  observations: readonly HttpsProbeObservation[],
+):
+  | { verified: true; probeUrl: string; latencyMs: number }
+  | { verified: false; probeUrl: string; reason: string } {
+  const successful = observations.find((observation) =>
+    typeof observation.latencyMs === "number" &&
+    Number.isFinite(observation.latencyMs) &&
+    observation.latencyMs >= 0
+  );
+  if (successful && successful.latencyMs !== null) {
+    return {
+      verified: true,
+      probeUrl: successful.probeUrl,
+      latencyMs: successful.latencyMs,
+    };
+  }
+
+  const firstFailure = observations.find((observation) => observation.failureReason?.trim());
+  return {
+    verified: false,
+    probeUrl: observations[0]?.probeUrl ?? "",
+    reason: firstFailure?.failureReason ?? "No HTTPS probe target completed successfully through Xray",
+  };
+}
+
 /** Tried in order, so that one test host refusing a shared proxy IP does not reject the node. */
 export const DEFAULT_SPEED_TEST_URL = "https://speed.cloudflare.com/__down?bytes=500000 https://proof.ovh.net/files/1Mb.dat";
 const MIN_SPEED_SAMPLE_BYTES = 500_000;
@@ -367,10 +400,12 @@ export async function checkVlessWithXray(node: VlessNode, options: XrayCheckOpti
     });
     if (xray.exitCode !== null) return { status: "failed", reason: getXrayStartupFailureReason(xrayStderr), probeUrl };
     await waitForTcpPort(socksPort, timeoutMs);
-    const probeLatencies: number[] = [];
+    // Independent HTTPS destinations are fallback witnesses, not cumulative requirements.
+    // A valid 204 response from any one destination proves end-to-end tunnel traffic.
+    const probeObservations: HttpsProbeObservation[] = [];
     const retries = Math.min(2, Math.max(0, Math.floor(options.retries ?? 1)));
     for (const targetUrl of probeUrls) {
-      let completed = false;
+      let successfulLatencyMs: number | null = null;
       let lastFailure = "HTTPS probe failed through Xray; the node is not marked working";
       for (let attempt = 0; attempt <= retries; attempt += 1) {
         let responseStatus = "";
@@ -411,20 +446,29 @@ export async function checkVlessWithXray(node: VlessNode, options: XrayCheckOpti
           lastFailure = "HTTPS probe returned an unexpected HTTP status through Xray";
           continue;
         }
-        probeLatencies.push(Date.now() - startedAt);
-        completed = true;
+        successfulLatencyMs = Date.now() - startedAt;
         break;
       }
-      if (!completed) return { status: "failed", reason: lastFailure, probeUrl: targetUrl };
+
+      if (successfulLatencyMs !== null) {
+        probeObservations.push({ probeUrl: targetUrl, latencyMs: successfulLatencyMs });
+        break;
+      }
+      probeObservations.push({ probeUrl: targetUrl, latencyMs: null, failureReason: lastFailure });
     }
 
-    const latencyMs = Math.round(probeLatencies.reduce((sum, latency) => sum + latency, 0) / probeLatencies.length);
+    const probeSummary = summarizeHttpsProbeObservations(probeObservations);
+    if (!probeSummary.verified) {
+      return { status: "failed", reason: probeSummary.reason, probeUrl: probeSummary.probeUrl };
+    }
+    const latencyMs = probeSummary.latencyMs;
+    const verifiedProbeUrl = probeSummary.probeUrl;
 
     let speedKbps: number | undefined;
     const speedTestUrl = options.speedTestUrl?.trim() ?? "";
     const speedTestUrls = getValidHttpsDownloadUrls(speedTestUrl);
     if (options.minSpeedKbps !== undefined && options.minSpeedKbps > 0 && speedTestUrls.length === 0) {
-      return { status: "failed", reason: "A full HTTPS download is required but no valid public download-test URL is configured", probeUrl };
+      return { status: "failed", reason: "A full HTTPS download is required but no valid public download-test URL is configured", probeUrl: verifiedProbeUrl };
     }
     for (const testUrl of speedTestUrls) {
       // If one test host is slow but still completes, try the next independent
@@ -451,12 +495,12 @@ export async function checkVlessWithXray(node: VlessNode, options: XrayCheckOpti
       }
     }
     if (options.minSpeedKbps !== undefined && options.minSpeedKbps > 0 && (speedKbps ?? 0) < options.minSpeedKbps) {
-      return { status: "failed", reason: "Download through the node failed or was too slow", probeUrl };
+      return { status: "failed", reason: "Download through the node failed or was too slow", probeUrl: verifiedProbeUrl };
     }
     return {
       status: "verified",
-      reason: `All ${probeUrls.length} independent HTTPS 204 probes completed through the Xray VLESS outbound`,
-      probeUrl,
+      reason: "At least one independent HTTPS 204 probe completed through the Xray VLESS outbound",
+      probeUrl: verifiedProbeUrl,
       latencyMs,
       ...(speedKbps !== undefined ? { speedKbps } : {}),
     };
