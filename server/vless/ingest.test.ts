@@ -229,6 +229,69 @@ describe("VLESS source ingestion", () => {
     });
   });
 
+  it("parses modern flat Xray JSON VLESS outbounds", () => {
+    const payload = JSON.stringify({
+      outbounds: [{
+        protocol: "vless",
+        tag: "Modern Xray REALITY",
+        settings: {
+          address: "flat-xray.example.com",
+          port: 443,
+          id: "55555555-5555-4555-8555-555555555555",
+          encryption: "none",
+          flow: "xtls-rprx-vision",
+        },
+        streamSettings: {
+          network: "raw",
+          security: "reality",
+          realitySettings: {
+            serverName: "front.example.com",
+            fingerprint: "firefox",
+            publicKey: "public-key",
+            shortId: "abcd",
+            spiderX: "/edge",
+          },
+        },
+      }],
+    });
+    const result = parseVlessPayload(payload, source);
+    expect(result.nodes).toHaveLength(1);
+    expect(result.nodes[0]).toMatchObject({
+      address: "flat-xray.example.com",
+      port: 443,
+      uuid: "55555555-5555-4555-8555-555555555555",
+      network: "tcp",
+      security: "reality",
+      tlsServerName: "front.example.com",
+      fingerprint: "firefox",
+      publicKey: "public-key",
+      shortId: "abcd",
+      spiderX: "/edge",
+      flow: "xtls-rprx-vision",
+    });
+  });
+
+  it("rejects modern flat Xray VLESS outbounds with unsupported encryption", () => {
+    const payload = JSON.stringify({
+      outbounds: [{
+        protocol: "vless",
+        settings: {
+          address: "flat-xray.example.com",
+          port: 443,
+          id: "55555555-5555-4555-8555-555555555555",
+          encryption: "unsupported",
+        },
+        streamSettings: {
+          network: "tcp",
+          security: "tls",
+          tlsSettings: { serverName: "flat-xray.example.com" },
+        },
+      }],
+    });
+    const result = parseVlessPayload(payload, source);
+    expect(result.nodes).toHaveLength(0);
+  });
+
   it("parses native Xray JSON vnext VLESS outbounds", () => {
     const payload = JSON.stringify({
       outbounds: [{
