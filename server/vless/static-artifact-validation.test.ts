@@ -1,4 +1,4 @@
-import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -81,5 +81,15 @@ describe("static artifact subscription validation", () => {
   it("rejects a subscription whose first link is not the fastest node", async () => {
     await writeArtifacts(buildVlessLink({ ...node, address: "9.9.9.9", label: "SemkaVPN - Auto" }));
     expect(() => validateStaticArtifacts(output, "/SemkaVPN/")).toThrow("Fastest VLESS URI");
+  });
+
+  it("rejects private REALITY fields in public status", async () => {
+    await writeArtifacts();
+    const statusPath = join(output, "api", "vless", "status.json");
+    const status = JSON.parse(await readFile(statusPath, "utf8")) as Record<string, unknown>;
+    status.servers = [{ ...node, spiderX: "/private" }];
+    await writeFile(statusPath, JSON.stringify(status), "utf8");
+
+    expect(() => validateStaticArtifacts(output, "/SemkaVPN/")).toThrow("private VLESS configuration fields");
   });
 });

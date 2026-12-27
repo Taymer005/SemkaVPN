@@ -34,7 +34,7 @@ The admin list and public status do not reveal UUIDs or Reality secrets. Do not 
 
 The repository can publish a static dashboard and subscription without running a permanent backend. After the PR is merged and GitHub Pages is enabled with **Settings → Pages → GitHub Actions**, configure these optional repository Actions secrets:
 
-- **SEMKAVPN_VLESS_SOURCES_JSON** — approved HTTPS feeds, each with separate feed redistribution and server-operator public-access evidence.
+- **SEMKAVPN_VLESS_SOURCES_JSON** — approved HTTPS feeds, each with separate feed-redistribution, server-operator public-access, and active-check consent evidence.
 - **SEMKAVPN_VLESS_REGISTRY_JSON** — the JSON contents of the approved registry state file, for own/volunteer servers.
 
 The Pages workflow copies the registry secret to a runner-temporary file with mode 0600, performs the authorized checks, builds the fastest-first public subscription, validates the static output, and deletes the temporary registry file. The registry JSON itself is not copied into the public Pages artifact. Only nodes that pass checks are emitted into the public subscription.

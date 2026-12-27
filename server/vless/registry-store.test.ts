@@ -64,7 +64,9 @@ describe("VLESS registry persistence", () => {
     const store = createVlessRegistryStore(path);
     await store.update((state) => ({ ...state, servers: [server] }));
     expect((await store.load()).servers).toEqual([server]);
-    expect((await stat(path)).mode & 0o777).toBe(0o600);
+    if (process.platform !== "win32") {
+      expect((await stat(path)).mode & 0o777).toBe(0o600);
+    }
     const summary = toRegisteredVlessServerSummary(server);
     expect(JSON.stringify(summary)).not.toContain(server.node.uuid);
     expect(JSON.stringify(summary)).not.toContain("publicKey");

@@ -97,6 +97,7 @@ type VlessSourceDiagnostic = {
 
 type VlessPoolStatus = {
   checkedAt: string | null;
+  snapshotAgeMs?: number | null;
   lastSuccessfulRefreshAt?: string | null;
   lastKnownSnapshotAgeMs?: number | null;
   lastKnownVerifiedCount?: number;
@@ -168,6 +169,21 @@ function formatNextRefresh(value: string | null, now: number): string {
     timeZone: "UTC", hour: "2-digit", minute: "2-digit",
   });
   return `${at} UTC · in ${minutes}m ${String(seconds).padStart(2, "0")}s`;
+}
+
+function describePoolError(code: string | null, stale: boolean): string | null {
+  if (code === "verification_quality_gate_failed") {
+    return "No server met the minimum real Xray verification threshold. The subscription is empty.";
+  }
+  if (code === "previous_pool_retention_gate_failed") {
+    return "The latest refresh fell below the safe pool-retention threshold. No servers are being served.";
+  }
+  if (code === "refresh_failed") {
+    return "The latest pool refresh failed. No current subscription is available.";
+  }
+  if (stale) return "The latest pool snapshot is not current, so no servers are available.";
+  if (code) return "The pool reported a refresh issue.";
+  return null;
 }
 
 function StatusPill({ children, tone = "muted" }: { children: React.ReactNode; tone?: "muted" | "amber" | "green" }) {
@@ -250,12 +266,44 @@ export default function Home() {
         const ageMs = Date.now() - checkedAt;
         const stale = status.stale || !Number.isFinite(checkedAt) || ageMs < 0 || ageMs > 90 * 60_000;
         const safeStatus = stale
-          ? { ...status, stale: true, candidateCount: 0, linksFound: 0, parsedCount: 0, duplicateCount: 0, parseRejectedCount: 0, parseRejectionReasons: {}, geolocatedCount: 0, verifiedCount: 0, fastest: null, servers: [] }
+          ? {
+              ...status,
+              stale: true,
+              snapshotAgeMs: Number.isFinite(ageMs) && ageMs >= 0 ? ageMs : null,
+              lastAttemptStartedAt: null,
+              nextRefreshAt: null,
+              refreshInProgress: false,
+              consecutiveFailures: 0,
+              lastRefreshDurationMs: 0,
+              sourceDiagnostics: [],
+              sourceCount: 0,
+              enabledSourceCount: 0,
+              fetchedSourceCount: 0,
+              candidateCount: 0,
+              linksFound: 0,
+              parsedCount: 0,
+              duplicateCount: 0,
+              parseRejectedCount: 0,
+              parseRejectionReasons: {},
+              geolocatedCount: 0,
+              probeCandidateCount: 0,
+              probePassedCount: 0,
+              verificationRate: 0,
+              qualityGatePassed: false,
+              verifiedCount: 0,
+              rejectedCount: 0,
+              registeredServerCount: 0,
+              registeredCandidateCount: 0,
+              registeredVerifiedCount: 0,
+              registeredDiagnostics: [],
+              fastest: null,
+              servers: [],
+            }
           : status;
         if (cancelled) return;
         setPoolStatus(safeStatus);
         setAutoServer(!stale && status.verifiedCount > 0 && automaticIsCurrent ? automatic : null);
-        setPoolError(safeStatus.lastError ?? (stale ? "The latest pool snapshot is older than 90 minutes; no servers are available." : null));
+        setPoolError(describePoolError(status.lastError, stale));
       } catch (error) {
         if (cancelled) return;
         setPoolStatus(null);
@@ -362,7 +410,7 @@ export default function Home() {
 
           <section className="hero-grid">
             <div className="status-hero"><div className="orbit orbit-one" /><div className="orbit orbit-two" /><div className="hero-top"><div><StatusPill tone={autoServer ? "green" : "amber"}>{autoServer ? "Fastest server selected" : poolLoading ? "Checking VLESS pool" : "No verified servers"}</StatusPill><h2>{autoServer ? "Fastest node ready" : poolLoading ? "Checking server pool" : "No verified server available"}</h2><p>{autoServer ? `${autoServer.server.label} · ${autoServer.server.country} · ${autoServer.server.latencyMs} ms` : poolError ?? "No server has passed the real VLESS tunnel check yet."}</p></div><div className="signal-orb"><Signal size={25} /></div></div><div className="hero-divider" /><div className="hero-meta"><div><span>Fastest server</span><strong>{autoServer?.server.label ?? "—"}</strong></div><div><span>Last pool refresh</span><strong>{lastRefreshText}</strong></div><div><span>Protocol</span><strong>VLESS <small>only</small></strong></div></div><button className="primary-button" disabled={!autoServer} onClick={openFastest}><Zap size={16} fill="currentColor" /> Open fastest in HAPP <ArrowUpRight size={15} /></button></div>
-            <div className="side-stack"><div className="metric-card"><div className="card-label"><span>Passed Xray checks</span><span className="label-icon"><Globe2 size={15} /></span></div><div className="metric-value">{poolStatus?.probePassedCount ?? poolStatus?.verifiedCount ?? 0} <small>/ {poolStatus?.probeCandidateCount ?? poolStatus?.geolocatedCount ?? poolStatus?.candidateCount ?? 0}</small></div><p className="metric-note"><CircleAlert size={14} /> {poolStatus?.geolocatedCount ?? 0} passed geo filter{poolStatus?.verificationRate !== undefined ? ` · ${Math.round(poolStatus.verificationRate * 100)}% pass rate (min ${Math.round((poolStatus.minimumVerificationRate ?? 0.3) * 100)}%)` : ""}{poolStatus?.registeredServerCount ? ` · ${poolStatus.registeredVerifiedCount ?? 0} registered verified` : ""}</p></div><div className="metric-card"><div className="card-label"><span>Auto-selection</span><span className="label-icon"><Clock3 size={15} /></span></div><div className="metric-value metric-text">60 <small>min interval</small></div><p className="metric-note"><span className="mini-dot amber" /> Updates after every completed refresh</p></div></div>
+            <div className="side-stack"><div className="metric-card"><div className="card-label"><span>Passed Xray checks</span><span className="label-icon"><Globe2 size={15} /></span></div><div className="metric-value">{poolStatus?.probePassedCount ?? poolStatus?.verifiedCount ?? 0} <small>/ {poolStatus?.probeCandidateCount ?? poolStatus?.geolocatedCount ?? poolStatus?.candidateCount ?? 0}</small></div><p className="metric-note"><CircleAlert size={14} /> {poolStatus?.geolocatedCount ?? 0} passed geo filter{poolStatus?.verificationRate !== undefined ? ` · ${Math.round(poolStatus.verificationRate * 100)}% pass rate; must exceed ${Math.round((poolStatus.minimumVerificationRate ?? 0.5) * 100)}%` : ""}{poolStatus?.registeredServerCount ? ` · ${poolStatus.registeredVerifiedCount ?? 0} registered verified` : ""}</p></div><div className="metric-card"><div className="card-label"><span>Auto-selection</span><span className="label-icon"><Clock3 size={15} /></span></div><div className="metric-value metric-text">60 <small>min interval</small></div><p className="metric-note"><span className="mini-dot amber" /> Updates after every completed refresh</p></div></div>
           </section>
 
           <section className="activity-card" style={{ marginTop: 20 }}>

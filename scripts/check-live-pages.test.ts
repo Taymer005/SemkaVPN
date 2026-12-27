@@ -34,7 +34,7 @@ function fixture() {
     lastError: null,
     qualityGatePassed: true,
     verificationRate: 0.8,
-    minimumVerificationRate: 0.3,
+    minimumVerificationRate: 0.5,
     probePassedCount: 8,
     probeCandidateCount: 10,
     verifiedCount: 1,
@@ -65,6 +65,7 @@ describe("live GitHub Pages verification", () => {
     const data = fixture();
     expect(validateLivePagesPayload(data.status, data.automatic, data.subscription, now)).toEqual({
       checkedAt: "2026-12-26T19:55:00.000Z",
+      availability: "ready",
       verifiedCount: 1,
       probePassedCount: 8,
       probeCandidateCount: 10,
@@ -78,13 +79,33 @@ describe("live GitHub Pages verification", () => {
       data.automatic,
       data.subscription,
       now,
-    )).toThrow("stale");
+    )).toThrow("empty, redacted subscription");
     expect(() => validateLivePagesPayload(
       { ...data.status, checkedAt: "2026-12-26T18:00:00.000Z" },
       data.automatic,
       data.subscription,
       now,
     )).toThrow("older than 90 minutes");
+  });
+
+  it("accepts a fresh fail-closed publication with no subscription credentials", () => {
+    const checkedAt = "2026-12-26T19:55:00.000Z";
+    const status = {
+      checkedAt,
+      stale: true,
+      lastError: "verification_quality_gate_failed",
+      qualityGatePassed: false,
+      verifiedCount: 0,
+      fastest: null,
+      servers: [],
+    };
+    expect(validateLivePagesPayload(status, null, "", now)).toEqual({
+      checkedAt,
+      availability: "unavailable",
+      verifiedCount: 0,
+      probePassedCount: 0,
+      probeCandidateCount: 0,
+    });
   });
 
   it("rejects a pool that failed the Xray verification quality gate", () => {
@@ -101,6 +122,26 @@ describe("live GitHub Pages verification", () => {
     const data = fixture();
     expect(() => validateLivePagesPayload(
       { ...data.status, probePassedCount: 11 },
+      data.automatic,
+      data.subscription,
+      now,
+    )).toThrow("counters are inconsistent");
+  });
+
+  it("rejects a pool at exactly a 50% Xray pass rate", () => {
+    const data = fixture();
+    expect(() => validateLivePagesPayload(
+      { ...data.status, verificationRate: 0.5, probePassedCount: 5, probeCandidateCount: 10 },
+      data.automatic,
+      data.subscription,
+      now,
+    )).toThrow("counters are inconsistent");
+  });
+
+  it("rejects a pool that advertises a weaker verification floor", () => {
+    const data = fixture();
+    expect(() => validateLivePagesPayload(
+      { ...data.status, minimumVerificationRate: 0.3 },
       data.automatic,
       data.subscription,
       now,
@@ -137,7 +178,17 @@ describe("live GitHub Pages verification", () => {
       servers: [{ ...data.status.servers[0], uuid: baseNode.uuid }],
     };
     expect(() => validateLivePagesPayload(leaked, data.automatic, data.subscription, now))
-      .toThrow("leaks private");
+      .toThrow("private VLESS configuration field");
+  });
+
+  it("rejects Reality parameters in otherwise public server metadata", () => {
+    const data = fixture();
+    const leaked = {
+      ...data.status,
+      servers: [{ ...data.status.servers[0], spiderX: "/secret" }],
+    };
+    expect(() => validateLivePagesPayload(leaked, data.automatic, data.subscription, now))
+      .toThrow("private VLESS configuration field");
   });
 
   it("rejects a subscription without HAPP profile directives", () => {

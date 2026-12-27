@@ -99,7 +99,7 @@ export function isValidVlessPoolSnapshot(value: unknown): value is VlessPoolSnap
     const measuredRate = probeCandidateCount > 0 ? probePassedCount / probeCandidateCount : 0;
     if (Math.abs(verificationRate - measuredRate) > 0.000001) return false;
     if (value.qualityGatePassed === true &&
-        (probeCandidateCount === 0 || probePassedCount === 0 || measuredRate < MINIMUM_VLESS_VERIFICATION_RATE)) return false;
+        (probeCandidateCount === 0 || probePassedCount === 0 || measuredRate <= MINIMUM_VLESS_VERIFICATION_RATE)) return false;
   }
   if (value.registeredDiagnostics !== undefined &&
       (!Array.isArray(value.registeredDiagnostics) || !value.registeredDiagnostics.every(isRegisteredDiagnostic))) return false;

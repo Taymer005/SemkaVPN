@@ -6,11 +6,11 @@ import { readLimitedResponseText } from "./response";
 import { fetchSafeHttps } from "./safe-fetch";
 
 /**
- * Public repositories are discovery candidates, not proof of redistribution rights.
- * Keep them disabled until the owner explicitly authorizes republishing their
- * generated endpoint data, not merely reuse of their source code.
+ * Public repositories are discovery candidates, not proof of endpoint rights.
+ * Publisher instructions to import a feed do not grant server-operator consent
+ * for SemkaVPN to republish credentials or actively probe the endpoints.
  */
-export const researchedSources: readonly VlessSource[] = [
+export const researchedSources: readonly VlessSource[] = ([
   {
     id: "tiagorrg-vless-checker",
     url: "https://tiagorrg.github.io/vless-checker/keys.json",
@@ -269,7 +269,7 @@ export const researchedSources: readonly VlessSource[] = [
     deniedRegions: ["RU", "BY"],
     requireTlsOrReality: true,
   },
-];
+] as const).map((source) => ({ ...source, activeCheckGranted: false }));
 
 export type SourceFetchResult = IngestResult & { fetched: boolean; reason?: string };
 
@@ -282,9 +282,11 @@ type ConfiguredSource = {
   url: string;
   permissionGranted: true;
   publicAccessGranted: true;
+  activeCheckGranted: true;
   publicAccessBasis: "operator-consent";
   rightsEvidenceUrl: string;
   publicAccessEvidenceUrl: string;
+  activeCheckEvidenceUrl: string;
   attribution: string;
   minRefreshMinutes?: number;
 };
@@ -322,10 +324,9 @@ const MAX_SOURCE_BYTES = 5_000_000;
 
 /**
  * Additional feeds are operator-configured in SEMKAVPN_VLESS_SOURCES_JSON.
- * permissionGranted records feed-owner redistribution permission.
- * publicAccessGranted records an auditable public-use basis. Built-in feeds may rely on
- * explicit publisher instructions for public-share links; custom feeds must supply
- * separate server-operator evidence and receive publicAccessBasis=operator-consent.
+ * Feed publication, public end-user access, and active checks are independent
+ * permissions. Custom feeds require HTTPS evidence for each permission; a
+ * publisher's public import instructions do not stand in for operator consent.
  */
 export function getConfiguredVlessSources(
   raw = process.env.SEMKAVPN_VLESS_SOURCES_JSON,
@@ -352,6 +353,9 @@ export function getConfiguredVlessSources(
       if (source.publicAccessGranted !== true) {
         throw new Error(`VLESS source ${index + 1} has no explicit public end-user access authorization from its server operator`);
       }
+      if (source.activeCheckGranted !== true) {
+        throw new Error(`VLESS source ${index + 1} has no explicit server-operator authorization for active checks`);
+      }
       if (typeof source.id !== "string" || !/^[a-z0-9][a-z0-9._-]{1,63}$/i.test(source.id)) {
         throw new Error(`VLESS source ${index + 1} has an invalid id`);
       }
@@ -364,6 +368,9 @@ export function getConfiguredVlessSources(
       if (!isHttpsUrl(source.publicAccessEvidenceUrl)) {
         throw new Error(`VLESS source ${source.id} must include an HTTPS server-operator public-access evidence URL`);
       }
+      if (!isHttpsUrl(source.activeCheckEvidenceUrl)) {
+        throw new Error(`VLESS source ${source.id} must include an HTTPS server-operator active-check evidence URL`);
+      }
       if (typeof source.attribution !== "string" || source.attribution.trim().length < 3 || source.attribution.length > 300) {
         throw new Error(`VLESS source ${source.id} must include a short attribution`);
       }
@@ -375,9 +382,11 @@ export function getConfiguredVlessSources(
         url: source.url,
         permissionGranted: true,
         publicAccessGranted: true,
+        activeCheckGranted: true,
         publicAccessBasis: "operator-consent",
         rightsEvidenceUrl: source.rightsEvidenceUrl,
         publicAccessEvidenceUrl: source.publicAccessEvidenceUrl,
+        activeCheckEvidenceUrl: source.activeCheckEvidenceUrl,
         attribution: source.attribution.trim(),
         ...(typeof source.minRefreshMinutes === "number" ? { minRefreshMinutes: source.minRefreshMinutes } : {}),
       });
@@ -420,6 +429,20 @@ export async function fetchApprovedVlessSource(
       nodes: [],
       rejected: [{ sourceId: source.id, reason: "Public end-user access is not authorized by the server operator" }],
       reason: "disabled until public access permission is documented",
+    };
+  }
+  if (
+    source.activeCheckGranted !== true ||
+    source.publicAccessBasis !== "operator-consent" ||
+    !isHttpsUrl(source.rightsEvidenceUrl) ||
+    !isHttpsUrl(source.publicAccessEvidenceUrl) ||
+    !isHttpsUrl(source.activeCheckEvidenceUrl)
+  ) {
+    return {
+      fetched: false,
+      nodes: [],
+      rejected: [{ sourceId: source.id, reason: "Server-operator consent for public access and active checks is not documented" }],
+      reason: "disabled until feed redistribution, public access, and active-check consent are documented",
     };
   }
   let feedUrl: URL;

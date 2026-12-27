@@ -75,6 +75,16 @@ export type StaticVlessArtifacts = {
 };
 
 const MAX_POOL_AGE_MS = 90 * 60_000;
+const PUBLIC_REFRESH_ERROR_CODES = new Set([
+  "refresh_failed",
+  "verification_quality_gate_failed",
+  "previous_pool_retention_gate_failed",
+]);
+
+function safePublicRefreshError(error: string | null): string | null {
+  if (!error) return null;
+  return PUBLIC_REFRESH_ERROR_CODES.has(error) ? error : "refresh_failed";
+}
 
 /** The new pool must retain at least this share of a fresh previous publication. */
 export const MINIMUM_PREVIOUS_POOL_RETENTION_RATIO = 0.75;
@@ -88,10 +98,8 @@ function asRecord(value: unknown): Record<string, unknown> | null {
 /** Count a previous pool only when its public status is fresh and internally usable. */
 export function getFreshPreviousPoolCount(
   statusValue: unknown,
-  subscriptionCount: number,
   generatedAt = new Date(),
 ): number {
-  if (!Number.isInteger(subscriptionCount) || subscriptionCount <= 0) return 0;
   const status = asRecord(statusValue);
   if (!status || status.stale !== false || typeof status.checkedAt !== "string") return 0;
   const checkedAt = Date.parse(status.checkedAt);
@@ -101,13 +109,15 @@ export function getFreshPreviousPoolCount(
     typeof status.verifiedCount !== "number" ||
     !Number.isInteger(status.verifiedCount) ||
     status.verifiedCount < 0 ||
-    !Array.isArray(status.servers)
+    !Array.isArray(status.servers) ||
+    status.qualityGatePassed !== true ||
+    status.lastError !== null
   ) return 0;
-  return Math.min(subscriptionCount, status.verifiedCount, status.servers.length);
+  return Math.min(status.verifiedCount, status.servers.length);
 }
 
 export type PreviousPoolRetentionDecision = {
-  preservePrevious: boolean;
+  shouldBlockReplacement: boolean;
   previousVerifiedCount: number;
   currentVerifiedCount: number;
   minimumAcceptableCount: number;
@@ -134,7 +144,7 @@ export function evaluatePreviousPoolRetention(
     : MINIMUM_PREVIOUS_POOL_RETENTION_RATIO;
   const minimumAcceptableCount = previous > 0 ? Math.max(1, Math.ceil(previous * ratio)) : 0;
   return {
-    preservePrevious: previous > 0 && current < minimumAcceptableCount,
+    shouldBlockReplacement: previous > 0 && current < minimumAcceptableCount,
     previousVerifiedCount: previous,
     currentVerifiedCount: current,
     minimumAcceptableCount,
@@ -165,9 +175,10 @@ export function createStaticVlessArtifacts(
   intervalMinutes = 60,
   lastError: string | null = null,
 ): StaticVlessArtifacts {
+  const safeLastError = safePublicRefreshError(lastError);
   const checkedAtMs = Date.parse(snapshot.checkedAt);
   const ageMs = generatedAt.getTime() - checkedAtMs;
-  const stale = Boolean(lastError) ||
+  const stale = Boolean(safeLastError) ||
     !snapshot.checkedAt ||
     !Number.isFinite(checkedAtMs) ||
     ageMs < 0 ||
@@ -178,7 +189,7 @@ export function createStaticVlessArtifacts(
   // diagnostic data only. Never expose its URIs as a usable public configuration.
   const verificationRate = snapshot.verificationRate ?? 0;
   const qualityGatePassed = !stale && snapshot.qualityGatePassed === true &&
-    verificationRate >= MINIMUM_VLESS_VERIFICATION_RATE;
+    verificationRate > MINIMUM_VLESS_VERIFICATION_RATE;
   const publishable = !stale && qualityGatePassed;
   const autoNode = publishable ? getSemkaVpnAutoNode(snapshot.servers) : null;
   const publicNode = (node: NonNullable<VlessPoolSnapshot["fastest"]>) => ({
@@ -198,7 +209,7 @@ export function createStaticVlessArtifacts(
       lastAttemptStartedAt: snapshot.checkedAt,
       nextRefreshAt: new Date(generatedAt.getTime() + intervalMinutes * 60_000).toISOString(),
       refreshInProgress: false,
-      consecutiveFailures: lastError ? 1 : 0,
+      consecutiveFailures: safeLastError ? 1 : 0,
       lastRefreshDurationMs: snapshot.durationMs,
       sourceDiagnostics: snapshot.sourceDiagnostics.map((diagnostic) => ({
         ...diagnostic,
@@ -232,7 +243,7 @@ export function createStaticVlessArtifacts(
       registeredVerifiedCount: publishable ? snapshot.registeredVerifiedCount ?? 0 : 0,
       lastKnownRegisteredVerifiedCount: snapshot.registeredVerifiedCount ?? 0,
       registeredDiagnostics: snapshot.registeredDiagnostics ?? [],
-      lastError,
+      lastError: safeLastError,
       fastest: autoNode ? publicNode(autoNode) : null,
       servers: publishable ? renameVlessServersByCountry(snapshot.servers).map((node) => ({
         ...publicNode(node),

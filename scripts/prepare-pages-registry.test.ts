@@ -24,7 +24,9 @@ describe("Pages registry preparation", () => {
 
     expect(await writePagesRegistryFile(raw, target)).toBe(0);
     expect(JSON.parse(await readFile(target, "utf8"))).toEqual(createEmptyVlessRegistryState());
-    expect((await stat(target)).mode & 0o777).toBe(0o600);
+    if (process.platform !== "win32") {
+      expect((await stat(target)).mode & 0o777).toBe(0o600);
+    }
   });
 
   it("rejects malformed JSON without creating a file", async () => {

@@ -2,7 +2,7 @@
 
 ## Current release boundary
 
-The repository can build, test, smoke-test and publish static artifacts. Five built-in public-share VLESS feeds are configured. The latest CI sample verified 233 nodes through GeoIP and real Xray HTTPS probes, but those results are not a production deployment. A production backend is not deployed, GitHub Pages is not enabled, and real HAPP client import/refresh is unverified. Do not announce a public launch until every owner action below is complete.
+The repository can build, test, smoke-test and publish static artifacts. GitHub Pages is enabled, but the live artifact's freshness and pool must be checked at release time. Built-in third-party feeds are disabled until server-operator consent is documented. CI Xray checks do not prove an HAPP/iPhone connection. Do not announce a public launch until every owner action below is complete.
 
 ## Environment variables
 
@@ -12,7 +12,7 @@ The repository can build, test, smoke-test and publish static artifacts. Five bu
 - PORT=3000
 - HOST=0.0.0.0 — optional bind address; use 127.0.0.1 only for loopback smoke tests.
 - SEMKAVPN_VLESS_REFRESH_MINUTES=60
-- SEMKAVPN_VLESS_SOURCES_JSON — deployment secret containing only approved feed definitions. Every entry needs id, HTTPS url, permissionGranted: true, publicAccessGranted: true, separate HTTPS rightsEvidenceUrl and publicAccessEvidenceUrl, and attribution.
+- SEMKAVPN_VLESS_SOURCES_JSON — deployment secret containing only approved feed definitions. Every entry needs id, HTTPS url, permissionGranted: true, publicAccessGranted: true, activeCheckGranted: true, separate HTTPS rightsEvidenceUrl, publicAccessEvidenceUrl, activeCheckEvidenceUrl, and attribution.
 - SEMKAVPN_VLESS_STATE_FILE=/app/.semkavpn/vless-pool.json
 - SEMKAVPN_VLESS_REGISTRY_FILE=/app/.semkavpn/vless-registry.json — required for approved own/volunteer server registration and registry-backed checks.
 - SEMKAVPN_CORS_ORIGIN=https://frontend.example — optional exact HTTPS origin when a separate frontend needs access; leave empty for same-origin use.
@@ -28,12 +28,12 @@ The repository can build, test, smoke-test and publish static artifacts. Five bu
 
 ## Deployment order
 
-1. **Maintainer review:** keep the five built-in publisher-public-share feeds attributed and visibly marked as untrusted; each must continue to be explicitly offered for public client import. For any custom feed, obtain written feed-redistribution permission and separate server-operator public-access permission, including permission for active checks if required. Save custom-feed evidence URLs in deployment secrets, not in Git.
+1. **Maintainer review:** leave built-in third-party feeds disabled unless the underlying server operators provide explicit permission. For any custom feed, obtain written feed-redistribution permission plus separate server-operator permission for public access and active checks. Save custom-feed evidence URLs in deployment secrets, not in Git.
 2. **Owner only:** for own/volunteer nodes, register them in the protected backend /admin registry, or prepare an exported, valid registry-state JSON file. Configure SEMKAVPN_VLESS_REGISTRY_JSON as a repository Actions secret only after confirming that its nodes may be published to every Pages subscriber.
 3. **Owner only:** select an HTTPS backend host with a persistent volume and no card or hidden charges only if persistent admin/history or a live API is required. Mount the volume at /app/.semkavpn, set SEMKAVPN_VLESS_STATE_FILE and SEMKAVPN_VLESS_REGISTRY_FILE, and provision an authenticated site admin for /admin. A permanent backend is not required for the Pages-only scheduled publisher.
 4. **Owner only:** approve and merge the PR into main. This session does not merge PRs.
 5. **Owner only:** enable Settings → Pages → GitHub Actions. If using a separate backend, set VITE_SEMKAVPN_BACKEND_URL to its HTTPS URL and SEMKAVPN_CORS_ORIGIN to the exact Pages origin.
-6. **Automatic:** the Pages workflow builds the dashboard, refreshes approved feeds and any supplied approved registry records, checks nodes with Xray, validates the static artifact, and publishes the latest verified pool on its hourly schedule. GitHub may delay scheduled jobs; this is not an exact-minute SLA.
+6. **Automatic:** the Pages workflow builds the dashboard, refreshes approved feeds and any supplied approved registry records, checks nodes with Xray, validates the static artifact, and publishes the latest verified pool on its hourly schedule. Failed refreshes publish an empty fail-closed artifact when the workflow reaches deployment. GitHub may delay or miss scheduled jobs; a static HAPP file cannot expire by itself.
 7. **Owner only:** perform the real HAPP client import and hourly update test with an approved non-empty subscription.
 
 ## Persistent volume
@@ -55,7 +55,7 @@ pnpm build
 pnpm validate:static
 ~~~
 
-Expected empty-pool behavior: health and status return 200; auto selection and subscription return 503; no VLESS URI or subscription is fabricated.
+Expected empty-pool behavior: backend health and status return 200; backend auto selection and subscription return 503. Static Pages serves null auto-selection and an empty subscription. No VLESS URI or subscription is fabricated.
 
 ## HAPP verification
 
@@ -67,8 +67,8 @@ Expected empty-pool behavior: health and status return 200; auto selection and s
 
 ## Safe public launch conditions
 
-- At least one enabled publisher-public-share feed or registered server has a documented public-use basis; custom feeds and own/volunteer nodes have separate redistribution/public-access/active-check evidence.
-- Nodes pass real authorized Xray/HTTPS checks, RU/BY filtering, deduplication, and freshness checks.
+- At least one feed or registered server has separate feed redistribution, public-access, and active-check consent evidence.
+- More than 50% of GeoIP-eligible candidates pass authorized Xray/HTTPS/download checks, with RU/BY filtering, deduplication, and freshness checks applied.
 - Backend health, persistence, refresh status, API latency logs, and deployment diagnostics are visible without false statuses, or the Pages-only workflow consistently publishes fresh verified artifacts.
 - HTTPS, rate limiting, security headers, bounded feed responses, redirect/SSRF protections, and secret handling are enabled.
 - GitHub Pages artifact validation passes with the correct base path and all static assets present.

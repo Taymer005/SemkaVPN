@@ -16,9 +16,11 @@ A cycle:
 6. Starts Xray only for an already validated public IP and sends a real HTTPS probe through its VLESS tunnel; hostnames are not resolved again by Xray. A URI parse, open port, or claimed source latency is not enough.
 7. Publishes only successful probes, sorted by measured probe latency (lowest first).
 
-The static GitHub Pages publisher also reads the previous `/sub/auto.txt` and `/api/vless/status.json` before each scheduled refresh. A previous pool is used as a retention baseline only when its status is internally usable, marked fresh, and no older than 90 minutes. If a replacement pool contains fewer than 75% of the previous published verified nodes (rounded up to a whole node), the publishing job fails before artifact upload/deployment; the existing Pages subscription remains in place. A missing or stale previous baseline disables this comparison rather than blocking publication indefinitely. Previous endpoints are still prioritized for the next Xray check.
+The quality gate requires more than 50% of candidates that passed GeoIP and were actually sent through the Xray HTTPS/download check to pass that check. The denominator is measured before the published-node cap; publishing a small top slice cannot hide a low pass rate. This is runner-side evidence and does not prove HAPP compatibility on a particular iPhone or network.
 
-The first VLESS entry in the subscription and the /api/vless/auto result are always the fastest currently verified node. For a non-empty pool, the base64 subscription begins with the HAPP directive #profile-update-interval: 1, which asks HAPP to schedule a profile refresh every hour; remaining entries are VLESS URIs sorted by measured latency. HAPP notes that OS scheduling may delay the task and that a missed update is retried on the next app launch. The VLESS node count excludes this metadata line. Both auto-selection and subscription are derived from the same pool snapshot, so a completed hourly refresh updates the public pool together. If no node passes checks, the auto endpoint and subscription return HTTP 503 rather than a made-up config.
+The static GitHub Pages publisher reads only the previous redacted status for a retention baseline when it is internally usable, marked fresh, and no older than 90 minutes. It does not reload old subscription URIs or use them to prioritize checks. If a replacement pool contains fewer than 75% of the previous published verified-node count, or the new pool fails its quality gate, the workflow writes a fresh fail-closed artifact: `stale: true`, no server metadata, `auto.json: null`, and an empty subscription. It does not leave the old credentials in the newly deployed artifact. If GitHub Actions does not run at all, static Pages cannot expire a file by itself; the dashboard computes age from `checkedAt`, but the HAPP URL may continue serving the last deployed file until another deployment.
+
+The first VLESS entry in a non-empty subscription and the `/api/vless/auto` result are the fastest measured node in that snapshot. For a non-empty pool, the base64 subscription begins with `#profile-update-interval: 1`, which asks HAPP to schedule a profile refresh every hour; iOS may delay the update. The VLESS node count excludes this metadata line. Backend endpoints return HTTP 503 for an empty pool. Static Pages writes `auto.json: null` and an empty subscription when the pool is unavailable.
 
 ## Approved own and volunteer servers
 
@@ -40,9 +42,9 @@ All three endpoints use Cache-Control: no-store. Source diagnostics include the 
 
 ## Add many sources
 
-The built-in registry includes five publisher-public-share feeds: Abc Configs, Pawdroid Free-servers, AU1Rxx, NodesRadar, and FoxDetector. Each provides a public client-import feed/subscription and is attributed and marked with a trust warning because underlying server operators are not identified. Every candidate must still pass VLESS parsing, TLS/REALITY policy, public-IP/GeoIP checks, RU/BY exclusion, freshness and a real Xray HTTPS probe. Other built-in sources remain disabled unless their data-reuse and public-access basis is documented. See [the current source audit](./public-vless-sources.md).
+All built-in third-party feeds are disabled until both feed-data rights and separate server-operator consent for public redistribution and active checks are documented. A publisher's public client-import instructions do not grant permission to probe or republish the underlying server credentials. See [the source audit](./public-vless-sources.md).
 
-To add custom feeds, set SEMKAVPN_VLESS_SOURCES_JSON in the backend deployment environment or as a GitHub Actions secret for Pages publishing. It accepts up to 100 objects. Every custom source must use HTTPS and include attribution, two independent permission attestations, and two separate public HTTPS evidence URLs: one showing that the feed owner permits automated retrieval and redistribution, and another showing that the server operators permit public end-user access. The built-in publisher-public-share feeds are reviewed separately: the publisher must explicitly present the configurations/subscription for public client import, and the source data must be reusable; this basis does not claim that SemkaVPN owns the endpoint or can guarantee operator trust:
+To add custom feeds, set `SEMKAVPN_VLESS_SOURCES_JSON` in the backend environment or GitHub Actions secret. Every entry must use HTTPS and include attribution, three independent permission attestations, and three separate public HTTPS evidence URLs: feed-data redistribution, server-operator public access, and server-operator active checks. Public feed URLs alone do not enable a source.
 
 ~~~json
 [
@@ -51,18 +53,20 @@ To add custom feeds, set SEMKAVPN_VLESS_SOURCES_JSON in the backend deployment e
     "url": "https://example.net/vless.txt",
     "permissionGranted": true,
     "publicAccessGranted": true,
+    "activeCheckGranted": true,
     "rightsEvidenceUrl": "https://example.net/terms",
     "publicAccessEvidenceUrl": "https://example.net/server-operator-consent",
+    "activeCheckEvidenceUrl": "https://example.net/server-operator-active-check-consent",
     "attribution": "Example feed — https://example.net"
   }
 ]
 ~~~
 
-The loader forces allowedProtocols: ["vless"] and deniedRegions: ["RU", "BY"] regardless of extra fields supplied in JSON. Invalid feed definitions fail closed. permissionGranted and publicAccessGranted are separate operator attestations, and the loader requires separate HTTPS evidence URLs for both. The checks do not automatically verify the legal effect or completeness of the linked evidence.
+The loader forces `allowedProtocols: ["vless"]` and `deniedRegions: ["RU", "BY"]` regardless of extra fields supplied in JSON. Invalid feed definitions fail closed. `permissionGranted`, `publicAccessGranted`, and `activeCheckGranted` are separate attestations; the loader requires HTTPS evidence URLs for all three. A maintainer must review the linked evidence because the loader cannot verify its legal effect or completeness.
 
 ### Propose an authorized source
 
-Use the repository's [authorized VLESS feed issue form](../.github/ISSUE_TEMPLATE/authorized-vless-feed.yml) to submit the feed URL, attribution, and separate public evidence for redistribution and server-operator access. Do not post VLESS URIs, UUIDs, private keys, or full subscription contents in an issue. A proposal is not enabled automatically; a maintainer must review the evidence and add the approved entry to the deployment secret.
+Use the repository's [authorized VLESS feed issue form](../.github/ISSUE_TEMPLATE/authorized-vless-feed.yml) to submit the feed URL, attribution, and separate public evidence for redistribution, server-operator access, and active checks. Do not post VLESS URIs, UUIDs, private keys, or full subscription contents in an issue. A proposal is not enabled automatically; a maintainer must review the evidence and add the approved entry to the deployment secret.
 
 ## Production image and deployment
 
@@ -82,8 +86,8 @@ The workflow installs the pinned Xray verifier, builds the dashboard for the rep
 
 The workflow accepts two optional repository Actions secrets. SEMKAVPN_VLESS_SOURCES_JSON contains the approved feed definitions. SEMKAVPN_VLESS_REGISTRY_JSON contains the JSON contents of a valid version-1 approved registry state file, including its servers, history, and optional events arrays. The tested preparation script validates the registry structure and writes the file to the Actions runner temporary directory with mode 0600. The same registered-node checker used by the backend then verifies each entry. The temporary file is deleted after the job; the registry state file and private evidence are not uploaded to Pages.
 
-The public Pages artifact contains only nodes that pass the source-specific public-share/permission checks, GeoIP, and real Xray-to-HTTPS verification. The resulting subscription itself contains public VLESS credentials. Built-in public-share entries are taken only from feeds that the publisher openly offers for free client import; they are marked as third-party/untrusted. Custom feeds and own/volunteer nodes still require separate permission evidence. The workflow does not write updated check history back into the Actions secret; each scheduled job rechecks the supplied registry records. Persistent registry history and interactive administration require the backend with a persistent volume.
+The public Pages artifact contains only nodes with documented operator consent that pass GeoIP and real Xray-to-HTTPS verification. The resulting subscription contains the authorized VLESS credentials. Built-in third-party feeds remain disabled until evidence is reviewed. Custom feeds and own/volunteer nodes require separate permission evidence. Pull-request CI does not load owner registry secrets or contact owner nodes.
 
-The publisher treats snapshots older than 90 minutes, future-dated snapshots, invalid timestamps, and snapshots whose server/fastest/subscription fields disagree as stale. For a stale snapshot it sets candidateCount, geolocatedCount, and verifiedCount to zero, retains lastKnownVerifiedCount for diagnostics, clears servers and fastest, writes JSON null to auto.json, and writes an empty subscription. Failed refreshes also publish an empty pool. A client that has already downloaded a subscription may retain cached entries until its next successful update; static hosting cannot remotely erase a copy already held by a client.
+The publisher treats snapshots older than 90 minutes, future-dated snapshots, invalid timestamps, and snapshots whose server/fastest/subscription fields disagree as stale. A stale snapshot has no server credentials, a null `auto.json`, and an empty subscription. Failure details are reduced to a safe code so provider errors cannot expose credentials. A client that has already downloaded a subscription may retain cached entries until its next successful update; static hosting cannot remotely erase a copy already held by a client.
 
-Five built-in public-share feeds are enabled: Abc Configs, Pawdroid Free-servers, AU1Rxx, NodesRadar, and FoxDetector. Other feeds remain disabled unless their reuse/public-access basis is documented. Registered own/volunteer servers and custom feeds require their separate operator evidence. This workflow does not provision servers, and a successful Pages deployment does not mean that any VLESS node passed the live check.
+No built-in third-party feed is enabled. Custom sources or registered own/volunteer nodes can enter the pool only after the required operator permissions are recorded. This workflow does not provision servers, and a successful Pages deployment does not prove HAPP/iPhone compatibility.

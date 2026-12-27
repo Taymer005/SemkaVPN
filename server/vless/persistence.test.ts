@@ -61,7 +61,9 @@ describe("VLESS pool persistence", () => {
     const store = createVlessPoolStore(path);
     await store.save(snapshot);
     expect(await store.load()).toEqual(snapshot);
-    expect((await stat(path)).mode & 0o777).toBe(0o600);
+    if (process.platform !== "win32") {
+      expect((await stat(path)).mode & 0o777).toBe(0o600);
+    }
   });
 
   it("refuses to persist an inconsistent snapshot", async () => {
@@ -74,12 +76,13 @@ describe("VLESS pool persistence", () => {
     const capped = {
       ...snapshot,
       probeCandidateCount: 10,
-      probePassedCount: 4,
-      verificationRate: 0.4,
+      probePassedCount: 6,
+      verificationRate: 0.6,
       verifiedCount: 1,
     };
     expect(isValidVlessPoolSnapshot(capped)).toBe(true);
     expect(isValidVlessPoolSnapshot({ ...capped, probePassedCount: 11 })).toBe(false);
+    expect(isValidVlessPoolSnapshot({ ...capped, probePassedCount: 5, verificationRate: 0.5 })).toBe(false);
     expect(isValidVlessPoolSnapshot({ ...capped, probePassedCount: 2, verificationRate: 0.2 })).toBe(false);
   });
 

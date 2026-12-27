@@ -1,8 +1,24 @@
 import { describe, expect, it } from "vitest";
 import { fetchApprovedVlessSource, getConfiguredVlessSources, researchedSources } from "./sources";
+import type { VlessSource } from "./ingest";
 
 const response = (body: string, init: ResponseInit = {}) => new Response(body, { status: 200, headers: { "content-type": "text/plain" }, ...init });
 const publicResolve = async () => ["1.1.1.1"];
+const approvedSource = (overrides: Partial<VlessSource> = {}): VlessSource => ({
+  id: "operator-approved-test",
+  url: "https://partner.example/vless.txt",
+  permissionGranted: true,
+  publicAccessGranted: true,
+  activeCheckGranted: true,
+  publicAccessBasis: "operator-consent",
+  rightsEvidenceUrl: "https://partner.example/feed-redistribution",
+  publicAccessEvidenceUrl: "https://partner.example/public-access-consent",
+  activeCheckEvidenceUrl: "https://partner.example/active-check-consent",
+  attribution: "Authorized test feed",
+  allowedProtocols: ["vless"],
+  deniedRegions: ["RU", "BY"],
+  ...overrides,
+});
 
 describe("VLESS source registry", () => {
   it("tracks the current FastNodes VLESS output path but keeps the feed disabled", () => {
@@ -39,15 +55,12 @@ describe("VLESS source registry", () => {
     expect(fetchCalls).toBe(0);
   });
 
-  it("imports the three additional public-share feeds as VLESS-only candidates", async () => {
+  it("does not fetch publisher-public-share feeds without server-operator consent", async () => {
     const sourceIds = [
       "au1rxx-free-vpn-subscriptions",
       "nodesradar-free-vless",
       "foxdetector-free-vless",
     ] as const;
-    const uri = "vless://44444444-4444-4444-8444-444444444444@vpn.example.com:443?type=tcp&security=tls&sni=vpn.example.com#DE";
-    const mixed = Buffer.from(uri + "\n" + "vmess://eyJhZGQiOiJleGFtcGxlLmNvbSJ9").toString("base64");
-
     for (const sourceId of sourceIds) {
       const source = researchedSources.find((item) => item.id === sourceId);
       expect(source).toBeDefined();
@@ -56,6 +69,7 @@ describe("VLESS source registry", () => {
       expect(source.permissionGranted).toBe(true);
       expect(source.publicAccessGranted).toBe(true);
       expect(source.publicAccessBasis).toBe("publisher-public-share");
+      expect(source.activeCheckGranted).toBe(false);
       expect(source.requireTlsOrReality).toBe(true);
       expect(source.rightsEvidenceUrl).toContain("https://");
       expect(source.publicAccessEvidenceUrl).toContain("https://");
@@ -63,14 +77,13 @@ describe("VLESS source registry", () => {
       let fetchCalls = 0;
       const result = await fetchApprovedVlessSource(source, async () => {
         fetchCalls += 1;
-        return response(mixed);
+        return response("vless://must-not-be-fetched");
       }, publicResolve);
 
-      expect(result.fetched).toBe(true);
-      expect(result.nodes).toHaveLength(1);
-      expect(result.nodes[0].address).toBe("vpn.example.com");
-      expect(result.nodes[0].security).toBe("tls");
-      expect(fetchCalls).toBe(1);
+      expect(result.fetched).toBe(false);
+      expect(result.nodes).toHaveLength(0);
+      expect(result.reason).toContain("active-check consent");
+      expect(fetchCalls).toBe(0);
     }
   });
 
@@ -81,7 +94,7 @@ describe("VLESS source registry", () => {
     expect(result.rejected[0].reason).toContain("permission");
   });
 
-  it("fetches the Unlicense public-share feed and keeps only secure VLESS nodes", async () => {
+  it("does not treat a feed owner's Unlicense as server-operator permission", async () => {
     const source = researchedSources.find((item) => item.id === "abc-configs-public-vless");
     expect(source).toBeDefined();
     if (!source) throw new Error("Public VLESS source missing from source registry");
@@ -95,21 +108,17 @@ describe("VLESS source registry", () => {
     expect(source.requireTlsOrReality).toBe(true);
 
     let fetchCalls = 0;
-    const plaintext = "vless://11111111-1111-4111-8111-111111111111@plain.example:443?type=tcp&security=none#plain";
-    const secure = "vless://22222222-2222-4222-8222-222222222222@tls.example:443?type=tcp&security=tls&sni=tls.example#TLS";
     const result = await fetchApprovedVlessSource(source, async () => {
       fetchCalls += 1;
-      return response(plaintext + "\n" + secure);
+      return response("vless://must-not-be-fetched");
     }, publicResolve);
 
-    expect(result.fetched).toBe(true);
-    expect(result.nodes).toHaveLength(1);
-    expect(result.nodes[0].address).toBe("tls.example");
-    expect(result.rejected.some((item) => item.reason.includes("TLS or REALITY"))).toBe(true);
-    expect(fetchCalls).toBe(1);
+    expect(result.fetched).toBe(false);
+    expect(result.nodes).toHaveLength(0);
+    expect(fetchCalls).toBe(0);
   });
 
-  it("fetches the public Pawdroid subscription but admits VLESS only", async () => {
+  it("does not fetch a public subscription without explicit server-operator consent", async () => {
     const source = researchedSources.find((item) => item.id === "pawdroid-free-servers-vless");
     expect(source).toBeDefined();
     if (!source) throw new Error("Pawdroid source missing from source registry");
@@ -120,28 +129,19 @@ describe("VLESS source registry", () => {
     expect(source.minRefreshMinutes).toBe(360);
     expect(source.requireTlsOrReality).toBe(true);
 
-    const uri = "vless://33333333-3333-4333-8333-333333333333@vpn.example.com:443?type=ws&security=tls&sni=vpn.example.com&path=%2Fedge#DE";
-    const mixed = Buffer.from(uri + "\n" + "vmess://eyJhZGQiOiJleGFtcGxlLmNvbSJ9").toString("base64");
     let fetchCalls = 0;
     const result = await fetchApprovedVlessSource(source, async () => {
       fetchCalls += 1;
-      return response(mixed);
+      return response("vless://must-not-be-fetched");
     }, publicResolve);
 
-    expect(result.fetched).toBe(true);
-    expect(result.nodes).toHaveLength(1);
-    expect(result.nodes[0].address).toBe("vpn.example.com");
-    expect(fetchCalls).toBe(1);
+    expect(result.fetched).toBe(false);
+    expect(result.nodes).toHaveLength(0);
+    expect(fetchCalls).toBe(0);
   });
 
   it("rejects plaintext VLESS when an authorized source requires TLS or REALITY", async () => {
-    const source = {
-      ...researchedSources[0],
-      id: "secure-only-test",
-      permissionGranted: true,
-      publicAccessGranted: true,
-      requireTlsOrReality: true,
-    };
+    const source = approvedSource({ requireTlsOrReality: true });
     const plaintext = "vless://11111111-1111-4111-8111-111111111111@plain.example:443?type=tcp&security=none#plain";
     const tls = "vless://22222222-2222-4222-8222-222222222222@tls.example:443?type=tcp&security=tls&sni=tls.example#TLS";
     const result = await fetchApprovedVlessSource(source, async () => response(plaintext + "\n" + tls), publicResolve);
@@ -154,7 +154,7 @@ describe("VLESS source registry", () => {
   });
 
   it("fetches and parses only an explicitly approved source", async () => {
-    const source = { ...researchedSources[0], permissionGranted: true, publicAccessGranted: true };
+    const source = approvedSource();
     const uri = "vless://11111111-1111-4111-8111-111111111111@vpn.example.com:443?type=ws&security=tls&sni=vpn.example.com&path=%2Fedge#DE";
     const result = await fetchApprovedVlessSource(source, async () => response(uri), publicResolve);
     expect(result.fetched).toBe(true);
@@ -163,7 +163,7 @@ describe("VLESS source registry", () => {
 
   it("does not fetch an approved feed until server-operator public access is confirmed", async () => {
     let calls = 0;
-    const source = { ...researchedSources[0], permissionGranted: true, publicAccessGranted: false };
+    const source = approvedSource({ publicAccessGranted: false });
     const result = await fetchApprovedVlessSource(source, async () => {
       calls += 1;
       return response("vless://unused");
@@ -174,7 +174,7 @@ describe("VLESS source registry", () => {
   });
 
   it("caches a feed within its declared minimum refresh interval", async () => {
-    const source = { ...researchedSources[0], id: "cache-window-test", permissionGranted: true, publicAccessGranted: true, minRefreshMinutes: 720 };
+    const source = approvedSource({ id: "cache-window-test", minRefreshMinutes: 720 });
     let calls = 0;
     const fetchImpl = async () => {
       calls += 1;
@@ -193,6 +193,9 @@ describe("VLESS source registry", () => {
       id: "approved-partner-feed",
       url: "https://partner.example/vless.txt",
       permissionGranted: true, publicAccessGranted: true,
+      activeCheckGranted: true,
+      activeCheckEvidenceUrl: "https://partner.example/active-check-consent",
+      publicAccessBasis: "operator-consent",
       rightsEvidenceUrl: "https://partner.example/terms",
       publicAccessEvidenceUrl: "https://partner.example/server-operator-consent",
       attribution: "Partner feed",
@@ -203,6 +206,7 @@ describe("VLESS source registry", () => {
     const custom = feeds.find((source) => source.id === "approved-partner-feed");
     expect(custom?.permissionGranted).toBe(true);
     expect(custom?.publicAccessGranted).toBe(true);
+    expect(custom?.activeCheckGranted).toBe(true);
     expect(custom?.publicAccessBasis).toBe("operator-consent");
     expect(custom?.allowedProtocols).toEqual(["vless"]);
     expect(custom?.deniedRegions).toEqual(["RU", "BY"]);
@@ -214,6 +218,9 @@ describe("VLESS source registry", () => {
       id: "too-fast-feed",
       url: "https://feed.example/vless.txt",
       permissionGranted: true, publicAccessGranted: true,
+      activeCheckGranted: true,
+      activeCheckEvidenceUrl: "https://feed.example/active-check-consent",
+      publicAccessBasis: "operator-consent",
       rightsEvidenceUrl: "https://feed.example/terms",
       publicAccessEvidenceUrl: "https://feed.example/operator-consent",
       attribution: "Feed",
@@ -233,12 +240,18 @@ describe("VLESS source registry", () => {
       id: "no-terms-feed",
       url: "https://feed.example/vless.txt",
       permissionGranted: true, publicAccessGranted: true,
+      activeCheckGranted: true,
+      activeCheckEvidenceUrl: "https://feed.example/active-check-consent",
+      publicAccessBasis: "operator-consent",
       attribution: "Feed",
     }]))).toThrow("rights-evidence");
     expect(() => getConfiguredVlessSources(JSON.stringify([{
       id: "no-server-access",
       url: "https://feed.example/vless.txt",
       permissionGranted: true,
+      activeCheckGranted: true,
+      activeCheckEvidenceUrl: "https://feed.example/active-check-consent",
+      publicAccessBasis: "operator-consent",
       rightsEvidenceUrl: "https://feed.example/terms",
       attribution: "Feed",
     }]))).toThrow("public end-user access");
@@ -247,13 +260,25 @@ describe("VLESS source registry", () => {
       url: "https://feed.example/vless.txt",
       permissionGranted: true,
       publicAccessGranted: true,
+      activeCheckGranted: true,
+      activeCheckEvidenceUrl: "https://feed.example/active-check-consent",
+      publicAccessBasis: "operator-consent",
       rightsEvidenceUrl: "https://feed.example/terms",
       attribution: "Feed",
     }]))).toThrow("server-operator public-access evidence");
+    expect(() => getConfiguredVlessSources(JSON.stringify([{
+      id: "no-active-check-consent",
+      url: "https://feed.example/vless.txt",
+      permissionGranted: true,
+      publicAccessGranted: true,
+      rightsEvidenceUrl: "https://feed.example/terms",
+      publicAccessEvidenceUrl: "https://feed.example/operator-consent",
+      attribution: "Feed",
+    }]))).toThrow("authorization for active checks");
   });
 
   it("rejects feeds that resolve to private addresses before making an HTTP request", async () => {
-    const source = { ...researchedSources[0], permissionGranted: true, publicAccessGranted: true };
+    const source = approvedSource();
     let fetchCalls = 0;
     const result = await fetchApprovedVlessSource(
       source,
@@ -269,14 +294,14 @@ describe("VLESS source registry", () => {
   });
 
   it("rejects oversized feeds before parsing", async () => {
-    const source = { ...researchedSources[0], permissionGranted: true, publicAccessGranted: true };
+    const source = approvedSource();
     const result = await fetchApprovedVlessSource(source, async () => response("small", { headers: { "content-length": "5000001" } }), publicResolve);
     expect(result.fetched).toBe(false);
     expect(result.reason).toContain("large");
   });
 
   it("stops reading a streamed response when it exceeds the size limit", async () => {
-    const source = { ...researchedSources[0], permissionGranted: true, publicAccessGranted: true };
+    const source = approvedSource();
     let reads = 0;
     let cancelled = false;
     const streamResponse = {
@@ -316,6 +341,7 @@ describe("VLESS source registry", () => {
       if (!source) throw new Error(`Missing researched feed: ${id}`);
       expect(source.permissionGranted).toBe(false);
       expect(source.publicAccessGranted).toBe(false);
+      expect(source.activeCheckGranted).toBe(false);
       expect(source.rightsEvidenceUrl).toContain("https://");
       let calls = 0;
       const result = await fetchApprovedVlessSource(source, async () => {
