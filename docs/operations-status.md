@@ -1,12 +1,14 @@
 # Operational status
 
-## Current check — 28 December 2026, 08:53 UTC
+## Current check — 28 December 2026, 11:32 UTC
 
-- Main commit `a8456ebbe9d8293ed15411050d7af54f2532f7c0` deployed successfully in Pages run [52260297217](https://github.com/Taymer005/SemkaVPN/actions/runs/52260297217) (#67); Control-plane CI run [52260297249](https://github.com/Taymer005/SemkaVPN/actions/runs/52260297249) (#399) also passed.
-- The successful deployment intentionally contains an unavailable/empty subscription: **19 source records, 0 enabled, 0 fetched, 0 candidates, 0 Xray probes, 0 verified nodes**. There are also 0 registered operator servers. Green CI confirms the fail-closed deployment, not working public nodes.
-- Root cause: every built-in third-party feed lacks the required server-operator evidence for public access and active checks. The code marks `activeCheckGranted=false`, and the source gate correctly excludes them before fetching. No permission flags were weakened.
-- GitHub Actions Xray probes run on hosted runners, not on the user's own Russian ISP/device. Even a future passing CI probe will require a separate Russia-network check before claiming it works for users there.
-- The publisher now reports `no_eligible_inputs` when no feed is enabled and no registered node is available, rather than mislabelling the empty input set as an Xray verification failure.
+- Main commit `6d4b4b3b5181498cd8ca20334f78a0f7db444d93` includes PR #15 (accurate `no_eligible_inputs` diagnostics) and PR #16 (specific dashboard explanation for an empty authorized pool).
+- Control-plane CI run [52286018232](https://github.com/Taymer005/SemkaVPN/actions/runs/52286018232) (#402) completed successfully, including typecheck, unit tests, production build, backend smoke test, local Xray E2E, Pages static validation, and Docker image build.
+- Pages run [52286018190](https://github.com/Taymer005/SemkaVPN/actions/runs/52286018190) (#69) completed successfully, including static artifact validation, deployment, and post-deployment endpoint checks.
+- The published snapshot was generated at `2026-12-28T11:32:34Z`: **19 source records, 0 enabled, 0 fetched, 0 candidates, 0 Xray probes, 0 verified nodes**; availability is `unavailable` and `lastError=no_eligible_inputs`. No approved operator server is registered.
+- Root cause remains unchanged: built-in third-party feeds do not have the required operator authorization for public access and active checks. All remain disabled before fetch; no permission flags were weakened.
+- PR #16 makes the dashboard state this cause directly instead of displaying only a generic stale-snapshot message. Unit tests for this status mapping are being added in the current PR.
+- CI's Xray E2E uses a local test server. Production source probes run from GitHub-hosted infrastructure. Neither proves availability from a particular phone, ISP, or client. No real HAPP import was performed because the published subscription is empty.
 
 ## Previous audit — 27 December 2026, 04:42 UTC
 
@@ -52,7 +54,7 @@ The runtime does not fabricate nodes. A source must document feed redistribution
 
 ## Next owner-controlled actions
 
-1. Review and merge the permission-gating and fail-closed publication changes.
-2. Provide an owned or volunteer server with documented public-access and active-check consent if a non-empty pool is required.
-3. Configure SEMKAVPN_VLESS_REGISTRY_JSON or SEMKAVPN_VLESS_SOURCES_JSON only with the required permission evidence.
-4. Confirm a fresh live Pages status after deployment. Test the resulting authorized subscription in HAPP on iPhone and record the network and time; CI does not provide this evidence.
+1. Review any own/volunteer server contribution and confirm the operator explicitly permits public subscription distribution, end-user access, and active checks.
+2. Keep VLESS URIs, UUIDs, Reality keys, and private subscription links out of public issues and Git. Transfer accepted credentials only through the protected onboarding path.
+3. Configure `SEMKAVPN_VLESS_REGISTRY_JSON` through repository Actions secrets only after the server and permissions are approved; rerun Pages publication to verify the resulting snapshot.
+4. Only after a non-empty approved pool is published, test import and refresh in a real HAPP client. Record the client, network, and timestamp; CI cannot provide this evidence.
