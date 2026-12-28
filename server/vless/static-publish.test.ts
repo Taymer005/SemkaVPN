@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { buildSubscription } from "./link";
-import { createStaticVlessArtifacts, createUnavailableStaticVlessArtifacts, evaluatePreviousPoolRetention, getFreshPreviousPoolCount } from "./static-publish";
+import { createStaticVlessArtifacts, createUnavailableStaticVlessArtifacts, evaluatePreviousPoolRetention, getFreshPreviousPoolCount, hasNoEligibleVlessInputs } from "./static-publish";
 import type { VlessPoolSnapshot } from "./refresh";
 
 const node = {
@@ -243,6 +243,45 @@ describe("static VLESS artifacts", () => {
     const result = createStaticVlessArtifacts(futureSnapshot, generatedAt, 60);
 
     expect(result.status.stale).toBe(true);
+    expect(result.status.verifiedCount).toBe(0);
+    expect(result.auto).toBeNull();
+    expect(result.subscription).toBe("");
+  });
+
+  it("distinguishes missing eligible inputs from failed Xray probes", () => {
+    const empty = snapshot({
+      sourceCount: 19,
+      enabledSourceCount: 0,
+      fetchedSourceCount: 0,
+      candidateCount: 0,
+      deduplicatedCount: 0,
+      geolocatedCount: 0,
+      verifiedCount: 0,
+      rejectedCount: 0,
+      fastest: null,
+      servers: [],
+      subscription: "",
+      probeCandidateCount: 0,
+      probePassedCount: 0,
+      verificationRate: 0,
+      qualityGatePassed: false,
+      registeredCandidateCount: 0,
+    });
+
+    expect(hasNoEligibleVlessInputs(empty)).toBe(true);
+    expect(hasNoEligibleVlessInputs({ enabledSourceCount: 1, registeredCandidateCount: 0 })).toBe(false);
+    expect(hasNoEligibleVlessInputs({ enabledSourceCount: 0, registeredCandidateCount: 1 })).toBe(false);
+
+    const result = createStaticVlessArtifacts(
+      empty,
+      new Date("2026-12-23T00:05:00.000Z"),
+      60,
+      "no_eligible_inputs",
+    );
+    expect(result.status.lastError).toBe("no_eligible_inputs");
+    expect(result.status.stale).toBe(true);
+    expect(result.status.sourceCount).toBe(19);
+    expect(result.status.enabledSourceCount).toBe(0);
     expect(result.status.verifiedCount).toBe(0);
     expect(result.auto).toBeNull();
     expect(result.subscription).toBe("");
