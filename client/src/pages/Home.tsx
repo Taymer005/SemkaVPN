@@ -428,6 +428,14 @@ export default function Home() {
                 : poolError ?? "Waiting for the backend status endpoint."}
               {poolStatus?.stale ? " · Pool snapshot is stale; no nodes are served." : ""}
             </p>
+            {poolStatus?.lastError === "no_eligible_inputs" && (
+              <p className="wallet-warning" style={{ marginTop: 8 }}>
+                No eligible authorized feed or registered server is configured. Add an operator-approved VLESS source before a pool can be tested.
+              </p>
+            )}
+            <p className="wallet-warning" style={{ marginTop: 8 }}>
+              Xray checks run from hosted GitHub Actions, not from your ISP or device. A passing check does not guarantee connectivity from Russia or your mobile network.
+            </p>
             <div style={{ display: "grid", gap: 10, marginTop: 16 }}>
               {poolStatus?.sourceDiagnostics.map((source) => (
                 <div key={source.id} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 14, padding: "10px 0", borderTop: "1px solid rgba(148, 163, 184, 0.14)" }}>

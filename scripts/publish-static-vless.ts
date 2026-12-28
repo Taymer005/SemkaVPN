@@ -8,6 +8,7 @@ import {
   createUnavailableStaticVlessArtifacts,
   evaluatePreviousPoolRetention,
   getFreshPreviousPoolCount,
+  hasNoEligibleVlessInputs,
 } from "../server/vless/static-publish";
 
 const output = join(process.cwd(), "dist", "public");
@@ -79,7 +80,9 @@ async function main(): Promise<void> {
     await reportRegisteredServers(snapshot, registeredServers);
     const retention = evaluatePreviousPoolRetention(previousPoolCount, snapshot.verifiedCount);
     const healthyArtifacts = createStaticVlessArtifacts(snapshot, new Date(), intervalMinutes);
-    if (retention.shouldBlockReplacement) {
+    if (hasNoEligibleVlessInputs(snapshot)) {
+      artifacts = createStaticVlessArtifacts(snapshot, new Date(), intervalMinutes, "no_eligible_inputs");
+    } else if (retention.shouldBlockReplacement) {
       artifacts = createStaticVlessArtifacts(snapshot, new Date(), intervalMinutes, "previous_pool_retention_gate_failed");
     } else if (!healthyArtifacts.status.qualityGatePassed) {
       artifacts = createStaticVlessArtifacts(snapshot, new Date(), intervalMinutes, "verification_quality_gate_failed");

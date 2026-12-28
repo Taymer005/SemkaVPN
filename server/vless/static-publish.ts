@@ -77,6 +77,7 @@ export type StaticVlessArtifacts = {
 const MAX_POOL_AGE_MS = 90 * 60_000;
 const PUBLIC_REFRESH_ERROR_CODES = new Set([
   "refresh_failed",
+  "no_eligible_inputs",
   "verification_quality_gate_failed",
   "previous_pool_retention_gate_failed",
 ]);
@@ -84,6 +85,13 @@ const PUBLIC_REFRESH_ERROR_CODES = new Set([
 function safePublicRefreshError(error: string | null): string | null {
   if (!error) return null;
   return PUBLIC_REFRESH_ERROR_CODES.has(error) ? error : "refresh_failed";
+}
+
+/** A zero-candidate result without an enabled feed or registered node is not an Xray failure. */
+export function hasNoEligibleVlessInputs(
+  snapshot: Pick<VlessPoolSnapshot, "enabledSourceCount" | "registeredCandidateCount">,
+): boolean {
+  return snapshot.enabledSourceCount === 0 && (snapshot.registeredCandidateCount ?? 0) === 0;
 }
 
 /** The new pool must retain at least this share of a fresh previous publication. */

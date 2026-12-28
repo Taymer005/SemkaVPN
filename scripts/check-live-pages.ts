@@ -45,6 +45,7 @@ export type LivePagesCheckResult = {
 
 const SAFE_REFRESH_ERROR_CODES = new Set([
   "refresh_failed",
+  "no_eligible_inputs",
   "verification_quality_gate_failed",
   "previous_pool_retention_gate_failed",
 ]);

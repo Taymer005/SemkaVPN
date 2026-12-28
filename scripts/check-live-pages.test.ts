@@ -93,8 +93,10 @@ describe("live GitHub Pages verification", () => {
     const status = {
       checkedAt,
       stale: true,
-      lastError: "verification_quality_gate_failed",
+      lastError: "no_eligible_inputs",
       qualityGatePassed: false,
+      sourceCount: 19,
+      enabledSourceCount: 0,
       verifiedCount: 0,
       fastest: null,
       servers: [],
