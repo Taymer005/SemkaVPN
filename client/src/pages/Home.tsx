@@ -172,6 +172,9 @@ function formatNextRefresh(value: string | null, now: number): string {
 }
 
 function describePoolError(code: string | null, stale: boolean): string | null {
+  if (code === "no_eligible_inputs") {
+    return "No server source with the required operator authorization is configured. The SemkaVPN subscription is empty.";
+  }
   if (code === "verification_quality_gate_failed") {
     return "No server met the minimum real Xray verification threshold. The subscription is empty.";
   }
