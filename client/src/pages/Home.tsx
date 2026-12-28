@@ -275,9 +275,11 @@ export default function Home() {
               refreshInProgress: false,
               consecutiveFailures: 0,
               lastRefreshDurationMs: 0,
-              sourceDiagnostics: [],
-              sourceCount: 0,
-              enabledSourceCount: 0,
+              // Keep safe source-level diagnostics visible even when the pool is stale.
+              // Credentials, parsed nodes, and serving counters remain cleared below.
+              sourceDiagnostics: status.sourceDiagnostics ?? [],
+              sourceCount: status.sourceCount ?? 0,
+              enabledSourceCount: status.enabledSourceCount ?? 0,
               fetchedSourceCount: 0,
               candidateCount: 0,
               linksFound: 0,
