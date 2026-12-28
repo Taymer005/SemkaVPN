@@ -353,4 +353,27 @@ describe("VLESS source registry", () => {
       expect(calls).toBe(0);
     }
   });
+  it("keeps every built-in research source fail-closed before any network fetch", async () => {
+    expect(researchedSources.length).toBeGreaterThan(0);
+    expect(new Set(researchedSources.map((source) => source.id)).size).toBe(researchedSources.length);
+
+    let fetchCalls = 0;
+    for (const source of researchedSources) {
+      expect(source.activeCheckGranted).toBe(false);
+      const result = await fetchApprovedVlessSource(
+        source,
+        async () => {
+          fetchCalls += 1;
+          return response("vless://must-not-be-fetched");
+        },
+        publicResolve,
+      );
+
+      expect(result.fetched, source.id).toBe(false);
+      expect(result.nodes, source.id).toHaveLength(0);
+    }
+
+    expect(fetchCalls).toBe(0);
+  });
+
 });
