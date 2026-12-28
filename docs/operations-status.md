@@ -1,5 +1,15 @@
 # Operational status
 
+## Current check — 28 December 2026, 08:53 UTC
+
+- Main commit `a8456ebbe9d8293ed15411050d7af54f2532f7c0` deployed successfully in Pages run [52260297217](https://github.com/Taymer005/SemkaVPN/actions/runs/52260297217) (#67); Control-plane CI run [52260297249](https://github.com/Taymer005/SemkaVPN/actions/runs/52260297249) (#399) also passed.
+- The successful deployment intentionally contains an unavailable/empty subscription: **19 source records, 0 enabled, 0 fetched, 0 candidates, 0 Xray probes, 0 verified nodes**. There are also 0 registered operator servers. Green CI confirms the fail-closed deployment, not working public nodes.
+- Root cause: every built-in third-party feed lacks the required server-operator evidence for public access and active checks. The code marks `activeCheckGranted=false`, and the source gate correctly excludes them before fetching. No permission flags were weakened.
+- GitHub Actions Xray probes run on hosted runners, not on the user's own Russian ISP/device. Even a future passing CI probe will require a separate Russia-network check before claiming it works for users there.
+- The publisher now reports `no_eligible_inputs` when no feed is enabled and no registered node is available, rather than mislabelling the empty input set as an Xray verification failure.
+
+## Previous audit — 27 December 2026, 04:42 UTC
+
 Аудит репозитория и live Pages: 27 декабря 2026 года, 04:42 UTC.
 
 ## Implemented in the repository
