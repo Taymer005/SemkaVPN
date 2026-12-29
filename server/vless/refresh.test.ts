@@ -282,6 +282,39 @@ describe("hourly VLESS pool refresh", () => {
     });
   });
 
+  it("loads an explicitly published public-share VLESS feed and verifies its candidate", async () => {
+    const publicFeed: VlessSource = {
+      ...sources[0],
+      id: "public-share-test-feed",
+      publicAccessBasis: "publisher-public-share",
+      activeCheckGranted: true,
+      activeCheckEvidenceUrl: "https://feed.example/public-share-usage",
+    };
+    const payload = `vless://${uuid}@public-share.example:443?type=tcp&security=tls&sni=public-share.example#PublicShare`;
+    const result = await refreshVlessPool([publicFeed], {
+      fetchImpl: async () => new Response(payload, { status: 200 }),
+      resolveSourceAddresses: async () => ["1.1.1.1"],
+      geolocate: async () => "DE",
+      checkNode: async () => ({
+        status: "verified",
+        reason: "test",
+        probeUrl: "https://probe.example/",
+        latencyMs: 35,
+      }),
+    });
+
+    expect(result.enabledSourceCount).toBe(1);
+    expect(result.fetchedSourceCount).toBe(1);
+    expect(result.verifiedCount).toBe(1);
+    expect(result.sourceDiagnostics[0]).toMatchObject({
+      state: "parsed",
+      fetched: true,
+      candidateCount: 1,
+      verifiedCount: 1,
+      publicAccessBasis: "publisher-public-share",
+    });
+  });
+
   it("does not fetch feeds unless server-operator public access is confirmed", async () => {
     let calls = 0;
     const result = await refreshVlessPool([{ ...sources[0], publicAccessGranted: false }], {
