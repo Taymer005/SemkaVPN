@@ -269,11 +269,14 @@ function classifyXrayFailure(result: XrayCheckResult): string {
   return "xray_failed";
 }
 function isEnabledVlessSource(source: VlessSource): boolean {
+  const hasSupportedPublicBasis =
+    source.publicAccessBasis === "operator-consent" ||
+    source.publicAccessBasis === "publisher-public-share";
   if (
     !source.permissionGranted ||
     !source.publicAccessGranted ||
     source.activeCheckGranted !== true ||
-    source.publicAccessBasis !== "operator-consent" ||
+    !hasSupportedPublicBasis ||
     !source.rightsEvidenceUrl ||
     !source.publicAccessEvidenceUrl ||
     !source.activeCheckEvidenceUrl
@@ -419,7 +422,8 @@ export async function refreshVlessPool(
     }
     if (
       source.activeCheckGranted !== true ||
-      source.publicAccessBasis !== "operator-consent" ||
+      (source.publicAccessBasis !== "operator-consent" &&
+        source.publicAccessBasis !== "publisher-public-share") ||
       !source.rightsEvidenceUrl ||
       !source.publicAccessEvidenceUrl ||
       !source.activeCheckEvidenceUrl
@@ -428,7 +432,7 @@ export async function refreshVlessPool(
         source,
         "disabled",
         false,
-        "Server-operator consent for public access and active checks is not confirmed; this source remains disabled.",
+        "Public-use and active-check evidence is incomplete; this source remains disabled.",
       );
     }
 
