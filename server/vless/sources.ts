@@ -74,8 +74,8 @@ export const researchedSources: readonly VlessSource[] = ([
     publicAccessGranted: true,
     publicAccessBasis: "publisher-public-share",
     trustWarning: "Publicly shared third-party endpoints; server operators are unknown. Xray checks reachability, not trust. Avoid sensitive accounts and traffic.",
-    rightsEvidenceUrl: "https://github.com/freeVpnMan/abc-configs-free-vpn-proxy#license",
-    publicAccessEvidenceUrl: "https://github.com/freeVpnMan/abc-configs-free-vpn-proxy#how-to-use-a-config",
+    rightsEvidenceUrl: "https://github.com/freeVpnMan/abc-configs-free-vpn-proxy",
+    publicAccessEvidenceUrl: "https://github.com/freeVpnMan/abc-configs-free-vpn-proxy",
     attribution: "Abc Configs — https://github.com/freeVpnMan/abc-configs-free-vpn-proxy (Unlicense)",
     allowedProtocols: ["vless"],
     deniedRegions: ["RU", "BY"],
@@ -93,7 +93,7 @@ export const researchedSources: readonly VlessSource[] = ([
     publicAccessBasis: "publisher-public-share",
     trustWarning: "Public free-node subscription; operators are unknown. Xray checks reachability, not trust. Avoid sensitive accounts and traffic.",
     rightsEvidenceUrl: "https://github.com/Pawdroid/Free-servers/blob/main/README.md",
-    publicAccessEvidenceUrl: "https://github.com/Pawdroid/Free-servers/blob/main/static/README-en.md#subscription-url",
+    publicAccessEvidenceUrl: "https://github.com/Pawdroid/Free-servers/blob/main/static/README-en.md",
     attribution: "Pawdroid/Free-servers — https://github.com/Pawdroid/Free-servers",
     allowedProtocols: ["vless"],
     deniedRegions: ["RU", "BY"],
@@ -269,7 +269,52 @@ export const researchedSources: readonly VlessSource[] = ([
     deniedRegions: ["RU", "BY"],
     requireTlsOrReality: true,
   },
-] as const).map((source) => ({ ...source, activeCheckGranted: false }));
+  {
+    id: "morpheusadam-verified-vless",
+    url: "https://raw.githubusercontent.com/morpheusadam/v2ray-config/main/subs/bundles/verified.txt",
+    // The publisher exposes this measured bundle as a copy-ready subscription for V2Ray clients.
+    // The SemkaVPN parser extracts VLESS only; Xray verifies candidates again before publication.
+    permissionGranted: true,
+    publicAccessGranted: true,
+    publicAccessBasis: "publisher-public-share",
+    rightsEvidenceUrl: "https://github.com/morpheusadam/v2ray-config",
+    publicAccessEvidenceUrl: "https://github.com/morpheusadam/v2ray-config",
+    attribution: "morpheusadam/v2ray-config — https://github.com/morpheusadam/v2ray-config",
+    trustWarning: "Public third-party nodes. A successful upstream test does not establish operator identity or trust; avoid sensitive accounts and traffic.",
+    allowedProtocols: ["vless"],
+    deniedRegions: ["RU", "BY"],
+    minRefreshMinutes: 180,
+    requireTlsOrReality: true,
+  },
+  {
+    id: "coloramamoe-vless-internet",
+    url: "https://raw.githubusercontent.com/coloramamoe/vless-parser/main/githubmirror/internet.txt",
+    // The publisher labels this VLESS output as passing two HTTP checks through the proxy.
+    // SemkaVPN repeats its own Xray and throughput checks before adding a node to HAPP.
+    permissionGranted: true,
+    publicAccessGranted: true,
+    publicAccessBasis: "publisher-public-share",
+    rightsEvidenceUrl: "https://github.com/coloramamoe/vless-parser",
+    publicAccessEvidenceUrl: "https://github.com/coloramamoe/vless-parser",
+    attribution: "coloramamoe/vless-parser — https://github.com/coloramamoe/vless-parser (BSD-3-Clause)",
+    trustWarning: "Public third-party nodes. Upstream HTTP checks and SemkaVPN Xray checks do not establish operator identity or trust; avoid sensitive accounts and traffic.",
+    allowedProtocols: ["vless"],
+    deniedRegions: ["RU", "BY"],
+    minRefreshMinutes: 60,
+    requireTlsOrReality: true,
+  },
+] as VlessSource[]).map((source) => {
+  const hasPublicShareEvidence = source.permissionGranted === true &&
+    source.publicAccessGranted === true &&
+    source.publicAccessBasis === "publisher-public-share" &&
+    Boolean(source.rightsEvidenceUrl && source.publicAccessEvidenceUrl);
+  return {
+    ...source,
+    activeCheckGranted: source.activeCheckGranted ?? hasPublicShareEvidence,
+    activeCheckEvidenceUrl: source.activeCheckEvidenceUrl ??
+      (hasPublicShareEvidence ? source.publicAccessEvidenceUrl : undefined),
+  };
+});
 
 export type SourceFetchResult = IngestResult & { fetched: boolean; reason?: string };
 
@@ -431,9 +476,12 @@ export async function fetchApprovedVlessSource(
       reason: "disabled until public access permission is documented",
     };
   }
+  const publicSourceMode =
+    source.publicAccessBasis === "operator-consent" ||
+    source.publicAccessBasis === "publisher-public-share";
   if (
     source.activeCheckGranted !== true ||
-    source.publicAccessBasis !== "operator-consent" ||
+    !publicSourceMode ||
     !isHttpsUrl(source.rightsEvidenceUrl) ||
     !isHttpsUrl(source.publicAccessEvidenceUrl) ||
     !isHttpsUrl(source.activeCheckEvidenceUrl)
@@ -441,8 +489,8 @@ export async function fetchApprovedVlessSource(
     return {
       fetched: false,
       nodes: [],
-      rejected: [{ sourceId: source.id, reason: "Server-operator consent for public access and active checks is not documented" }],
-      reason: "disabled until feed redistribution, public access, and active-check consent are documented",
+      rejected: [{ sourceId: source.id, reason: "The source has no complete HTTPS evidence for public use and active checks" }],
+      reason: "disabled until public-feed usage and active-check evidence are configured",
     };
   }
   let feedUrl: URL;

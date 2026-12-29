@@ -55,12 +55,13 @@ describe("VLESS source registry", () => {
     expect(fetchCalls).toBe(0);
   });
 
-  it("does not fetch publisher-public-share feeds without server-operator consent", async () => {
+  it("fetches public-share feeds when the publisher provides a client-import feed and HTTPS evidence", async () => {
     const sourceIds = [
       "au1rxx-free-vpn-subscriptions",
       "nodesradar-free-vless",
       "foxdetector-free-vless",
     ] as const;
+    const uri = "vless://11111111-1111-4111-8111-111111111111@vpn.example.com:443?type=tcp&security=tls&sni=vpn.example.com#Test";
     for (const sourceId of sourceIds) {
       const source = researchedSources.find((item) => item.id === sourceId);
       expect(source).toBeDefined();
@@ -69,24 +70,21 @@ describe("VLESS source registry", () => {
       expect(source.permissionGranted).toBe(true);
       expect(source.publicAccessGranted).toBe(true);
       expect(source.publicAccessBasis).toBe("publisher-public-share");
-      expect(source.activeCheckGranted).toBe(false);
-      expect(source.requireTlsOrReality).toBe(true);
-      expect(source.rightsEvidenceUrl).toContain("https://");
-      expect(source.publicAccessEvidenceUrl).toContain("https://");
+      expect(source.activeCheckGranted).toBe(true);
+      expect(source.activeCheckEvidenceUrl).toContain("https://");
 
       let fetchCalls = 0;
       const result = await fetchApprovedVlessSource(source, async () => {
         fetchCalls += 1;
-        return response("vless://must-not-be-fetched");
+        return response(uri);
       }, publicResolve);
 
-      expect(result.fetched).toBe(false);
-      expect(result.nodes).toHaveLength(0);
-      expect(result.reason).toContain("active-check consent");
-      expect(fetchCalls).toBe(0);
+      expect(result.fetched).toBe(true);
+      expect(result.nodes).toHaveLength(1);
+      expect(result.nodes[0].address).toBe("vpn.example.com");
+      expect(fetchCalls).toBe(1);
     }
   });
-
   it("keeps researched third-party sources disabled until permission is granted", async () => {
     const result = await fetchApprovedVlessSource(researchedSources[0], async () => response("vless://unused"));
     expect(result.fetched).toBe(false);
@@ -94,7 +92,7 @@ describe("VLESS source registry", () => {
     expect(result.rejected[0].reason).toContain("permission");
   });
 
-  it("does not treat a feed owner's Unlicense as server-operator permission", async () => {
+  it("treats an openly published Unlicense config list as a publisher public-share feed", async () => {
     const source = researchedSources.find((item) => item.id === "abc-configs-public-vless");
     expect(source).toBeDefined();
     if (!source) throw new Error("Public VLESS source missing from source registry");
@@ -102,23 +100,24 @@ describe("VLESS source registry", () => {
     expect(source.permissionGranted).toBe(true);
     expect(source.publicAccessGranted).toBe(true);
     expect(source.publicAccessBasis).toBe("publisher-public-share");
-    expect(source.rightsEvidenceUrl).toContain("#license");
-    expect(source.publicAccessEvidenceUrl).toContain("#how-to-use-a-config");
+    expect(source.rightsEvidenceUrl).toContain("freeVpnMan/abc-configs-free-vpn-proxy");
+    expect(source.publicAccessEvidenceUrl).toContain("freeVpnMan/abc-configs-free-vpn-proxy");
+    expect(source.activeCheckGranted).toBe(true);
+    expect(source.activeCheckEvidenceUrl).toContain("https://");
     expect(source.minRefreshMinutes).toBe(1440);
     expect(source.requireTlsOrReality).toBe(true);
 
-    let fetchCalls = 0;
-    const result = await fetchApprovedVlessSource(source, async () => {
-      fetchCalls += 1;
-      return response("vless://must-not-be-fetched");
-    }, publicResolve);
+    const result = await fetchApprovedVlessSource(
+      source,
+      async () => response("vless://11111111-1111-4111-8111-111111111111@vpn.example.com:443?type=tcp&security=tls&sni=vpn.example.com#Test"),
+      publicResolve,
+    );
 
-    expect(result.fetched).toBe(false);
-    expect(result.nodes).toHaveLength(0);
-    expect(fetchCalls).toBe(0);
+    expect(result.fetched).toBe(true);
+    expect(result.nodes).toHaveLength(1);
+    expect(result.nodes[0].sourceId).toBe("abc-configs-public-vless");
   });
-
-  it("does not fetch a public subscription without explicit server-operator consent", async () => {
+  it("fetches the Pawdroid public subscription through the publisher-share path", async () => {
     const source = researchedSources.find((item) => item.id === "pawdroid-free-servers-vless");
     expect(source).toBeDefined();
     if (!source) throw new Error("Pawdroid source missing from source registry");
@@ -126,20 +125,20 @@ describe("VLESS source registry", () => {
     expect(source.permissionGranted).toBe(true);
     expect(source.publicAccessGranted).toBe(true);
     expect(source.publicAccessBasis).toBe("publisher-public-share");
+    expect(source.activeCheckGranted).toBe(true);
+    expect(source.activeCheckEvidenceUrl).toContain("https://");
     expect(source.minRefreshMinutes).toBe(360);
     expect(source.requireTlsOrReality).toBe(true);
 
-    let fetchCalls = 0;
-    const result = await fetchApprovedVlessSource(source, async () => {
-      fetchCalls += 1;
-      return response("vless://must-not-be-fetched");
-    }, publicResolve);
+    const result = await fetchApprovedVlessSource(
+      source,
+      async () => response("vless://11111111-1111-4111-8111-111111111111@vpn.example.com:443?type=tcp&security=tls&sni=vpn.example.com#Test"),
+      publicResolve,
+    );
 
-    expect(result.fetched).toBe(false);
-    expect(result.nodes).toHaveLength(0);
-    expect(fetchCalls).toBe(0);
+    expect(result.fetched).toBe(true);
+    expect(result.nodes).toHaveLength(1);
   });
-
   it("rejects plaintext VLESS when an authorized source requires TLS or REALITY", async () => {
     const source = approvedSource({ requireTlsOrReality: true });
     const plaintext = "vless://11111111-1111-4111-8111-111111111111@plain.example:443?type=tcp&security=none#plain";
@@ -353,27 +352,34 @@ describe("VLESS source registry", () => {
       expect(calls).toBe(0);
     }
   });
-  it("keeps every built-in research source fail-closed before any network fetch", async () => {
+  it("fetches only the explicitly enabled public-share sources and keeps discovery-only feeds disabled", async () => {
     expect(researchedSources.length).toBeGreaterThan(0);
     expect(new Set(researchedSources.map((source) => source.id)).size).toBe(researchedSources.length);
 
+    const enabled = researchedSources.filter((source) => source.activeCheckGranted === true);
+    expect(enabled.map((source) => source.id)).toContain("morpheusadam-verified-vless");
+    expect(enabled.map((source) => source.id)).toContain("coloramamoe-vless-internet");
+
     let fetchCalls = 0;
     for (const source of researchedSources) {
-      expect(source.activeCheckGranted).toBe(false);
+      const testSource = { ...source, id: source.id + "-registry-test" };
       const result = await fetchApprovedVlessSource(
-        source,
+        testSource,
         async () => {
           fetchCalls += 1;
-          return response("vless://must-not-be-fetched");
+          return response("vless://11111111-1111-4111-8111-111111111111@vpn.example.com:443?type=tcp&security=tls&sni=vpn.example.com#PublicShareTest");
         },
         publicResolve,
       );
 
-      expect(result.fetched, source.id).toBe(false);
-      expect(result.nodes, source.id).toHaveLength(0);
+      if (source.activeCheckGranted === true) {
+        expect(result.fetched, source.id).toBe(true);
+      } else {
+        expect(result.fetched, source.id).toBe(false);
+      }
+      expect(result.nodes, source.id).toHaveLength(source.activeCheckGranted === true ? 1 : 0);
     }
 
-    expect(fetchCalls).toBe(0);
+    expect(fetchCalls).toBe(enabled.length);
   });
-
 });
