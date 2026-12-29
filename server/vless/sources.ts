@@ -303,7 +303,7 @@ export const researchedSources: readonly VlessSource[] = ([
     minRefreshMinutes: 60,
     requireTlsOrReality: true,
   },
-] as const).map((source) => {
+] as VlessSource[]).map((source) => {
   const hasPublicShareEvidence = source.permissionGranted === true &&
     source.publicAccessGranted === true &&
     source.publicAccessBasis === "publisher-public-share" &&
