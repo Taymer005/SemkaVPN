@@ -35,22 +35,28 @@ export type HttpsProbeObservation = {
   failureReason?: string;
 };
 
-/** One successful HTTPS 204 destination is sufficient to prove the VLESS tunnel carries HTTPS traffic. */
+/** Require two independent HTTPS destinations; one allow-listed probe alone is too weak. */
+export const MINIMUM_SUCCESSFUL_HTTPS_PROBES = 2;
+
 export function summarizeHttpsProbeObservations(
   observations: readonly HttpsProbeObservation[],
 ):
   | { verified: true; probeUrl: string; latencyMs: number }
   | { verified: false; probeUrl: string; reason: string } {
-  const successful = observations.find((observation) =>
-    typeof observation.latencyMs === "number" &&
-    Number.isFinite(observation.latencyMs) &&
-    observation.latencyMs >= 0
-  );
-  if (successful && successful.latencyMs !== null) {
+  const successful = observations
+    .filter((observation) =>
+      typeof observation.latencyMs === "number" &&
+      Number.isFinite(observation.latencyMs) &&
+      observation.latencyMs >= 0
+    )
+    .sort((left, right) => (left.latencyMs ?? 0) - (right.latencyMs ?? 0));
+
+  if (successful.length >= MINIMUM_SUCCESSFUL_HTTPS_PROBES) {
+    const median = successful[Math.floor(successful.length / 2)];
     return {
       verified: true,
-      probeUrl: successful.probeUrl,
-      latencyMs: successful.latencyMs,
+      probeUrl: median.probeUrl,
+      latencyMs: Math.round(successful.reduce((sum, item) => sum + (item.latencyMs ?? 0), 0) / successful.length),
     };
   }
 
@@ -58,7 +64,7 @@ export function summarizeHttpsProbeObservations(
   return {
     verified: false,
     probeUrl: observations[0]?.probeUrl ?? "",
-    reason: firstFailure?.failureReason ?? "No HTTPS probe target completed successfully through Xray",
+    reason: `Only ${successful.length} of ${observations.length} independent HTTPS probes succeeded; at least ${MINIMUM_SUCCESSFUL_HTTPS_PROBES} are required. ${firstFailure?.failureReason ?? "No HTTPS probe target completed successfully through Xray"}`,
   };
 }
 
@@ -92,6 +98,7 @@ export function getValidHttpsDownloadUrls(value: string): string[] {
 const DEFAULT_PROBE_URLS = [
   "https://www.gstatic.com/generate_204",
   "https://cp.cloudflare.com/generate_204",
+  "https://www.google.com/generate_204",
 ] as const;
 
 function reserveLocalPort(): Promise<number> {
@@ -452,9 +459,9 @@ export async function checkVlessWithXray(node: VlessNode, options: XrayCheckOpti
 
       if (successfulLatencyMs !== null) {
         probeObservations.push({ probeUrl: targetUrl, latencyMs: successfulLatencyMs });
-        break;
+      } else {
+        probeObservations.push({ probeUrl: targetUrl, latencyMs: null, failureReason: lastFailure });
       }
-      probeObservations.push({ probeUrl: targetUrl, latencyMs: null, failureReason: lastFailure });
     }
 
     const probeSummary = summarizeHttpsProbeObservations(probeObservations);
