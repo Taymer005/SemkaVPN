@@ -1,60 +1,62 @@
 # Operational status
 
-## Current check — 28 December 2026, 11:32 UTC
+## Current release check — 29 December 2026, 11:31 UTC
 
-- Main commit `6d4b4b3b5181498cd8ca20334f78a0f7db444d93` includes PR #15 (accurate `no_eligible_inputs` diagnostics) and PR #16 (specific dashboard explanation for an empty authorized pool).
-- Control-plane CI run [52286018232](https://github.com/Taymer005/SemkaVPN/actions/runs/52286018232) (#402) completed successfully, including typecheck, unit tests, production build, backend smoke test, local Xray E2E, Pages static validation, and Docker image build.
-- Pages run [52286018190](https://github.com/Taymer005/SemkaVPN/actions/runs/52286018190) (#69) completed successfully, including static artifact validation, deployment, and post-deployment endpoint checks.
-- The published snapshot was generated at `2026-12-28T11:32:34Z`: **19 source records, 0 enabled, 0 fetched, 0 candidates, 0 Xray probes, 0 verified nodes**; availability is `unavailable` and `lastError=no_eligible_inputs`. No approved operator server is registered.
-- Root cause remains unchanged: built-in third-party feeds do not have the required operator authorization for public access and active checks. All remain disabled before fetch; no permission flags were weakened.
-- PR #16 makes the dashboard state this cause directly instead of displaying only a generic stale-snapshot message. Unit tests for this status mapping are being added in the current PR.
-- CI's Xray E2E uses a local test server. Production source probes run from GitHub-hosted infrastructure. Neither proves availability from a particular phone, ISP, or client. No real HAPP import was performed because the published subscription is empty.
+- Repository: `Taymer005/SemkaVPN`; default branch: `main`.
+- Current main commit: `11247406e66a13d013e1eb944138891034a6a09d` (includes merged PR #17 and PR #18).
+- No open pull requests were found during this check.
+- Control-plane CI run [#407](https://github.com/Taymer005/SemkaVPN/actions/runs/52311461234) completed successfully.
+- GitHub Pages publish run [#77](https://github.com/Taymer005/SemkaVPN/actions/runs/52511200883) completed successfully. The refresh gate, dependency install, pinned Xray verifier, typecheck, tests, static build, artifact validation, Pages deployment, and post-deployment endpoint checks all passed.
+- Test result from Pages run #77: **355 passed, 1 skipped** (36 test files passed, 1 skipped).
+- The deployment's post-publish check returned `livePages=ok`, `availability=unavailable`, `verifiedCount=0`, `probePassedCount=0`, and `probeCandidateCount=0`. The generated timestamp was `2026-12-29T11:31:33.210Z`.
+- The publisher reported **19 source records, 0 enabled, 0 fetched, 0 candidates, 0 verified nodes**, and **0 operator servers submitted / 0 working**. `lastError=no_eligible_inputs`.
+- The Actions log showed `SEMKAVPN_VLESS_SOURCES_JSON` empty. No approved-node registry was supplied.
+- Static artifact validation returned `base=/SemkaVPN/`, `assets=6`, `stale=true`, and `verifiedCount=0`. The output is deliberately fail-closed: no node URI, automatic selection, or HAPP subscription entries are published.
 
-## Previous audit — 27 December 2026, 04:42 UTC
+## Implemented and verified
 
-Аудит репозитория и live Pages: 27 декабря 2026 года, 04:42 UTC.
+- VLESS-only dashboard and subscription publisher.
+- VLESS URI, Base64, and structured configuration ingestion with validation and deduplication.
+- Permission-gated built-in feed registry; candidate feeds stay disabled without evidence for feed redistribution and separate server-operator public-access / active-check consent.
+- Public-IP/DNS validation, region filtering, Xray HTTPS verification, measured latency, fastest-first selection, and the strict pool-quality gate.
+- 60-minute refresh cadence with a secondary recovery schedule; GitHub may delay scheduled jobs.
+- Static GitHub Pages publication and post-deployment checks for the status, auto-selection artifact, and HAPP subscription.
+- Fail-closed empty-pool publication when no eligible inputs or verified nodes exist.
+- Protected own/volunteer-node registry support for a backend deployment with persistent storage, plus a public volunteer contribution form that does not request secrets.
+- CI coverage for typecheck, test suite, build, backend smoke checks, static artifact validation, Xray verifier behavior, and Docker build.
 
-## Implemented in the repository
+## Actual production state
 
-- Backend VLESS refresh starts immediately and repeats every 60 minutes by default; failed cycles use bounded exponential backoff and refresh cycles never overlap.
-- VLESS-only ingestion, deduplication, bounded HTTPS feed retrieval, public-IP DNS pinning, GeoIP validation, and mandatory exclusion of RU/BY.
-- Every candidate must pass a real Xray-to-HTTPS probe. Only verified nodes with measured latency enter the pool.
-- The fastest currently verified node is returned by GET /api/vless/auto and appears first in GET /sub/auto.
-- GET /api/vless/status exposes operational diagnostics without publishing VLESS credentials.
-- Atomic persistent pool and registry storage are supported for backend deployments with a persistent volume.
-- An authenticated admin registry supports own/volunteer nodes, separate permission evidence, authorized health checks, latency/history, and immediate removal when a registration is revoked or deleted.
-- The static GitHub Pages publisher can refresh approved feeds and an optional approved own/volunteer registry on scheduled runs. It reads SEMKAVPN_VLESS_REGISTRY_JSON from an Actions secret, validates the registry state, writes a temporary file, and removes it after publication. Only verified VLESS links are written to the public subscription; the registry file is not published. Retention uses redacted status metadata and does not reload old subscription credentials.
-- A public volunteer-server issue form collects operator authority, consent scope, proof URLs, region, general transport/security metadata, and capacity limits without accepting public VLESS credentials. Accepted operators must provide connection secrets privately through the protected admin onboarding path.
-- A tested registry preparation helper rejects malformed/invalid state, caps input size, refuses overwrites, and has unit tests for those cases.
-- GitHub Actions validates code, runs tests, performs a backend smoke test, validates static Pages output, and builds the production Docker image with the pinned Xray verifier. Pull-request CI does not load owner registry secrets or contact owner nodes.
+| Area | State |
+|---|---|
+| Source code and main CI | **PASS** |
+| GitHub Pages deployment | **PASS** |
+| Published status/auto/subscription consistency | **PASS** |
+| Approved VLESS server inputs | **0** |
+| Verified VLESS nodes | **0** |
+| HAPP import with a real node | **NOT TESTED — no non-empty subscription** |
+| iPhone / carrier-specific connection | **NOT TESTED** |
+| Persistent public backend | **NOT DEPLOYED** |
 
-## Source and permission status
+The Pages-only path is deployed and does not require a separate always-on backend. The backend/admin path is implemented in the repository but requires an operator-controlled host and persistent volume. No VPS, domain, paid provider, or automatic billing was provisioned by this project.
 
-- Nineteen third-party source candidates are recorded. All built-in candidates remain disabled unless separate feed-data redistribution, server-operator public-access, and active-check permissions are documented. Public share links and repository licenses alone are not operator consent.
-- Current provider-page audit found no official public VLESS feed with redistribution permission. VLESS.io exposes account-based service access; MeduzaVPN FREE advertises its ULTRA protocol rather than VLESS; Veli VPN is a client, not a server operator. OpenTunnel and ClaudeSSH issue personal VLESS accounts that are not authorized for SemkaVPN redistribution; Simafri explicitly excludes VPN/proxy relays; VPSFree.io advertises personal WireGuard/OpenVPN use but no public VLESS redistribution permission.
-- No approved own/volunteer server has been registered.
-- Feed redistribution, server public-access, and active-check permissions remain separate requirements.
+A passing GitHub Actions Xray test is not a test from an iPhone, HAPP, a mobile carrier, or a particular ISP. A published VLESS URI also does not by itself prove client compatibility.
 
-## Verification status
+## Remaining hard blocker
 
-- Main HEAD at audit: `341a78dcb2dd1a8341a564d2688476595aa69dc6`. PR #1–#8 are merged; PR #9 was open with successful control-plane CI before this audit branch was added.
-- Latest visible Pages schedule run: [52032380565](https://github.com/Taymer005/SemkaVPN/actions/runs/52032380565), completed successfully at 00:43 UTC. The latest visible main CI push run was [52006529495](https://github.com/Taymer005/SemkaVPN/actions/runs/52006529495), success.
-- At 04:42 UTC, the live status artifact still reported `checkedAt=2026-12-27T00:36:39Z` and 57 entries. No later scheduled run was visible. `pnpm check:live-pages` rejected the artifact as older than 90 minutes, while the static HAPP URL still returned 57 VLESS entries. Treat that live subscription as stale; this is not an iPhone/HAPP test.
-- Earlier Pages run [51990552381](https://github.com/Taymer005/SemkaVPN/actions/runs/51990552381) failed during deploy because three `github-pages` artifacts shared the same name. The later artifact naming change is present on main and the latest deployment succeeded.
+The project cannot provide a working connection until at least one real VLESS server or feed is supplied with the required authorization and configuration. The current repository has no approved server and no eligible built-in source. This is an infrastructure/input blocker, not a failing TypeScript build or failed Pages deployment.
 
-## Live infrastructure status
+For an own or volunteer server, the operator must confirm authority to provide the service and separately permit public subscription distribution and active health checks. Keep the VLESS URI, UUID, Reality keys, and private subscription data out of public issues and Git.
 
-- Owned or operator-submitted servers: **0** in the latest visible Pages status.
-- Built-in third-party feeds eligible for active checks under the audited policy: **0**.
-- GitHub Pages is live, but its latest status was older than 90 minutes at audit time. Its HAPP URL still served the old 57-entry subscription.
-- No iPhone/HAPP device test was run; live client compatibility remains unconfirmed.
-- Paid VPS, domains, provider APIs or automatic billing created by this code: **none**.
+## Next steps
 
-The runtime does not fabricate nodes. A source must document feed redistribution and separate server-operator consent for public access and active checks. Every eligible candidate must pass Xray verification. Static Pages can publish snapshots without a continuously running backend, but an unrun scheduled workflow cannot expire an existing static subscription; a dynamic backend or a later deployment is needed to remove a stale file.
+1. Obtain an own or volunteer VLESS node through the private onboarding path, or a feed with the required documented permissions.
+2. Add the approved record to the protected registry / Actions secret. For the Pages-only deployment, use `SEMKAVPN_VLESS_REGISTRY_JSON`; for an approved feed, use `SEMKAVPN_VLESS_SOURCES_JSON`.
+3. Rerun the Pages workflow and require a fresh, non-empty snapshot with the configured quality gate passing.
+4. Import that real subscription into HAPP on the target iPhone and test a later refresh. Record the client version, network, and timestamp; CI cannot replace this test.
 
-## Next owner-controlled actions
+## Release verdict
 
-1. Review any own/volunteer server contribution and confirm the operator explicitly permits public subscription distribution, end-user access, and active checks.
-2. Keep VLESS URIs, UUIDs, Reality keys, and private subscription links out of public issues and Git. Transfer accepted credentials only through the protected onboarding path.
-3. Configure `SEMKAVPN_VLESS_REGISTRY_JSON` through repository Actions secrets only after the server and permissions are approved; rerun Pages publication to verify the resulting snapshot.
-4. Only after a non-empty approved pool is published, test import and refresh in a real HAPP client. Record the client, network, and timestamp; CI cannot provide this evidence.
+- Code and static deployment: **DONE**.
+- Working VPN pool: **BLOCKED — no approved server inputs**.
+- Real HAPP / iPhone validation: **NEEDS INPUT — requires a non-empty approved subscription and a device test**.
