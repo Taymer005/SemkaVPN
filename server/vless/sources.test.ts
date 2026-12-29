@@ -100,8 +100,8 @@ describe("VLESS source registry", () => {
     expect(source.permissionGranted).toBe(true);
     expect(source.publicAccessGranted).toBe(true);
     expect(source.publicAccessBasis).toBe("publisher-public-share");
-    expect(source.rightsEvidenceUrl).toContain("#license");
-    expect(source.publicAccessEvidenceUrl).toContain("#how-to-use-a-config");
+    expect(source.rightsEvidenceUrl).toContain("freeVpnMan/abc-configs-free-vpn-proxy");
+    expect(source.publicAccessEvidenceUrl).toContain("freeVpnMan/abc-configs-free-vpn-proxy");
     expect(source.activeCheckGranted).toBe(true);
     expect(source.activeCheckEvidenceUrl).toContain("https://");
     expect(source.minRefreshMinutes).toBe(1440);
