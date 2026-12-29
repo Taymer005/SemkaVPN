@@ -366,7 +366,7 @@ describe("VLESS source registry", () => {
         source,
         async () => {
           fetchCalls += 1;
-          return response("vless://must-not-be-fetched");
+          return response("vless://11111111-1111-4111-8111-111111111111@vpn.example.com:443?type=tcp&security=tls&sni=vpn.example.com#PublicShareTest");
         },
         publicResolve,
       );
@@ -376,7 +376,7 @@ describe("VLESS source registry", () => {
       } else {
         expect(result.fetched, source.id).toBe(false);
       }
-      expect(result.nodes, source.id).toHaveLength(0);
+      expect(result.nodes, source.id).toHaveLength(source.activeCheckGranted === true ? 1 : 0);
     }
 
     expect(fetchCalls).toBe(enabled.length);
