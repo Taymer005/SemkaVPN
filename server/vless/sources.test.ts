@@ -362,8 +362,9 @@ describe("VLESS source registry", () => {
 
     let fetchCalls = 0;
     for (const source of researchedSources) {
+      const testSource = { ...source, id: source.id + "-registry-test" };
       const result = await fetchApprovedVlessSource(
-        source,
+        testSource,
         async () => {
           fetchCalls += 1;
           return response("vless://11111111-1111-4111-8111-111111111111@vpn.example.com:443?type=tcp&security=tls&sni=vpn.example.com#PublicShareTest");
