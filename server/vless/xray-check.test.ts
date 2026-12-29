@@ -163,7 +163,7 @@ describe("Xray speed-test result validation", () => {
 });
 
 describe("Xray HTTPS probe redundancy", () => {
-  it("accepts a node when one independent HTTPS destination succeeds", () => {
+  it("requires two independent HTTPS destinations and uses their mean latency", () => {
     const result = summarizeHttpsProbeObservations([
       {
         probeUrl: "https://www.gstatic.com/generate_204",
@@ -174,16 +174,20 @@ describe("Xray HTTPS probe redundancy", () => {
         probeUrl: "https://cp.cloudflare.com/generate_204",
         latencyMs: 84,
       },
+      {
+        probeUrl: "https://www.google.com/generate_204",
+        latencyMs: 100,
+      },
     ]);
 
     expect(result).toEqual({
       verified: true,
-      probeUrl: "https://cp.cloudflare.com/generate_204",
-      latencyMs: 84,
+      probeUrl: "https://www.google.com/generate_204",
+      latencyMs: 92,
     });
   });
 
-  it("rejects a node only when every independent HTTPS destination fails", () => {
+  it("rejects a node when fewer than two independent HTTPS destinations succeed", () => {
     const result = summarizeHttpsProbeObservations([
       {
         probeUrl: "https://www.gstatic.com/generate_204",
@@ -192,6 +196,10 @@ describe("Xray HTTPS probe redundancy", () => {
       },
       {
         probeUrl: "https://cp.cloudflare.com/generate_204",
+        latencyMs: 84,
+      },
+      {
+        probeUrl: "https://www.google.com/generate_204",
         latencyMs: null,
         failureReason: "HTTPS destination TLS/certificate handshake failed through Xray",
       },
@@ -200,7 +208,7 @@ describe("Xray HTTPS probe redundancy", () => {
     expect(result).toEqual({
       verified: false,
       probeUrl: "https://www.gstatic.com/generate_204",
-      reason: "HTTPS probe timed out through Xray",
+      reason: "Only 1 of 3 independent HTTPS probes succeeded; at least 2 are required. HTTPS probe timed out through Xray",
     });
   });
 
@@ -212,6 +220,7 @@ describe("Xray HTTPS probe redundancy", () => {
         latencyMs: null,
         failureReason: "HTTPS probe failed through Xray; the node is not marked working",
       },
+      { probeUrl: "https://probe-three.example/204", latencyMs: 10 },
     ]);
 
     expect(result.verified).toBe(false);
